@@ -1,0 +1,6 @@
+#!/bin/bash
+
+INPUT_DIR=/data/dust/user/pgadow/btv/phys_btag/sfb-ttkinfit/arrays/arrays_sf_ttdilep_kin_MC_Summer22_2022_BTA_ttbar/nominal/TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8/
+
+python scripts/calib_ttbar_dilep_kin/train_kin_bdt.py $INPUT_DIR --campaign_year Summer22_2022 --max_files 50
+python scripts/calib_ttbar_dilep_kin/evaluate_kin_bdt.py $INPUT_DIR --campaign_year Summer22_2022 --model_base KIN_MVA_BDT  --max_files 10

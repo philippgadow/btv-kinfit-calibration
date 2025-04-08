@@ -1,0 +1,12 @@
+fit/CMSSW_14_1_0_pre4/.SCRAM/
+fit/CMSSW_14_1_0_pre4/bin/
+fit/CMSSW_14_1_0_pre4/config/
+fit/CMSSW_14_1_0_pre4/external/
+fit/CMSSW_14_1_0_pre4/lib/
+fit/CMSSW_14_1_0_pre4/python/
+fit/CMSSW_14_1_0_pre4/tmp/
+
+evaluation_plots/
+*.root
+evaluation_results.json
+combine_logger.out
