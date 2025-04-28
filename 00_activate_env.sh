@@ -12,8 +12,8 @@ fi
 if [[ $(hostname) == *"cern"* ]]; then
     curl -L -O "https://github.com/conda-forge/miniforge/releases/latest/download/Miniforge3-$(uname)-$(uname -m).sh"
     bash Miniforge3-$(uname)-$(uname -m).sh
-    micromamba activate
-    conda/micromamba activate  /eos/home-m/milee/miniforge3/envs/btv_coffea
+    conda activate
+    conda activate  /eos/home-m/milee/miniforge3/envs/btv_coffea
 fi
 
 cd BTVNanoCommissioning
