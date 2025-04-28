@@ -3,17 +3,17 @@ import glob
 import uproot
 import awkward as ak
 import numpy as np
-import pandas as pd
-from hist import Hist  # scikit-hep/hist
+from hist import Hist
 from rich.progress import track
+
 
 # --- Definitions for the fit templates ---
 VARSTOFIT = [('kindisc', -1, 1)]
-SLICEBINS = {'jetpt': [(30,50), (50,70), (70,100), (100,140), (140,200), (200,300), (300,600)]}
+SLICEBINS = {'jetpt': [(30, 50), (50, 70), (70, 100), (100, 140), (140, 200), (200, 300), (300, 600)]}
 SLICEVAR = 'jetpt'
 BTAGALG = "btagPNetB"
-TAGGER_DEF = [0.0358, 0.1917, 0.6172, 0.7515, 0.9659, 1.01]  # Example thresholds for b-tagging (adjust as needed)
-TAGGER_WP  = ["", "Loose", "Medium", "Tight", "VeryTight", "SuperTight"]
+TAGGER_DEF = [0.0358, 0.1917, 0.6172, 0.7515, 0.9659, 1.01]  # Working point thresholds
+TAGGER_WP = ["", "Loose", "Medium", "Tight", "VeryTight", "SuperTight"]  # Named working points
 
 # --- Processing function: extract two leading jets per event ---
 def process_chunk(arrays, isMC=False):
@@ -31,13 +31,48 @@ def process_chunk(arrays, isMC=False):
     return leading_btag, leading_kindisc, leading_jetpt, leading_flavour, weight
 
 # --- Read input ROOT files ---
-mc_file_list = glob.glob("/data/dust/user/pgadow/btv/phys_btag/sfb-ttkinfit/arrays_bdt/arrays_sf_ttdilep_kin_MC_Summer22_2022_BTA_ttbar/nominal/TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8//*.root")
+mc_file_list = glob.glob("/data/dust/user/pgadow/btv/phys_btag/sfb-ttkinfit/arrays_bdt/arrays_sf_ttdilep_kin_MC_Summer22_2022_BTA_ttbar/nominal/TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8/*.root")
 data_file_list = glob.glob("/data/dust/user/pgadow/btv/phys_btag/sfb-ttkinfit/arrays_bdt/arrays_sf_ttdilep_kin_data_Summer22_2022_BTA_ttbar/nominal/MuonEGRun2022*/*.root")
 
 file_groups = {"MC": mc_file_list, "data": data_file_list}
 branches = [BTAGALG, "kindisc", "jetpt", "flavour", "weight"]
 
-# Prepare histograms
+# --- Utility: Rename histogram keys to match desired output format ---
+def convert_key(original_key):
+    parts = original_key.split("_")
+
+    # Detect if it's data or MC
+    if parts[0] in ["MC", "data"]:
+        dataset = parts[0]
+        parts = parts[1:]
+    else:
+        dataset = ""
+
+    flavour = parts[0]
+    is_data = dataset == "data"
+
+    if parts[1].startswith("slice"):
+        if is_data:
+            return f"data_{parts[1]}_"
+        else:
+            return f"{flavour}_{parts[1]}_"
+
+    if parts[1].startswith("pass") or parts[1].startswith("fail"):
+        wp_name = parts[1][4:]
+        wp_index = TAGGER_WP.index(wp_name) if wp_name in TAGGER_WP else 0
+        status = parts[1][:4]
+        slice_part = parts[2]
+
+        if is_data:
+            return f"data_{status}{wp_index}_{slice_part}"
+        else:
+            return f"{flavour}_{status}{wp_index}_{slice_part}"
+
+    return f"{'_'.join(parts)}"  # fallback
+
+
+
+# --- Prepare histograms ---
 template_histos = {}
 
 for data_type, file_list in file_groups.items():
@@ -62,7 +97,6 @@ for data_type, file_list in file_groups.items():
     all_flavour = ak.flatten(ak.concatenate(acc_flavour))
     all_weight = ak.flatten(ak.concatenate(acc_weight))
 
-    # Define flavour labeling function
     def get_flavour_label(x):
         if abs(x) == 5:
             return "b"
@@ -102,9 +136,8 @@ for data_type, file_list in file_groups.items():
                 template_histos[f"{data_type}_{flav}_pass{iop}_slice{i}"] = hist_pass
                 template_histos[f"{data_type}_{flav}_fail{iop}_slice{i}"] = hist_fail
 
-# --- Write templates to ROOT file ---
+
 with uproot.recreate("fit_templates.root") as fout:
     for key, histo in template_histos.items():
-        fout[key] = histo
-
-print("Fit templates with data/MC categories written to fit_templates.root")
+        new_key = convert_key(key)
+        fout[new_key] = histo

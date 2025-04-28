@@ -1,12 +1,75 @@
-fit/CMSSW_14_1_0_pre4/.SCRAM/
-fit/CMSSW_14_1_0_pre4/bin/
-fit/CMSSW_14_1_0_pre4/config/
-fit/CMSSW_14_1_0_pre4/external/
-fit/CMSSW_14_1_0_pre4/lib/
-fit/CMSSW_14_1_0_pre4/python/
-fit/CMSSW_14_1_0_pre4/tmp/
+# === CMSSW externals ===
+fit/CMSSW_*/src/HiggsAnalysis/CombinedLimit/
 
-evaluation_plots/
-*.root
-evaluation_results.json
-combine_logger.out
+# === Build output ===
+bin/
+build/
+fit_results/
+
+# object & dependency files
+*.d
+*.o
+*.out
+
+# shared/static libraries
+*.a
+*.la
+*.pcm
+*.so
+*_dict_rdict.pcm
+
+# === Python ===
+*.coffea
+*.py[cod]
+*.pyc
+*.py~
+__pycache__/
+.eggs/
+*.egg-info/
+pip-delete-this-directory.txt
+
+# === Jupyter ===
+.ipynb_checkpoints/
+
+# === Generated assets ===
+*.jpeg
+*.jpg
+*.pdf
+*.png
+*.svg
+
+# === Logs & runinfo ===
+*.log
+.job_wrapper_failure
+.success
+runinfo/
+
+# === Dask ===
+dask-report.html
+dask-worker-space/
+
+# === Jobs & workflows ===
+jobs_*
+workflows/__pycache__/
+
+# === Documentation ===
+docs/_build/
+
+# === Plot directories ===
+plot/
+plotting/plot/
+
+# === Source packaging ===
+src/BTVNanoCommissioning.egg-info/
+src/BTVNanoCommissioning/jsonpog-integration/examples/
+src/BTVNanoCommissioning/version.py
+
+# === IDE & editor ===
+.DS_Store
+Thumbs.db
+*~
+.#*
+#*#
+.vscode/
+.idea/
+\#*

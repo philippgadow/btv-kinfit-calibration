@@ -1,0 +1,50 @@
+######################################################################
+## Datacard for a histogram-based analysis with pass/fail channels
+## The ROOT file “myShapes.root” contains the following histograms:
+##   signal_pass       (e.g. MC_b_pass_slice0)
+##   signal_fail       (e.g. MC_b_fail_slice0)
+##   background_pass   (e.g. a combined template from MC_c_pass and MC_other_pass)
+##   background_fail   (e.g. a combined template from MC_c_fail and MC_other_fail)
+######################################################################
+
+imax 2    number of channels
+jmax 1    number of backgrounds (number of processes minus 1)
+kmax *   number of nuisance parameters
+
+----------------------------------------------------
+## Observation: 
+## Replace the numbers with the observed yields obtained 
+## from your data histograms.
+bin              pass      fail
+observation      1000      500
+
+----------------------------------------------------
+## Shape definitions: 
+## Specify the ROOT file and the histogram names for each process in each channel.
+## The format is: shapes <process> <channel> <ROOT file> <histogram name>
+shapes signal      pass      myShapes.root    signal_pass
+shapes signal      fail      myShapes.root    signal_fail
+shapes background  pass      myShapes.root    background_pass
+shapes background  fail      myShapes.root    background_fail
+
+----------------------------------------------------
+## Rate parameters:
+## The following block provides the expected yields (rates) for each process in each channel.
+## Replace the numbers with the values (or integrals) you extract from your MC templates.
+## The “process” numbers (0 for signal, 1 for background) indicate the ordering of the processes.
+#
+## The layout here expands the channels so that each column corresponds to one channel/process pair.
+#
+#             bin          pass         pass         fail         fail
+#             process      signal       background   signal       background
+#             process      0            1            0            1
+rate         10.0         20.0         5.0          15.0
+
+----------------------------------------------------
+## Nuisance parameters:
+## In this example we include a simple luminosity uncertainty common to all entries.
+lumi       lnN    1.025   1.025   1.025   1.025
+
+######################################################################
+# End of datacard.
+######################################################################
