@@ -59,6 +59,10 @@ docs/_build/
 plot/
 plotting/plot/
 
+# === Conda ===
+Miniforge3-*.sh
+miniforge3/
+
 # === Source packaging ===
 src/BTVNanoCommissioning.egg-info/
 src/BTVNanoCommissioning/jsonpog-integration/examples/
