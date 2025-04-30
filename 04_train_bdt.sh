@@ -1,5 +1,6 @@
 #!/bin/bash
 
+# need to change this to path of samples!
 INPUT_DIR=/data/dust/user/pgadow/btv/phys_btag/sfb-ttkinfit/arrays_bdt/arrays_sf_ttdilep_kin_MC_Summer22_2022_BTA_ttbar/nominal/TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8/
 
 

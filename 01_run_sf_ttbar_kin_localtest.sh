@@ -1,7 +1,7 @@
 #!/bin/bash
 
 CONFIG=metadata/test_sfbttkinfit_run3.json
-GRID_PROXY=/afs/desy.de/user/p/pgadow/k5-ca-proxy.pem
+GRID_PROXY=$HOME/x509up_u`id -u`
 WORKFLOW=sf_ttdilep_kin # cross-check with ttdilep_sf
 
 cd BTVNanoCommissioning
