@@ -5,6 +5,7 @@ fit/CMSSW_*/src/HiggsAnalysis/CombinedLimit/
 bin/
 build/
 fit_results/
+output/
 
 # object & dependency files
 *.d
