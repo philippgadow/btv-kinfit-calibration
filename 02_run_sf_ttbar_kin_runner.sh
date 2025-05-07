@@ -23,7 +23,7 @@ YEAR=2022
 # YEAR=2024
 
 WORKFLOW=sf_ttdilep_kin
-GRID_PROXY=/afs/desy.de/user/p/pgadow/k5-ca-proxy.pem
+GRID_PROXY=$HOME/x509up_u`id -u`
 NJOBS=10
 
 cd BTVNanoCommissioning
