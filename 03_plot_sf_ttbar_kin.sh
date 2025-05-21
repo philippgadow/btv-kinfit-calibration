@@ -12,8 +12,8 @@ VARIABLES=all
 mkdir -p output/plots/
 
 cd BTVNanoCommissioning
-python scripts/plotdataMC.py -i $INPUT_FILES  --lumi $LUMI -p sf_ttdilep_kin -v $VARIABLES --split sample_flav
+python scripts/plotdataMC.py -i $INPUT_FILES  --lumi $LUMI -p sf_ttdilep_kin -v close_mlj --split sample
 # python scripts/plotdataMC.py -i $INPUT_FILES  --lumi $LUMI -p sf_ttdilep_kin -v $VARIABLES --split flavor --log
 
-cp -r plot ../output/plots/input_features
+mv plot ../output/plots/input_features
 cd -

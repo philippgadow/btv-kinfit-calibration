@@ -53,10 +53,11 @@ def main():
 
     ptordered_classifiers = ['leading', 'subleading', 'others']
     campaign = args.campaign
+    basepath = "output/bdt"
 
     for x in ptordered_classifiers:
         for split in range(2):
-            input_file_name = f'TMVA_BDT_Summer{campaign}{x}split{split}.root'
+            input_file_name = f'{basepath}/TMVA_BDT_Summer{campaign}{x}split{split}.root'
             input_file = TFile.Open(input_file_name)
 
             histo_train = ROOT.TH1D('Histo_training_BDTResponse', 'BDT Response (Train)', 40, -1.0, 1.0)
@@ -132,11 +133,11 @@ def main():
             c1.Modified()
             c1.Update()
 
-            overtrain_plot = f'TMVA_BDT_{campaign}_{x}_split{split}_overtraining.png'
+            overtrain_plot = f'{basepath}/TMVA_BDT_{campaign}_{x}_split{split}_overtraining.png'
             c1.Print(overtrain_plot)
             print(f"Overtraining plot saved as {overtrain_plot}")
 
-            plot_and_save_roc_curve(input_file, f'TMVA_BDT_{campaign}_{x}_split{split}_roc.png')
+            plot_and_save_roc_curve(input_file, f'{basepath}/TMVA_BDT_{campaign}_{x}_split{split}_roc.png')
 
             input_file.Close()
             del c1  # Optional: Free memory

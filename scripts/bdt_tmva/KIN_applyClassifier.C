@@ -97,7 +97,7 @@ void KIN_applyClassifier(const char* inputFile = "/path/to/file.root",
     // Output
     TFile* outFile = TFile::Open(outputFile, "RECREATE");
     TTree* outTree = inTree->CloneTree(0);
-    outTree->Branch("BDT_score", BDT_score, "BDT_score[njetpt]/F");
+    outTree->Branch("kindisc", BDT_score, "kindisc[njetpt]/F");
 
     Long64_t nentries = inTree->GetEntries();
     for (Long64_t i = 0; i < nentries; ++i) {
