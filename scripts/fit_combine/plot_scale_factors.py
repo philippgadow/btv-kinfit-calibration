@@ -4,7 +4,7 @@ import matplotlib.pyplot as plt
 import mplhep as hep
 
 # Path to your pickle file
-pickle_file_path = "fit_results/kindisc_DeepFlavourBDisc_fits.pck"
+pickle_file_path = "fit_results/kindisc_btagDeepFlavB_fits.pck"
 
 # Load the pickle file
 with open(pickle_file_path, 'rb') as cachefile:

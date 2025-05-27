@@ -57,7 +57,7 @@ def prepareTemplates(tagger,taggerDef,var,varRange,channelList,inDir,outDir,TT_s
 
     #prepare templates
     histos={}
-    baseHisto=ROOT.TH1F(var,';Discriminator;Jets',10*3,varRange[0],varRange[0]+3*(varRange[1]-varRange[0]))
+    baseHisto=ROOT.TH1D(var,';Discriminator;Jets',10*3,varRange[0],varRange[0]+3*(varRange[1]-varRange[0]))
     for flav in ['b','c','other','data']:
         for i in range(0,nOPs):
             for islice in range(0,len(SLICEBINS[SLICEVAR])):
@@ -66,7 +66,7 @@ def prepareTemplates(tagger,taggerDef,var,varRange,channelList,inDir,outDir,TT_s
                     #if TT_syst != 'nominal' and len(systVar)>0 : continue
                     if i==0:
                         hkey='%s_slice%d_%s'%(flav,islice,systVar)
-                        histos[hkey]=ROOT.TH1F(hkey,';Discriminator;Jets',50,varRange[0],varRange[1])
+                        histos[hkey]=ROOT.TH1D(hkey,';Discriminator;Jets',50,varRange[0],varRange[1])
                     for status in ['pass','fail']:
                         key='%s_%s%d_slice%d%s' % (flav, status, i, islice,systVar)
                         if i==0 and status=='fail': continue
@@ -210,73 +210,61 @@ def prepareTemplates(tagger,taggerDef,var,varRange,channelList,inDir,outDir,TT_s
 
                 n_jets_in_event = len(chains[key].jetmult)
 
-                # Loop over jets
-                for j in range(n_jets_in_event):
+                jetpt = getattr(chains[key], 'jetpt')
+                tagger_array = getattr(chains[key], tagger)
+                var_array = getattr(chains[key], var)
+
+                max_jets = min(n_jets_in_event, len(jetpt), len(tagger_array), len(var_array))
+
+                for j in range(max_jets):
                     njets = chains[key].jetmult[j]
                     if njets < 2 or njets > 4:
                         continue
 
-                
-                    weight      = chains[key].weight
+                    weight = getattr(chains[key], 'weight', 1.0)
+                    if weight == 0:
+                        continue
 
-                    # No need to proceed if event is not selected
-                    if weight==0: continue
+                    sliceVarVal = jetpt[j]
+                    varVal[0] = var_array[j]
+                    taggerVal[0] = tagger_array[j]
 
-                    # Variable to slice on
-                    sliceVarVal  = getattr(chains[key],SLICEVAR)
-                    # variable to be fit
+                    for islice in range(len(SLICEBINS[SLICEVAR])):
+                        passSlice[islice] = 0
+                        if sliceVarVal <= SLICEBINS[SLICEVAR][islice][0] or sliceVarVal > SLICEBINS[SLICEVAR][islice][1]:
+                            continue
+                        passSlice[islice] = 1
 
-                    varVal[0]    = getattr(chains[key],var)[j]
-                    # print ("varVal[0]", varVal[0])
+                    flav = 'other'
+                    if abs(chains[key].flavour[j]) == 5:
+                        flav = 'b'
+                    elif abs(chains[key].flavour[j]) == 4:
+                        flav = 'c'
+                    if key == 'data':
+                        flav = 'data'
 
-                    # print 'var: %s , tagger: %s' % (var,tagger)
+                    normVarVal = ROOT.TMath.Min(varRange[1], ROOT.TMath.Max(varVal[0], varRange[0]))
+                    normVarValJetBins = normVarVal + (varRange[1] - varRange[0]) * (njets - 2)
 
-                    # Tagger to apply
-                    # print "tagger: ", tagger
-                    # print "att of chains[key]", dir(chains[key])
-                    taggerVal[0] = getattr(chains[key],tagger)[j]
+                    for islice in range(len(passSlice)):
+                        if passSlice[islice] == 0:
+                            continue
 
-                    #determine categories
-                    #print "taggerVal[0] ",taggerVal[0]
-                    # print 'sliceVarVal: ', sliceVarVal
-                    for islice in range(0,len(SLICEBINS[SLICEVAR])):
-                        passSlice[islice]=0
-                        if sliceVarVal[j]<=SLICEBINS[SLICEVAR][islice][0] or sliceVarVal[j]>SLICEBINS[SLICEVAR][islice][1] : continue
-                        #print 'passed %s < jet pt < %s' % (SLICEBINS[SLICEVAR][islice][0], SLICEBINS[SLICEVAR][islice][1])
-                        passSlice[islice]=1
+                        if njets == 2:
+                            hkey = '%s_slice%d_%s' % (flav, islice, systVar)
+                            histos[hkey].Fill(normVarVal, weight)
 
-                    # print 'passSlice: ', passSlice
-                    #assign flavour
-                    flav='other'
-                    if abs(chains[key].flavour[j])==5: flav='b'
-                    if abs(chains[key].flavour[j])==4: flav='c'
-                    if key=='data' : flav='data'
+                        hkey = '%s_pass0_slice%d%s' % (flav, islice, systVar)
+                        histos[hkey].Fill(normVarVal, weight)
 
-                    # Fill the histos
-                    normVarVal = ROOT.TMath.Min( varRange[1],ROOT.TMath.Max(varVal[0],varRange[0]) )
-                    normVarValJetBins = normVarVal+ (varRange[1]-varRange[0])*(njets-2)
-                    for islice in range(0,len(passSlice)):
-                        if passSlice[islice]==0 : continue
-                        #print 'njets = ', njets
-                        if njets==2:
-                            hkey='%s_slice%d_%s'%(flav,islice,systVar)
-                            #print 'Filling njets==2 %s with normVarVal %s ' % (hkey,normVarVal)
-                            histos[hkey].Fill(normVarVal,weight)
+                        for iop in range(2, len(taggerDef) - 1):
+                            status = 'fail' if taggerVal[0] < taggerDef[iop] else 'pass'
+                            hkey = '%s_%s%d_slice%d%s' % (flav, status, iop - 1, islice, systVar)
+                            histos[hkey].Fill(normVarValJetBins, weight)
 
-                        hkey='%s_pass0_slice%d%s'%(flav,islice,systVar)
-                        # print 'Filling %s with normVarVal %s ' % (hkey,normVarVal) #gkole: 04/12/2023
-                        histos[hkey].Fill(normVarVal,weight)
+                    if key == 'data':
+                        outT.Fill()
 
-                        # Check to see if jet passed/failed the btag cut and fill appropriate histogram.
-                        for iop in range(2,len(taggerDef)-1):
-                            status='fail' if taggerVal[0] < taggerDef[iop] else 'pass'
-                            hkey='%s_%s%d_slice%d%s'%(flav,status,iop-1,islice,systVar)
-                            # print 'Check if jet passed/failed btag cut: taggerVal[0] = %s , taggerDef[iop] = %s' % (taggerVal[0], taggerDef[iop])
-                            # print 'Filling %s with normVarValJetBins %s ' % (hkey,normVarValJetBins)
-                            histos[hkey].Fill(normVarValJetBins,weight)
-
-                    #fill histo for data
-                    if key=='data' : outT.Fill()
 
     #save templates to file
     outT.Write()
@@ -385,7 +373,7 @@ def runSFFits(input_file, var,tagger,taggerDef,lumi,outDir):
                 if not islice in effUncs[iop]: effUncs[iop][islice]={}
 
                 Tagger = ROOT.TString('%s'%(tagger))
-                saveResultIn = ROOT.TString('%s/%s_templates/%s_%s'%(outDir,var,tagger,baseName) if syst=='' else '')
+                saveResultIn = ROOT.TString('%s/%s_%d_slice%d'%(outDir,tagger,iop,islice)) if syst=='' else ''
                 # Always fill nominal first and save results of fit in sfMeasurements(effMeasurements) etc.
                 if len(syst)==0:
                     # Nominal variation
@@ -489,20 +477,31 @@ def main():
     for var,varMin,varMax in VARSTOFIT:
         for tagger,taggerDef in taggersList:
             print(var, tagger, taggerDef)
-            template_file = "fit_templates.root"
-
             varRange = (varMin,varMax)
 
+            template_file = "fit_templates.root"
+            create_templates = True
+            # check if we need to recycle templates
+            if opt.recycleTemplates:
+                if os.path.exists(template_file):
+                    print(f"Using existing template file: {template_file}")
+                    create_templates = False
+
+
             # create templates
-            prepareTemplates(
-                tagger=tagger,
-                taggerDef=taggerDef,
-                var=var,
-                varRange=varRange,
-                channelList=channelList,
-                inDir=opt.inDir,
-                outDir=opt.outDir,
-                TT_syst=TT_syst)
+            if create_templates:
+                print(f"Creating templates for {tagger} tagger.")
+                if os.path.exists(template_file):
+                    os.remove(template_file)
+                prepareTemplates(
+                    tagger=tagger,
+                    taggerDef=taggerDef,
+                    var=var,
+                    varRange=varRange,
+                    channelList=channelList,
+                    inDir=opt.inDir,
+                    outDir=opt.outDir,
+                    TT_syst=TT_syst)
 
             # run fit
             runSFFits(template_file, var,tagger,taggerDef,opt.lumi,opt.outDir)
