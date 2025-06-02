@@ -26,7 +26,8 @@ SLICEVAR   = 'jetpt'
 
 # Systematic uncertainties to consider
 # SYSTVARS   = ['','jesup','jesdn','jerup','jerdn','pileupup','pileupdn','massup','massdn','tuneup','tunedn','hdampup','hdampdn','seldn','selup','muIsodn','muIsoup','elRecodn','elRecoup','qcdscaledn','qcdscaleup','isrDefdn','isrDefup','fsrDefdn','fsrDefup']
-SYSTVARS   = ['']
+# SYSTVARS   = ['']
+SYSTVARS   = ['','jesup','jesdn','jerup','jerdn']
 
 def checkTemplate(h,minVal=1e-5):
     for xbin in range(1,h.GetNbinsX()+1):
@@ -43,7 +44,9 @@ def prepareTemplates(tagger,taggerDef,var,varRange,channelList,inDir,outDir,TT_s
     nOPs=len(taggerDef)-2
 
     #prepare output file
-    fOut = ROOT.TFile.Open("fit_templates.root", 'RECREATE')
+    fOut_path = os.path.join(outDir, 'fit_templates.root')
+    fOut = ROOT.TFile.Open(fOut_path, 'RECREATE')
+    print(f"Saving fit templates to {fOut_path}")
 
     #prepare tree with discriminator to unfold
     outT=ROOT.TTree( 'discdata', 'discdata')
@@ -93,10 +96,10 @@ def prepareTemplates(tagger,taggerDef,var,varRange,channelList,inDir,outDir,TT_s
     # set up chains
     chains = {
         'mc': ROOT.TChain('Events'),
-        # 'mcjesup': ROOT.TChain('Events'),
-        # 'mcjesdn': ROOT.TChain('Events'),
-        # 'mcjerup': ROOT.TChain('Events'),
-        # 'mcjerdn': ROOT.TChain('Events'),
+        'mcjesup': ROOT.TChain('Events'),
+        'mcjesdn': ROOT.TChain('Events'),
+        'mcjerup': ROOT.TChain('Events'),
+        'mcjerdn': ROOT.TChain('Events'),
         'data': ROOT.TChain('Events'),
         # 'mcmassup': ROOT.TChain('Events'),
         # 'mcmassdn': ROOT.TChain('Events'),
@@ -246,6 +249,11 @@ def prepareTemplates(tagger,taggerDef,var,varRange,channelList,inDir,outDir,TT_s
                     normVarVal = ROOT.TMath.Min(varRange[1], ROOT.TMath.Max(varVal[0], varRange[0]))
                     normVarValJetBins = normVarVal + (varRange[1] - varRange[0]) * (njets - 2)
 
+                    if key == 'data':
+                        systVar = ''
+                    else:
+                        systVar = key.replace('mc', '')
+
                     for islice in range(len(passSlice)):
                         if passSlice[islice] == 0:
                             continue
@@ -286,7 +294,6 @@ def runSFFits(input_file, var,tagger,taggerDef,lumi,outDir):
     ttFracFitter=ROOT.TTbarFracFitter()
 
     #input file
-    # input_file = '%s/%s_templates/%s.root' % (outDir, var, tagger)
     print ('input_file: ',input_file)
     fIn=ROOT.TFile.Open(input_file)
 
@@ -479,7 +486,7 @@ def main():
             print(var, tagger, taggerDef)
             varRange = (varMin,varMax)
 
-            template_file = "fit_templates.root"
+            template_file = os.path.join(opt.outDir, 'fit_templates.root')
             create_templates = True
             # check if we need to recycle templates
             if opt.recycleTemplates:

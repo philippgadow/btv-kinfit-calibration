@@ -18,6 +18,9 @@ mkdir -p output/bdt
 # need to have a clean root environment
 conda deactivate
 
+# on lxplus activate a LCG environment to get a suitable ROOT version
+source /cvmfs/sft.cern.ch/lcg/views/LCG_104/x86_64-el9-gcc13-opt/setup.sh
+
 # RUN TRAINING
 # a: 0 = leading jet, 1 = subleading jet, 2 = other jets
 a=(0 1 2)
@@ -31,7 +34,7 @@ for i in ${a[@]}; do
     done
 done
 
+python3 scripts/bdt_tmva/BDT_ResponsePlotter.py ${CAMPAIGN}
+
 # now back with the coffea environment
 conda activate btv_coffea
-
-python3 scripts/bdt_tmva/BDT_ResponsePlotter.py ${CAMPAIGN}
