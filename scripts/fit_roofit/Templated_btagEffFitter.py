@@ -229,9 +229,6 @@ def prepareTemplates(tagger,taggerDef,var,varRange,channelList,inDir,outDir,TT_s
             for i in range(nentries):
                 progress.update(task, advance=1)
 
-                # TODO: remove after this shit works
-                if i > 10000: break
-
                 # Get entry from TChain/TTree = kinTree_ = TTree w. entry per jet
                 chains[key].GetEntry(i)
 
