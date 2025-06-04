@@ -4,6 +4,7 @@ import json
 #import commands
 import ROOT
 import pickle
+import yaml
 from array import array
 from pprint import pprint
 from rich.progress import Progress
@@ -27,7 +28,22 @@ SLICEVAR   = 'jetpt'
 # Systematic uncertainties to consider
 # SYSTVARS   = ['','jesup','jesdn','jerup','jerdn','pileupup','pileupdn','massup','massdn','tuneup','tunedn','hdampup','hdampdn','seldn','selup','muIsodn','muIsoup','elRecodn','elRecoup','qcdscaledn','qcdscaleup','isrDefdn','isrDefup','fsrDefdn','fsrDefup']
 # SYSTVARS   = ['']
-SYSTVARS   = ['','jesup','jesdn','jerup','jerdn']
+SYSTVARS   = ['','jesup','jesdn','jerup','jerdn','pileupup','pileupdn','isrDefdn','isrDefup','fsrDefdn','fsrDefup']
+
+
+def loadEventWeights(yaml_path="output/fit_results/Summer22_2022/event_weights.yaml"):
+    """
+    Reads event weights from a YAML file and returns them as a Python dictionary.
+    If the file does not exist or cannot be parsed, returns an empty dict.
+    """
+    if not os.path.isfile(yaml_path):
+        raise FileNotFoundError(f"No such file: {yaml_path}")
+
+    with open(yaml_path, "r") as f:
+        data = yaml.safe_load(f)
+
+    return data or {}
+
 
 def checkTemplate(h,minVal=1e-5):
     for xbin in range(1,h.GetNbinsX()+1):
@@ -44,7 +60,7 @@ def prepareTemplates(tagger,taggerDef,var,varRange,channelList,inDir,outDir,TT_s
     nOPs=len(taggerDef)-2
 
     #prepare output file
-    fOut_path = os.path.join(outDir, 'fit_templates.root')
+    fOut_path = os.path.join(outDir, f'fit_templates_{tagger}.root')
     fOut = ROOT.TFile.Open(fOut_path, 'RECREATE')
     print(f"Saving fit templates to {fOut_path}")
 
@@ -122,36 +138,39 @@ def prepareTemplates(tagger,taggerDef,var,varRange,channelList,inDir,outDir,TT_s
     hdampup_str = 'Hdamp-418'
     hdampdn_str = 'Hdamp-158'
 
+    weightfile_path = os.path.join(outDir, "event_weights.yaml")
+    total_event_weights = loadEventWeights(weightfile_path)
+
     for f in files:
         if ('TTto2L2Nu' in f and jesup_str in f):
             nom_file_name = ROOT.TFile("%s"%(inDir+'/'+f))
             print ("file_name", nom_file_name)
             h_total_events = nom_file_name.Get("Events")
-            total_events['mcjesup'] = 1 # h_total_events.GetBinContent(1)
+            total_events['mcjesup'] = total_event_weights['TTto2L2Nu']['systematics']['JESUp']
             nom_file_name.Close()
         elif ('TTto2L2Nu' in f and jesdn_str in f):
             nom_file_name = ROOT.TFile("%s"%(inDir+'/'+f))
             print ("file_name", nom_file_name)
             h_total_events = nom_file_name.Get("Events")
-            total_events['mcjesdn'] = 1 # h_total_events.GetBinContent(1)
+            total_events['mcjesdn'] = total_event_weights['TTto2L2Nu']['systematics']['JESDown']
             nom_file_name.Close()
         elif ('TTto2L2Nu' in f and jerup_str in f):
             nom_file_name = ROOT.TFile("%s"%(inDir+'/'+f))
             print ("file_name", nom_file_name)
             h_total_events = nom_file_name.Get("Events")
-            total_events['mcjerup'] = 1 # h_total_events.GetBinContent(1)
+            total_events['mcjerup'] = total_event_weights['TTto2L2Nu']['systematics']['JERUp']
             nom_file_name.Close()
         elif ('TTto2L2Nu' in f and jerdn_str in f):
             nom_file_name = ROOT.TFile("%s"%(inDir+'/'+f))
             print ("file_name", nom_file_name)
             h_total_events = nom_file_name.Get("Events")
-            total_events['mcjerdn'] = 1 # h_total_events.GetBinContent(1)
+            total_events['mcjerdn'] = total_event_weights['TTto2L2Nu']['systematics']['JERDown']
             nom_file_name.Close()
         elif ('TTto2L2Nu' in f and not jesup_str in f and not jesdn_str in f and not jerup_str in f and not jerdn_str in f and not massup_str in f and not massdn_str in f and not tuneup_str in f and not tunedn_str in f and not hdampup_str in f and not hdampdn_str in f):
             nom_file_name = ROOT.TFile("%s"%(inDir+'/'+f))
             print ("nom_file_name", nom_file_name)
             h_total_events = nom_file_name.Get("Events")
-            total_events['mc'] = 1 # h_total_events.GetBinContent(1)
+            total_events['mc'] = total_event_weights['TTto2L2Nu']['nominal']
             nom_file_name.Close()
         else:
             total_events['data'] = 1.0
@@ -195,6 +214,12 @@ def prepareTemplates(tagger,taggerDef,var,varRange,channelList,inDir,outDir,TT_s
 
     # Fill histos
     for key in chains:
+        # check if systematic is to be processed
+        if key == 'data':
+            systVar = ''
+        else:
+            systVar = key.replace('mc', '')
+        if systVar not in SYSTVARS: continue
         nentries = chains[key].GetEntries()
         print(f'Starting with {key} containing {nentries} entries')
         
@@ -203,6 +228,9 @@ def prepareTemplates(tagger,taggerDef,var,varRange,channelList,inDir,outDir,TT_s
             
             for i in range(nentries):
                 progress.update(task, advance=1)
+
+                # TODO: remove after this shit works
+                if i > 10000: break
 
                 # Get entry from TChain/TTree = kinTree_ = TTree w. entry per jet
                 chains[key].GetEntry(i)
@@ -217,58 +245,84 @@ def prepareTemplates(tagger,taggerDef,var,varRange,channelList,inDir,outDir,TT_s
                 tagger_array = getattr(chains[key], tagger)
                 var_array = getattr(chains[key], var)
 
+                # need to loop over jets because tree stores one entry per event but we want to iterate over jets
                 max_jets = min(n_jets_in_event, len(jetpt), len(tagger_array), len(var_array))
-
                 for j in range(max_jets):
                     njets = chains[key].jetmult[j]
                     if njets < 2 or njets > 4:
                         continue
 
-                    weight = getattr(chains[key], 'weight', 1.0)
-                    if weight == 0:
-                        continue
-
-                    sliceVarVal = jetpt[j]
-                    varVal[0] = var_array[j]
-                    taggerVal[0] = tagger_array[j]
-
-                    for islice in range(len(SLICEBINS[SLICEVAR])):
-                        passSlice[islice] = 0
-                        if sliceVarVal <= SLICEBINS[SLICEVAR][islice][0] or sliceVarVal > SLICEBINS[SLICEVAR][islice][1]:
+                    for systVar in SYSTVARS:
+                        weight_name = "weight"
+                        # no systematics for data
+                        if key=='data' and len(systVar)>0: continue
+                        # no weight systematics for tree-based systematics or alternative samples
+                        if key == 'mcjesup' and systVar != 'jesup': continue
+                        if key == 'mcjesdn' and systVar != 'jesdn': continue
+                        if key == 'mcjerup' and systVar != 'jerup': continue
+                        if key == 'mcjerdn' and systVar != 'jerdn': continue
+                        if key == 'mcmassup' and systVar != 'massup': continue
+                        if key == 'mcmassdn' and systVar != 'massdn': continue
+                        if key == 'mctuneup' and systVar != 'tuneup': continue
+                        if key == 'mctunedn' and systVar != 'tunedn': continue
+                        if key == 'mchdampup' and systVar != 'hdampup': continue
+                        if key == 'mchdampdn' and systVar != 'hdampdn': continue
+                        # choose correct weight
+                        if systVar=='pileupdn': weight_name = "weight_syst_puweightUp"
+                        if systVar=='pileupup': weight_name = "weight_syst_puweightDown"
+                        if systVar=='isrDefdn': weight_name = "weight_syst_UEPS_ISRDown"
+                        if systVar=='isrDefup': weight_name = "weight_syst_UEPS_ISRUp"
+                        if systVar=='fsrDefdn': weight_name = "weight_syst_UEPS_FSRDown"
+                        if systVar=='fsrDefup': weight_name = "weight_syst_UEPS_FSRUp"
+                        # weight_syst_scalevar_muFUp
+                        # weight_syst_scalevar_muFDown
+                        # weight_syst_scalevar_muR_muFUp
+                        # weight_syst_scalevar_muR_muFDown
+                        # weight_syst_scalevar_muRUp
+                        # weight_syst_scalevar_muRDown
+                        # weight_syst_PDFaS_weightUp
+                        # weight_syst_PDFaS_weightDown
+                    
+                        weight = getattr(chains[key], weight_name, 1.0)
+                        if weight == 0:
                             continue
-                        passSlice[islice] = 1
 
-                    flav = 'other'
-                    if abs(chains[key].flavour[j]) == 5:
-                        flav = 'b'
-                    elif abs(chains[key].flavour[j]) == 4:
-                        flav = 'c'
-                    if key == 'data':
-                        flav = 'data'
+                        sliceVarVal = jetpt[j]
+                        varVal[0] = var_array[j]
+                        taggerVal[0] = tagger_array[j]
 
-                    normVarVal = ROOT.TMath.Min(varRange[1], ROOT.TMath.Max(varVal[0], varRange[0]))
-                    normVarValJetBins = normVarVal + (varRange[1] - varRange[0]) * (njets - 2)
+                        for islice in range(len(SLICEBINS[SLICEVAR])):
+                            passSlice[islice] = 0
+                            if sliceVarVal <= SLICEBINS[SLICEVAR][islice][0] or sliceVarVal > SLICEBINS[SLICEVAR][islice][1]:
+                                continue
+                            passSlice[islice] = 1
 
-                    if key == 'data':
-                        systVar = ''
-                    else:
-                        systVar = key.replace('mc', '')
+                        flav = 'other'
+                        if abs(chains[key].flavour[j]) == 5:
+                            flav = 'b'
+                        elif abs(chains[key].flavour[j]) == 4:
+                            flav = 'c'
+                        if key == 'data':
+                            flav = 'data'
 
-                    for islice in range(len(passSlice)):
-                        if passSlice[islice] == 0:
-                            continue
+                        normVarVal = ROOT.TMath.Min(varRange[1], ROOT.TMath.Max(varVal[0], varRange[0]))
+                        normVarValJetBins = normVarVal + (varRange[1] - varRange[0]) * (njets - 2)
 
-                        if njets == 2:
-                            hkey = '%s_slice%d_%s' % (flav, islice, systVar)
+                        for islice in range(len(passSlice)):
+                            if passSlice[islice] == 0:
+                                continue
+
+                            if njets == 2:
+                                hkey = '%s_slice%d_%s' % (flav, islice, systVar)
+                                histos[hkey].Fill(normVarVal, weight)
+
+                            hkey = '%s_pass0_slice%d%s' % (flav, islice, systVar)
                             histos[hkey].Fill(normVarVal, weight)
 
-                        hkey = '%s_pass0_slice%d%s' % (flav, islice, systVar)
-                        histos[hkey].Fill(normVarVal, weight)
-
-                        for iop in range(2, len(taggerDef) - 1):
-                            status = 'fail' if taggerVal[0] < taggerDef[iop] else 'pass'
-                            hkey = '%s_%s%d_slice%d%s' % (flav, status, iop - 1, islice, systVar)
-                            histos[hkey].Fill(normVarValJetBins, weight)
+                            for iop in range(2, len(taggerDef) - 1):
+                                status = 'fail' if taggerVal[0] < taggerDef[iop] else 'pass'
+                                hkey = '%s_%s%d_slice%d%s' % (flav, status, iop - 1, islice, systVar)
+                                histos[hkey].Fill(normVarValJetBins, weight)
 
                     if key == 'data':
                         outT.Fill()
@@ -467,7 +521,8 @@ def main():
     taggersList=json.load(taggersFile).items()
     taggersFile.close()
 
-    os.mkdir(f"{opt.outDir}")
+    if not os.path.exists(opt.outDir):
+        os.mkdir(f"{opt.outDir}")
 
     # run the fits
     print ('Preparing to run fits:')
@@ -486,7 +541,7 @@ def main():
             print(var, tagger, taggerDef)
             varRange = (varMin,varMax)
 
-            template_file = os.path.join(opt.outDir, 'fit_templates.root')
+            template_file = os.path.join(opt.outDir, f'fit_templates_{tagger}.root')
             create_templates = True
             # check if we need to recycle templates
             if opt.recycleTemplates:

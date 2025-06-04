@@ -4,7 +4,7 @@
 conda deactivate
 
 # on lxplus activate a LCG environment to get a suitable ROOT version
-source /cvmfs/sft.cern.ch/lcg/views/LCG_104/x86_64-el9-gcc13-opt/setup.sh
+# source /cvmfs/sft.cern.ch/lcg/views/LCG_104/x86_64-el9-gcc13-opt/setup.sh
 
 # Assemble files
 CAMPAIGN=Summer22_2022

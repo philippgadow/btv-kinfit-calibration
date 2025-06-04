@@ -26,6 +26,9 @@ WORKFLOW=sf_ttdilep_kin
 GRID_PROXY=$HOME/x509up_u`id -u`
 NJOBS=10
 
+# copy stuff
+cp metadata/${CAMPAIGN}/* BTVNanoCommissioning/metadata/${CAMPAIGN}/
+
 cd BTVNanoCommissioning
 
 # DATA
@@ -39,7 +42,7 @@ if [ $RUN_DATA -eq 1 ]; then
 fi
 
 # MAIN MC + JES/JER variations
-RUN_MC=1
+RUN_MC=0
 if [ $RUN_MC -eq 1 ]; then
     python runner.py --wf $WORKFLOW \
         --json metadata/${CAMPAIGN}/MC_${CAMPAIGN}_${YEAR}_sf_ttdilep_kin.json  --campaign ${CAMPAIGN} --year ${YEAR} \
@@ -57,7 +60,7 @@ if [ $RUN_MINOR_MC -eq 1 ]; then
 fi
 
 # SYST MC (alternative samples)
-RUN_SYST_MC=0
+RUN_SYST_MC=1
 if [ $RUN_SYST_MC -eq 1 ]; then 
     python runner.py --wf $WORKFLOW \
         --json metadata/${CAMPAIGN}/syst_MC_${CAMPAIGN}_${YEAR}_sf_ttdilep_kin.json  --campaign ${CAMPAIGN} --year ${YEAR} \
