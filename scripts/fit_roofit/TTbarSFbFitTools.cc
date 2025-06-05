@@ -114,7 +114,7 @@ TTbarFracFitterResult_t TTbarFracFitter::fit(TObjArray &passTemplates, TH1D *pas
 
   //Mistag rates   
   float mistagrate = 1;
-  if(tagger=="DeepFlavourBDisc" || tagger=="PNetBDisc" || tagger=="ParTBDisc"){
+  if(tagger=="btagDeepFlavourB" || tagger=="btagPNetB" || tagger=="btagParTB" || tagger=="btagRobustParTAK4B"){
     if(workingPoint==1){
       mistagrate = 0.10;
     }
