@@ -55,7 +55,7 @@ RUN_MINOR_MC=0
 if [ $RUN_MINOR_MC -eq 1 ]; then
     python runner.py --wf $WORKFLOW \
         --json metadata/${CAMPAIGN}/minor_MC_${CAMPAIGN}_${YEAR}_sf_ttdilep_kin.json  --campaign ${CAMPAIGN} --year ${YEAR} \
-        --isSyst=False --voms=${GRID_PROXY} --workers=4 # --executor=dask/condor --scaleout=${NJOBS} --memory=8.0 --disk=4 \
+        --isSyst=False --voms=${GRID_PROXY} --workers=4 --isArray # --executor=dask/condor --scaleout=${NJOBS} --memory=8.0 --disk=4 \
         #  --chunk=200000 --retries=25 --fsize=50 --index=0,0
 fi
 
@@ -64,7 +64,7 @@ RUN_SYST_MC=1
 if [ $RUN_SYST_MC -eq 1 ]; then 
     python runner.py --wf $WORKFLOW \
         --json metadata/${CAMPAIGN}/syst_MC_${CAMPAIGN}_${YEAR}_sf_ttdilep_kin.json  --campaign ${CAMPAIGN} --year ${YEAR} \
-        --isSyst=False --voms=${GRID_PROXY} --workers=4 --skipbadfiles # --executor=dask/condor --scaleout=${NJOBS} --memory=8.0 --disk=4 \
+        --isSyst=False --voms=${GRID_PROXY} --workers=4 --skipbadfiles --isArray  # --executor=dask/condor --scaleout=${NJOBS} --memory=8.0 --disk=4 \
         # --chunk=200000  --retries=25 --fsize=50 --index=0,0 
 fi
 

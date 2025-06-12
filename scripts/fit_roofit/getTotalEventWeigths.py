@@ -132,6 +132,12 @@ if __name__ == "__main__":
                 "JESDown": "/data/dust/user/pgadow/btv/phys_btag/sfb-ttkinfit/arrays/arrays_sf_ttdilep_kin_MC_Summer22_2022_sf_ttdilep_ki/JESDown/TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8",
                 "JERUp":   "/data/dust/user/pgadow/btv/phys_btag/sfb-ttkinfit/arrays/arrays_sf_ttdilep_kin_MC_Summer22_2022_sf_ttdilep_ki/JERUp/TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8",
                 "JERDown": "/data/dust/user/pgadow/btv/phys_btag/sfb-ttkinfit/arrays/arrays_sf_ttdilep_kin_MC_Summer22_2022_sf_ttdilep_ki/JERDown/TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8",
+                "TTto2L2Nu_Hdamp-158_TuneCP5_13p6TeV_powheg-pythia8": "/data/dust/user/pgadow/btv/phys_btag/sfb-ttkinfit/arrays/arrays_sf_ttdilep_kin_syst_MC_Summer22_2022_sf_ttdilep_ki/nominal/TTto2L2Nu_Hdamp-158_TuneCP5_13p6TeV_powheg-pythia8",
+                "TTto2L2Nu_Hdamp-418_TuneCP5_13p6TeV_powheg-pythia8": "/data/dust/user/pgadow/btv/phys_btag/sfb-ttkinfit/arrays/arrays_sf_ttdilep_kin_syst_MC_Summer22_2022_sf_ttdilep_ki/nominal/TTto2L2Nu_Hdamp-418_TuneCP5_13p6TeV_powheg-pythia8",
+                "TTto2L2Nu_MT-171p5_TuneCP5_13p6TeV_powheg-pythia8": "/data/dust/user/pgadow/btv/phys_btag/sfb-ttkinfit/arrays/arrays_sf_ttdilep_kin_syst_MC_Summer22_2022_sf_ttdilep_ki/nominal/TTto2L2Nu_MT-171p5_TuneCP5_13p6TeV_powheg-pythia8",
+                "TTto2L2Nu_MT-175p5_TuneCP5_13p6TeV_powheg-pythia8": "/data/dust/user/pgadow/btv/phys_btag/sfb-ttkinfit/arrays/arrays_sf_ttdilep_kin_syst_MC_Summer22_2022_sf_ttdilep_ki/nominal/TTto2L2Nu_MT-175p5_TuneCP5_13p6TeV_powheg-pythia8",
+                "TTto2L2Nu_TuneCP5Down_13p6TeV_powheg-pythia8": "/data/dust/user/pgadow/btv/phys_btag/sfb-ttkinfit/arrays/arrays_sf_ttdilep_kin_syst_MC_Summer22_2022_sf_ttdilep_ki/nominal/TTto2L2Nu_TuneCP5Down_13p6TeV_powheg-pythia8",
+                "TTto2L2Nu_TuneCP5Up_13p6TeV_powheg-pythia8": "/data/dust/user/pgadow/btv/phys_btag/sfb-ttkinfit/arrays/arrays_sf_ttdilep_kin_syst_MC_Summer22_2022_sf_ttdilep_ki/nominal/TTto2L2Nu_TuneCP5Up_13p6TeV_powheg-pythia8",
                 # add other systematics as needed…
             }
         }

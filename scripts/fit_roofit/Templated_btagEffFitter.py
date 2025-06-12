@@ -26,9 +26,9 @@ SLICEVARTITLES={
 SLICEVAR   = 'jetpt'
 
 # Systematic uncertainties to consider
-# SYSTVARS   = ['','jesup','jesdn','jerup','jerdn','pileupup','pileupdn','massup','massdn','tuneup','tunedn','hdampup','hdampdn','seldn','selup','muIsodn','muIsoup','elRecodn','elRecoup','qcdscaledn','qcdscaleup','isrDefdn','isrDefup','fsrDefdn','fsrDefup']
 # SYSTVARS   = ['']
-SYSTVARS   = ['','jesup','jesdn','jerup','jerdn','pileupup','pileupdn','isrDefdn','isrDefup','fsrDefdn','fsrDefup']
+# SYSTVARS   = ['','jesup','jesdn','jerup','jerdn','pileupup','pileupdn','massup','massdn','tuneup','tunedn','hdampup','hdampdn','seldn','selup','muIsodn','muIsoup','elRecodn','elRecoup','qcdscaledn','qcdscaleup','isrDefdn','isrDefup','fsrDefdn','fsrDefup']
+SYSTVARS   = ['','jesup','jesdn','jerup','jerdn','pileupup','pileupdn','massup','massdn','tuneup','tunedn','hdampup','hdampdn','isrDefdn','isrDefup','fsrDefdn','fsrDefup']
 
 
 def loadEventWeights(yaml_path="output/fit_results/Summer22_2022/event_weights.yaml"):
@@ -117,12 +117,12 @@ def prepareTemplates(tagger,taggerDef,var,varRange,channelList,inDir,outDir,TT_s
         'mcjerup': ROOT.TChain('Events'),
         'mcjerdn': ROOT.TChain('Events'),
         'data': ROOT.TChain('Events'),
-        # 'mcmassup': ROOT.TChain('Events'),
-        # 'mcmassdn': ROOT.TChain('Events'),
-        # 'mctuneup': ROOT.TChain('Events'),
-        # 'mctunedn': ROOT.TChain('Events'),
-        # 'mchdampup': ROOT.TChain('Events'),
-        # 'mchdampdn': ROOT.TChain('Events')
+        'mcmassup': ROOT.TChain('Events'),
+        'mcmassdn': ROOT.TChain('Events'),
+        'mctuneup': ROOT.TChain('Events'),
+        'mctunedn': ROOT.TChain('Events'),
+        'mchdampup': ROOT.TChain('Events'),
+        'mchdampdn': ROOT.TChain('Events')
     }
 
     # total_events = 1
@@ -231,6 +231,8 @@ def prepareTemplates(tagger,taggerDef,var,varRange,channelList,inDir,outDir,TT_s
 
                 # Get entry from TChain/TTree = kinTree_ = TTree w. entry per jet
                 chains[key].GetEntry(i)
+
+                if i > 1000: break
 
                 # Safety check: skip events with no jets
                 if len(chains[key].jetmult) == 0:
