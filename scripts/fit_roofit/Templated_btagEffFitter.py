@@ -232,8 +232,6 @@ def prepareTemplates(tagger,taggerDef,var,varRange,channelList,inDir,outDir,TT_s
                 # Get entry from TChain/TTree = kinTree_ = TTree w. entry per jet
                 chains[key].GetEntry(i)
 
-                if i > 1000: break
-
                 # Safety check: skip events with no jets
                 if len(chains[key].jetmult) == 0:
                     continue
