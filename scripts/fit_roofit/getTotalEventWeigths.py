@@ -117,31 +117,31 @@ def main(config, output_yaml):
     print(f"\nAll sums written to '{output_yaml}'.")
 
 
+
 if __name__ == "__main__":
-    if len(sys.argv) != 2:
-        print("Usage: python sum_all_weights_with_config.py /path/to/output.yaml")
-        sys.exit(1)
+    import argparse
 
-    output_yaml = sys.argv[1]
+    parser = argparse.ArgumentParser(description="Sum event weights from ROOT files using a config YAML.")
+    parser.add_argument("output_yaml", type=str, help="Path to output YAML file.")
+    parser.add_argument("--config", type=str, required=True, help="Path to config YAML file describing processes and directories.")
+    args = parser.parse_args()
 
-    config = {
-        "TTto2L2Nu": {
-            "nominal": "/data/dust/user/pgadow/btv/phys_btag/sfb-ttkinfit/arrays/arrays_sf_ttdilep_kin_MC_Summer22_2022_sf_ttdilep_ki/nominal/TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8",
-            "systematics": {
-                "JESUp":   "/data/dust/user/pgadow/btv/phys_btag/sfb-ttkinfit/arrays/arrays_sf_ttdilep_kin_MC_Summer22_2022_sf_ttdilep_ki/JESUp/TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8",
-                "JESDown": "/data/dust/user/pgadow/btv/phys_btag/sfb-ttkinfit/arrays/arrays_sf_ttdilep_kin_MC_Summer22_2022_sf_ttdilep_ki/JESDown/TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8",
-                "JERUp":   "/data/dust/user/pgadow/btv/phys_btag/sfb-ttkinfit/arrays/arrays_sf_ttdilep_kin_MC_Summer22_2022_sf_ttdilep_ki/JERUp/TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8",
-                "JERDown": "/data/dust/user/pgadow/btv/phys_btag/sfb-ttkinfit/arrays/arrays_sf_ttdilep_kin_MC_Summer22_2022_sf_ttdilep_ki/JERDown/TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8",
-                "TTto2L2Nu_Hdamp-158_TuneCP5_13p6TeV_powheg-pythia8": "/data/dust/user/pgadow/btv/phys_btag/sfb-ttkinfit/arrays/arrays_sf_ttdilep_kin_syst_MC_Summer22_2022_sf_ttdilep_ki/nominal/TTto2L2Nu_Hdamp-158_TuneCP5_13p6TeV_powheg-pythia8",
-                "TTto2L2Nu_Hdamp-418_TuneCP5_13p6TeV_powheg-pythia8": "/data/dust/user/pgadow/btv/phys_btag/sfb-ttkinfit/arrays/arrays_sf_ttdilep_kin_syst_MC_Summer22_2022_sf_ttdilep_ki/nominal/TTto2L2Nu_Hdamp-418_TuneCP5_13p6TeV_powheg-pythia8",
-                "TTto2L2Nu_MT-171p5_TuneCP5_13p6TeV_powheg-pythia8": "/data/dust/user/pgadow/btv/phys_btag/sfb-ttkinfit/arrays/arrays_sf_ttdilep_kin_syst_MC_Summer22_2022_sf_ttdilep_ki/nominal/TTto2L2Nu_MT-171p5_TuneCP5_13p6TeV_powheg-pythia8",
-                "TTto2L2Nu_MT-175p5_TuneCP5_13p6TeV_powheg-pythia8": "/data/dust/user/pgadow/btv/phys_btag/sfb-ttkinfit/arrays/arrays_sf_ttdilep_kin_syst_MC_Summer22_2022_sf_ttdilep_ki/nominal/TTto2L2Nu_MT-175p5_TuneCP5_13p6TeV_powheg-pythia8",
-                "TTto2L2Nu_TuneCP5Down_13p6TeV_powheg-pythia8": "/data/dust/user/pgadow/btv/phys_btag/sfb-ttkinfit/arrays/arrays_sf_ttdilep_kin_syst_MC_Summer22_2022_sf_ttdilep_ki/nominal/TTto2L2Nu_TuneCP5Down_13p6TeV_powheg-pythia8",
-                "TTto2L2Nu_TuneCP5Up_13p6TeV_powheg-pythia8": "/data/dust/user/pgadow/btv/phys_btag/sfb-ttkinfit/arrays/arrays_sf_ttdilep_kin_syst_MC_Summer22_2022_sf_ttdilep_ki/nominal/TTto2L2Nu_TuneCP5Up_13p6TeV_powheg-pythia8",
-                # add other systematics as needed…
-            }
-        }
-        # Add additional processes here…
-    }
+    output_yaml = args.output_yaml
+
+    # Load config from YAML file
+    with open(args.config, "r") as cf:
+        config = yaml.safe_load(cf)
 
     main(config, output_yaml)
+
+
+# if __name__ == "__main__":
+#     if len(sys.argv) != 2:
+#         print("Usage: python sum_all_weights_with_config.py /path/to/output.yaml")
+#         sys.exit(1)
+
+#     output_yaml = sys.argv[1]
+
+
+
+#     main(config, output_yaml)
