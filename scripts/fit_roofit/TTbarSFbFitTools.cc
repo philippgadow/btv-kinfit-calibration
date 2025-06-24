@@ -192,6 +192,8 @@ TTbarFracFitterResult_t TTbarFracFitter::fit(TObjArray &passTemplates, TH1D *pas
   RooAddPdf *finalFailPDF = new RooAddPdf("failpdf","failpdf", failPDFs, failCounts);
   pdf->addPdf(*finalFailPDF,"fail");
 
+  RooSimultaneous* prefitPdf = (RooSimultaneous*)pdf->clone("prefitPdf");
+
   // sanity check before fit
   if (!pdf || !data) {
       std::cerr << "Error: pdf or data object is null!" << std::endl;
@@ -234,7 +236,7 @@ TTbarFracFitterResult_t TTbarFracFitter::fit(TObjArray &passTemplates, TH1D *pas
       }
       data->plotOn(frame,RooFit::Name("data"),RooFit::Cut(("status==status::"+statusName).c_str()));
 
-      pdf->plotOn(frame,
+      prefitPdf->plotOn(frame,
         RooFit::Slice(status,statusName.c_str()),
         RooFit::Name("totalexp"),
         RooFit::ProjWData(status, *data),
@@ -244,7 +246,7 @@ TTbarFracFitterResult_t TTbarFracFitter::fit(TObjArray &passTemplates, TH1D *pas
         RooFit::FillColor(0),
         RooFit::MoveToBack());
 
-      pdf->plotOn(frame,
+      prefitPdf->plotOn(frame,
         RooFit::Slice(status,statusName.c_str()),
         RooFit::Name("nonpoifit"),
         RooFit::ProjWData(status, *data),
@@ -333,39 +335,43 @@ TTbarFracFitterResult_t TTbarFracFitter::fit(TObjArray &passTemplates, TH1D *pas
     prefitCanvas->Delete();
   }
 
-  // // Save pre-fit yields to CSV
-  // if(saveResultIn!="") {
-  //   std::cout << "Saving pre-fit yields to CSV" << std::endl;
-  //   std::ofstream csvFile(saveResultIn + "_yields_prefit.csv", std::ios::out);
-  //   csvFile << "Category,Slice,Data,PreFit_b,PreFit_udsgc,PreFit_Total,PostFit_b,PostFit_udsgc,PostFit_Total\n";
+  // Save pre-fit yields to CSV
+  if(saveResultIn != "") {
+    std::cout << "Saving pre-fit yields to CSV" << std::endl;
+    std::ofstream csvFile(saveResultIn + "_yields_prefit.csv", std::ios::out);
+    csvFile << "Category,Slice,Data,PreFit_b,PreFit_udsgc,PreFit_Total,PostFit_b,PostFit_udsgc,PostFit_Total\n";
 
-  //   for(int i=0; i<2; i++) {
-  //     std::string statusName(i==0 ? "pass" : "fail");
-  //     RooAbsPdf *catPdf = (i==0 ? finalPassPDF : finalFailPDF);
-  //     RooAbsData *catData = data->reduce(("status==status::" + statusName).c_str());
-      
-  //     for(int bin=1; bin<=x.getBins(); bin++) {
-  //       x.setRange("slice", x.getBinning().binLow(bin-1), x.getBinning().binHigh(bin-1));
-  //       double dataYield = catData->sumEntries(("status==status::" + statusName + " && x>=x.slice && x<x.slice").c_str());
-        
-  //       // Pre-fit yields
-  //       double preFit_b = 0, preFit_udsgc = 0;
-  //       for(int j=0; j<passTemplates.GetEntriesFast(); j++) {
-  //         RooAbsPdf *pdfComp = (RooAbsPdf*) (i==0 ? passPDFs[j] : failPDFs[j]);
-  //         RooRealVar *countVar = (RooRealVar*) (i==0 ? passCounts[j] : failCounts[j]);
-  //         double compYield = pdfComp->expectedEvents(RooArgSet(x)) * countVar->getVal() / catPdf->expectedEvents(RooArgSet(x));
-  //         compYield *= catData->sumEntries(("status==status::" + statusName + " && x>=x.slice && x<x.slice").c_str()) / catData->sumEntries();
-  //         if(j==0) preFit_b = compYield;
-  //         else preFit_udsgc = compYield;
-  //       }
-  //       double preFit_total = preFit_b + preFit_udsgc;
-        
-  //       csvFile << statusName << "," << bin << "," << dataYield << "," << preFit_b << "," << preFit_udsgc << "," << preFit_total << ",,,\n";
-  //     }
-  //     delete catData;
-  //   }
-  //   csvFile.close();
-  // }
+    for(int i = 0; i < 2; i++) {
+      std::string statusName(i == 0 ? "pass" : "fail");
+      RooAbsPdf* catPdf = (i == 0 ? finalPassPDF : finalFailPDF);
+      RooAbsData* catData = data->reduce(("status==status::" + statusName).c_str());
+
+      double totalCatEntries = catData->sumEntries();
+
+      for(int bin = 1; bin <= x.getBins(); bin++) {
+        double xlow  = x.getBinning().binLow(bin - 1);
+        double xhigh = x.getBinning().binHigh(bin - 1);
+        TString cutExpr = Form("status==status::%s && x>=%f && x<%f", statusName.c_str(), xlow, xhigh);
+        double dataYield = catData->sumEntries(cutExpr);
+
+        // Pre-fit yields
+        double preFit_b = 0, preFit_udsgc = 0;
+        for(int j = 0; j < passTemplates.GetEntriesFast(); j++) {
+          RooAbsPdf* pdfComp = (RooAbsPdf*)(i == 0 ? passPDFs[j] : failPDFs[j]);
+          RooRealVar* countVar = (RooRealVar*)(i == 0 ? passCounts[j] : failCounts[j]);
+          double compYield = pdfComp->expectedEvents(RooArgSet(x)) * countVar->getVal() / catPdf->expectedEvents(RooArgSet(x));
+          compYield *= dataYield / totalCatEntries;  // Proper bin fraction scaling
+          if(j == 0) preFit_b = compYield;
+          else       preFit_udsgc = compYield;
+        }
+        double preFit_total = preFit_b + preFit_udsgc;
+
+        csvFile << statusName << "," << bin << "," << dataYield << "," << preFit_b << "," << preFit_udsgc << "," << preFit_total << ",,,\n";
+      }
+      delete catData;
+    }
+    csvFile.close();
+  }
 
 
   //fit (using minos has the same behavior of profiling all variables except the parameter of interest)

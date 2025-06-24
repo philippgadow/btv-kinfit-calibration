@@ -26,9 +26,9 @@ SLICEVARTITLES={
 SLICEVAR   = 'jetpt'
 
 # Systematic uncertainties to consider
-# SYSTVARS   = ['']
+SYSTVARS   = ['']
 # SYSTVARS   = ['','jesup','jesdn','jerup','jerdn','pileupup','pileupdn','massup','massdn','tuneup','tunedn','hdampup','hdampdn','seldn','selup','muIsodn','muIsoup','elRecodn','elRecoup','qcdscaledn','qcdscaleup','isrDefdn','isrDefup','fsrDefdn','fsrDefup']
-SYSTVARS   = ['','jesup','jesdn','jerup','jerdn','pileupup','pileupdn','massup','massdn','tuneup','tunedn','hdampup','hdampdn','isrDefdn','isrDefup','fsrDefdn','fsrDefup']
+# SYSTVARS   = ['','jesup','jesdn','jerup','jerdn','pileupup','pileupdn','massup','massdn','tuneup','tunedn','hdampup','hdampdn','isrDefdn','isrDefup','fsrDefdn','fsrDefup']
 
 
 def loadEventWeights(yaml_path="output/fit_results/Summer22_2022/event_weights.yaml"):
@@ -51,7 +51,7 @@ def checkTemplate(h,minVal=1e-5):
         if y<=0: h.SetBinContent(xbin,minVal)
 
 
-def prepareTemplates(tagger,taggerDef,var,varRange,channelList,inDir,outDir,TT_syst):
+def prepareTemplates(tagger,taggerDef,var,varRange,channelList,inDir,outDir,TT_syst,evtyield_yaml):
 
     print(f'Preparing template for {tagger} tagger.')
     print(f'Variable to fit is {var}.')
@@ -138,8 +138,7 @@ def prepareTemplates(tagger,taggerDef,var,varRange,channelList,inDir,outDir,TT_s
     hdampup_str = 'Hdamp-418'
     hdampdn_str = 'Hdamp-158'
 
-    weightfile_path = os.path.join(outDir, "event_weights.yaml")
-    total_event_weights = loadEventWeights(weightfile_path)
+    total_event_weights = loadEventWeights(evtyield_yaml)
 
     for f in files:
         if ('TTto2L2Nu' in f and jesup_str in f):
@@ -506,6 +505,7 @@ def main():
     parser.add_argument('-o', '--outDir', help='output directory', default='fit_results', type=str)
     parser.add_argument('--channels', help='channels to use', default='-143', type=str)
     parser.add_argument('--TT_syst', help='TT systematic variation', default='nominal', type=str)
+    parser.add_argument("--evtyield_yaml", type=str, help="Path to event yield YAML file.")
     opt = parser.parse_args()
 
     #update slicing variable
@@ -560,7 +560,8 @@ def main():
                     channelList=channelList,
                     inDir=opt.inDir,
                     outDir=opt.outDir,
-                    TT_syst=TT_syst)
+                    TT_syst=TT_syst,
+                    evtyield_yaml= opt.evtyield_yaml)
 
             # run fit
             runSFFits(template_file, var,tagger,taggerDef,opt.lumi,opt.outDir)

@@ -4,16 +4,27 @@
 conda deactivate
 
 # on lxplus activate a LCG environment to get a suitable ROOT version
-source /cvmfs/sft.cern.ch/lcg/views/LCG_104/x86_64-el9-gcc13-opt/setup.sh
+# source /cvmfs/sft.cern.ch/lcg/views/LCG_104/x86_64-el9-gcc13-opt/setup.sh
 
-CAMPAIGN=Summer22_2022
+CAMPAIGN=Summer22
+YEAR=2022
 LUMI=7980
-# BASEDIR_FIT=/data/dust/user/pgadow/btv/phys_btag/sfb-ttkinfit/arrays_bdt/${CAMPAIGN}
-BASEDIR_FIT=/eos/user/g/gkole/btv/phys_btag/sfb-ttkinfit/arrays_bdt/${CAMPAIGN}
-OUTPUTDIR=output/fit_results/${CAMPAIGN}
 
-rm -r $OUTPUTDIR
-python scripts/fit_roofit/getTotalEventWeigths.py ${OUTPUTDIR}/event_weights.yaml --config my_config.yaml
-python scripts/fit_roofit/Templated_btagEffFitter.py --taggers metadata/taggers_Summer22.json --inDir ${BASEDIR_FIT} --outDir ${OUTPUTDIR} --lumi ${LUMI} --recycleTemplates
-python scripts/fit_roofit/createSFbSummaryReport.py -i "kin":output/fit_results/${CAMPAIGN}/kindisc_btagPNetB_fits.pck -o output/scale_factors/PNet --lumi $LUMI
-python scripts/fit_roofit/createSFbSummaryReport.py -i "kin":output/fit_results/${CAMPAIGN}/kindisc_btagRobustParTAK4B_fits.pck -o output/scale_factors/RobustParTAK4B --lumi $LUMI
+CAMPAIGN=Summer24
+YEAR=2024
+LUMI=7240
+
+BASEDIR_FIT=/data/dust/user/pgadow/btv/phys_btag/sfb-ttkinfit/arrays_bdt/${CAMPAIGN}_${YEAR}
+# BASEDIR_FIT=/eos/user/g/gkole/btv/phys_btag/sfb-ttkinfit/arrays_bdt/${CAMPAIGN}_${YEAR}
+OUTPUTDIR=output/fit_results/${CAMPAIGN}_${YEAR}
+
+# rm -r $OUTPUTDIR
+rm scripts/fit_roofit/*.pcm scripts/fit_roofit/*.so scripts/fit_roofit/*.d
+python scripts/fit_roofit/getTotalEventWeigths.py ${OUTPUTDIR}/eventyields_${CAMPAIGN}_${YEAR}.yaml --config my_config.yaml
+python scripts/fit_roofit/Templated_btagEffFitter.py --taggers metadata/taggers_${CAMPAIGN}.json --inDir ${BASEDIR_FIT} --outDir ${OUTPUTDIR} --lumi ${LUMI} --evtyield_yaml ${OUTPUTDIR}/eventyields_${CAMPAIGN}_${YEAR}.yaml --recycleTemplates
+python scripts/fit_roofit/createSFbSummaryReport.py -i "kin":output/fit_results/${CAMPAIGN}_${YEAR}/kindisc_btagPNetB_fits.pck -o output/scale_factors/PNet --lumi $LUMI
+# python scripts/fit_roofit/createSFbSummaryReport.py -i "kin":output/fit_results/${CAMPAIGN}_${YEAR}/kindisc_btagRobustParTAK4B_fits.pck -o output/scale_factors/RobustParTAK4B --lumi $LUMI
+python scripts/fit_roofit/createSFbSummaryReport.py -i "kin":output/fit_results/${CAMPAIGN}_${YEAR}/kindisc_btagUParTAK4B_fits.pck -o output/scale_factors/UParTAK4B --lumi $LUMI
+
+# activate environment after done
+conda activate btv_coffea
