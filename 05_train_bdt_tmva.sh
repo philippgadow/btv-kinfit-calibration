@@ -1,7 +1,7 @@
 #!/bin/bash
 
-CAMPAIGN=Summer22
-YEAR=2022
+# CAMPAIGN=Summer22
+# YEAR=2022
 
 CAMPAIGN=Summer24
 YEAR=2024

@@ -25,9 +25,8 @@ if [[ "$CAMPAIGN" == "Summer22" ]]; then
     PERIODS=("MuonEGRun2022C-22Sep2023-v1" "MuonEGRun2022D-22Sep2023-v1")
 else
     # for Summer24, use MuonEGRun2024C
-    PERIODS=("MuonEGRun2024C-MINIv6NANOv15-v1")
+    PERIODS=("MuonEGRun2024C-MINIv6NANOv15-v1" "MuonEGRun2024F-MINIv6NANOv15-v2" "MuonEGRun2024I-MINIv6NANOv15-v2" "MuonEGRun2024D-MINIv6NANOv15-v1" "MuonEGRun2024G-MINIv6NANOv15-v3" "MuonEGRun2024I-MINIv6NANOv15_v2-v2" "MuonEGRun2024E-MINIv6NANOv15-v1" "MuonEGRun2024H-MINIv6NANOv15-v2")
 fi
-
 
 for PERIOD in "${PERIODS[@]}"; do
     BASEDIR_DATA="/data/dust/user/pgadow/btv/phys_btag/sfb-ttkinfit/arrays/arrays_sf_ttdilep_kin_data_${CAMPAIGN}_${YEAR}_sf_ttdilep_ki/nominal/${PERIOD}"

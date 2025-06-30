@@ -39,6 +39,5 @@ fi
 
 cd BTVNanoCommissioning
 pip install -e .
-pip install xgboost
 cd -
-
+pip install -r requirements.txt
