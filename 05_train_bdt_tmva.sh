@@ -1,8 +1,13 @@
 #!/bin/bash
 
-CAMPAIGN=Summer22
+# CAMPAIGN=Summer22
+# YEAR=2022
 
-BASEDIR=/data/dust/user/pgadow/btv/phys_btag/sfb-ttkinfit/arrays/arrays_sf_ttdilep_kin_MC_Summer22_2022_sf_ttdilep_ki/nominal/TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8/
+CAMPAIGN=Summer24
+YEAR=2024
+
+
+BASEDIR=/data/dust/user/pgadow/btv/phys_btag/sfb-ttkinfit/arrays/arrays_sf_ttdilep_kin_MC_${CAMPAIGN}_${YEAR}_sf_ttdilep_ki/nominal/TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8/
 INPUTFILE="${BASEDIR}/TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8_None.root"
 
 # only execute hadd if input file does not exist
@@ -19,7 +24,12 @@ mkdir -p output/bdt
 conda deactivate
 
 # on lxplus activate a LCG environment to get a suitable ROOT version
-source /cvmfs/sft.cern.ch/lcg/views/LCG_104/x86_64-el9-gcc13-opt/setup.sh
+if [[ $(hostname) == *"lxplus"* ]]; then
+    echo "Running on lxplus, activating LCG environment..."
+    source /cvmfs/sft.cern.ch/lcg/views/LCG_104/x86_64-el9-gcc13-opt/setup.sh
+else
+    echo "Not on lxplus, assuming conda environment is already activated."
+fi
 
 # RUN TRAINING
 # a: 0 = leading jet, 1 = subleading jet, 2 = other jets

@@ -98,7 +98,9 @@ def main(config, output_yaml):
         syst_dict = dirs.get("systematics", {})
         results[process]["systematics"] = {}
 
+        if syst_dict is None: continue
         for syst_name, syst_dir in syst_dict.items():
+            if syst_name is None: pass
             print(f"  Summing systematic '{syst_name}' directory: {syst_dir}")
             syst_sum = sum_weights_in_directory(syst_dir)
             results[process]["systematics"][syst_name] = syst_sum
