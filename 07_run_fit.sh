@@ -18,7 +18,7 @@ CAMPAIGN=Summer24
 YEAR=2024
 LUMI=100405
 
-BASEDIR_FIT=/data/dust/user/pgadow/btv/phys_btag/sfb-ttkinfit/arrays_bdt/${CAMPAIGN}_${YEAR}
+BASEDIR_FIT=/eos/user/g/gkole/btv/phys_btag/sfb-ttkinfit/11Jul2025/arrays_bdt/${CAMPAIGN}_${YEAR}
 # BASEDIR_FIT=/eos/user/g/gkole/btv/phys_btag/sfb-ttkinfit/arrays_bdt/${CAMPAIGN}_${YEAR}
 OUTPUTDIR=output/fit_results/${CAMPAIGN}_${YEAR}
 
@@ -35,6 +35,10 @@ python scripts/fit_roofit/Templated_btagEffFitter.py --taggers metadata/taggers_
 python scripts/fit_roofit/createSFbSummaryReport.py -i "kin":output/fit_results/${CAMPAIGN}_${YEAR}/kindisc_btagPNetB_fits.pck -o output/scale_factors/PNet --lumi $LUMI
 # python scripts/fit_roofit/createSFbSummaryReport.py -i "kin":output/fit_results/${CAMPAIGN}_${YEAR}/kindisc_btagRobustParTAK4B_fits.pck -o output/scale_factors/RobustParTAK4B --lumi $LUMI
 python scripts/fit_roofit/createSFbSummaryReport.py -i "kin":output/fit_results/${CAMPAIGN}_${YEAR}/kindisc_btagUParTAK4B_fits.pck -o output/scale_factors/UParTAK4B --lumi $LUMI
+
+#convert the created csv file to json format
+python3 scripts/fit_roofit/convert_csv_json.py -i output/scale_factors/PNet/kin_calib.csv --o output/scale_factors/PNet/
+python3 scripts/fit_roofit/convert_csv_json.py -i output/scale_factors/UParTAK4B/kin_calib.csv --o output/scale_factors/UParTAK4B/
 
 # activate environment after done
 conda activate btv_coffea
