@@ -18,8 +18,8 @@ CAMPAIGN=Summer24
 YEAR=2024
 LUMI=100405
 
-BASEDIR_FIT=/eos/user/g/gkole/btv/phys_btag/sfb-ttkinfit/11Jul2025/arrays_bdt/${CAMPAIGN}_${YEAR}
-# BASEDIR_FIT=/eos/user/g/gkole/btv/phys_btag/sfb-ttkinfit/arrays_bdt/${CAMPAIGN}_${YEAR}
+# BASEDIR_FIT=/eos/user/g/gkole/btv/phys_btag/sfb-ttkinfit/11Jul2025/arrays_bdt/${CAMPAIGN}_${YEAR}
+BASEDIR_FIT=/eos/user/g/gkole/btv/phys_btag/sfb-ttkinfit/arrays_bdt/${CAMPAIGN}_${YEAR}
 OUTPUTDIR=output/fit_results/${CAMPAIGN}_${YEAR}
 
 # clean up
