@@ -9,6 +9,7 @@ if [[ $(hostname) == *"lxplus"* ]]; then
     source /cvmfs/sft.cern.ch/lcg/views/LCG_104/x86_64-el9-gcc13-opt/setup.sh
 else
     echo "Not on lxplus, assuming conda environment is already activated."
+    source /cvmfs/sft.cern.ch/lcg/views/LCG_104/x86_64-el9-gcc13-opt/setup.sh
 fi
 # CAMPAIGN=Summer22
 # YEAR=2022
@@ -17,6 +18,7 @@ fi
 CAMPAIGN=Summer24
 YEAR=2024
 LUMI=100405
+LUMI=78675
 
 BASEDIR_FIT=/data/dust/user/pgadow/btv/phys_btag/sfb-ttkinfit/arrays_bdt/${CAMPAIGN}_${YEAR}
 # BASEDIR_FIT=/eos/user/g/gkole/btv/phys_btag/sfb-ttkinfit/arrays_bdt/${CAMPAIGN}_${YEAR}
@@ -27,14 +29,14 @@ OUTPUTDIR=output/fit_results/${CAMPAIGN}_${YEAR}
 rm scripts/fit_roofit/*.pcm scripts/fit_roofit/*.so scripts/fit_roofit/*.d
 
 # run fits
-python scripts/fit_roofit/getTotalEventWeigths.py ${OUTPUTDIR}/eventyields_${CAMPAIGN}_${YEAR}.yaml --config my_config.yaml
-python scripts/fit_roofit/Templated_btagEffFitter.py --taggers metadata/taggers_${CAMPAIGN}.json --inDir ${BASEDIR_FIT} --outDir ${OUTPUTDIR} --lumi ${LUMI} --evtyield_yaml ${OUTPUTDIR}/eventyields_${CAMPAIGN}_${YEAR}.yaml --recycleTemplates
+python3 scripts/fit_roofit/getTotalEventWeigths.py ${OUTPUTDIR}/eventyields_${CAMPAIGN}_${YEAR}.yaml --config my_config.yaml
+python3 scripts/fit_roofit/Templated_btagEffFitter.py --taggers metadata/taggers_${CAMPAIGN}.json --inDir ${BASEDIR_FIT} --outDir ${OUTPUTDIR} --lumi ${LUMI} --evtyield_yaml ${OUTPUTDIR}/eventyields_${CAMPAIGN}_${YEAR}.yaml --recycleTemplates
 
 # process fit results
 # python scripts/fit_roofit/createSFbSummaryReport.py -i "kin":output/fit_results/${CAMPAIGN}_${YEAR}/kindisc_btagRobustParTAK4B_fits.pck -o output/scale_factors/RobustParTAK4B --lumi $LUMI
-python scripts/fit_roofit/createSFbSummaryReport.py -i "kin":output/fit_results/${CAMPAIGN}_${YEAR}/kindisc_btagPNetB_fits.pck -o output/scale_factors/PNet --lumi $LUMI
+python3 scripts/fit_roofit/createSFbSummaryReport.py -i "kin":output/fit_results/${CAMPAIGN}_${YEAR}/kindisc_btagPNetB_fits.pck -o output/scale_factors/PNet --lumi $LUMI
 # python scripts/fit_roofit/createSFbSummaryReport.py -i "kin":output/fit_results/${CAMPAIGN}_${YEAR}/kindisc_btagRobustParTAK4B_fits.pck -o output/scale_factors/RobustParTAK4B --lumi $LUMI
-python scripts/fit_roofit/createSFbSummaryReport.py -i "kin":output/fit_results/${CAMPAIGN}_${YEAR}/kindisc_btagUParTAK4B_fits.pck -o output/scale_factors/UParTAK4B --lumi $LUMI
+python3 scripts/fit_roofit/createSFbSummaryReport.py -i "kin":output/fit_results/${CAMPAIGN}_${YEAR}/kindisc_btagUParTAK4B_fits.pck -o output/scale_factors/UParTAK4B --lumi $LUMI
 
 # activate environment after done
 conda activate btv_coffea
