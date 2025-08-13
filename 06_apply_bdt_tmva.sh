@@ -24,8 +24,9 @@ mkdir -p "$BASEDIR_FIT"
 if [[ "$CAMPAIGN" == "Summer22" ]]; then
     PERIODS=("MuonEGRun2022C-22Sep2023-v1" "MuonEGRun2022D-22Sep2023-v1")
 else
-    # for Summer24, use MuonEGRun2024C
-    PERIODS=("MuonEGRun2024C-MINIv6NANOv15-v1" "MuonEGRun2024F-MINIv6NANOv15-v2" "MuonEGRun2024I-MINIv6NANOv15-v2" "MuonEGRun2024D-MINIv6NANOv15-v1" "MuonEGRun2024G-MINIv6NANOv15-v3" "MuonEGRun2024I-MINIv6NANOv15_v2-v2" "MuonEGRun2024E-MINIv6NANOv15-v1" "MuonEGRun2024H-MINIv6NANOv15-v2")
+    # Summer 2024
+    PERIODS=("MuonEGRun2024C" "MuonEGRun2024D" "MuonEGRun2024E" "MuonEGRun2024F"  "MuonEGRun2024G" "MuonEGRun2024H" "MuonEGRun2024I")
+
 fi
 
 for PERIOD in "${PERIODS[@]}"; do
@@ -75,7 +76,7 @@ for SYS in "${SYSTEMATICS[@]}"; do
 done
 
 # ttbar alternative samples for systematics
-SYSTEMATICS=("TTto2L2Nu_TuneCP5Up_13p6TeV_powheg-pythia8" "TTto2L2Nu_TuneCP5Down_13p6TeV_powheg-pythia8" "TTto2L2Nu_MT-175p5_TuneCP5_13p6TeV_powheg-pythia8" "TTto2L2Nu_MT-171p5_TuneCP5_13p6TeV_powheg-pythia8" "TTto2L2Nu_Hdamp-418_TuneCP5_13p6TeV_powheg-pythia8" "TTto2L2Nu_Hdamp-158_TuneCP5_13p6TeV_powheg-pythia8")
+SYSTEMATICS=("TTto2L2Nu_TuneCP5Up_13p6TeV_powheg-pythia8" "TTto2L2Nu_TuneCP5Down_13p6TeV_powheg-pythia8" "TTto2L2Nu_MT-175p5_TuneCP5_13p6TeV_powheg-pythia8" "TTto2L2Nu_MT-171p5_TuneCP5_13p6TeV_powheg-pythia8" "TTto2L2Nu_Hdamp-418_TuneCP5_13p6TeV_powheg-pythia8" "TTto2L2Nu_Hdamp-158_TuneCP5_13p6TeV_powheg-pythia8" "TTto2L2Nu_Par-Hdamp-158_TuneCP5_13p6TeV_powheg-pythia8" "TTto2L2Nu_Par-Hdamp-418_TuneCP5_13p6TeV_powheg-pythia8" "TTto2L2Nu_Par-MT-171p5_TuneCP5_13p6TeV_powheg-pythia8" "TTto2L2Nu_Par-MT-175p5_TuneCP5_13p6TeV_powheg-pythia8")
 for SYS in "${SYSTEMATICS[@]}"; do
     BASEDIR_MC="/data/dust/user/pgadow/btv/phys_btag/sfb-ttkinfit/arrays/arrays_sf_ttdilep_kin_syst_MC_${CAMPAIGN}_${YEAR}_sf_ttdilep_ki/nominal/${SYS}"
     INPUT_TT="${BASEDIR_MC}/${SYS}.root"

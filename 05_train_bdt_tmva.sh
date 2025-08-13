@@ -44,7 +44,7 @@ for i in ${a[@]}; do
     done
 done
 
-python3 scripts/bdt_tmva/BDT_ResponsePlotter.py ${CAMPAIGN}
-
 # now back with the coffea environment
 conda activate btv_coffea
+
+python3 scripts/bdt_tmva/BDT_ResponsePlotter.py ${CAMPAIGN}
