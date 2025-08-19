@@ -31,7 +31,7 @@ rm scripts/fit_roofit/*.pcm scripts/fit_roofit/*.so scripts/fit_roofit/*.d
 python3 scripts/fit_roofit/getTotalEventWeigths.py ${OUTPUTDIR}/eventyields_${CAMPAIGN}_${YEAR}.yaml --config my_config.yaml
 python3 scripts/fit_roofit/Templated_btagEffFitter.py --taggers metadata/taggers_${CAMPAIGN}.json --inDir ${BASEDIR_FIT} --outDir ${OUTPUTDIR} --lumi ${LUMI} --evtyield_yaml ${OUTPUTDIR}/eventyields_${CAMPAIGN}_${YEAR}.yaml --recycleTemplates
 
-# process fit results
+# process fit results (based on year, you might have to adjust by commenting out/in the taggers)
 # python scripts/fit_roofit/createSFbSummaryReport.py -i "kin":output/fit_results/${CAMPAIGN}_${YEAR}/kindisc_btagRobustParTAK4B_fits.pck -o output/scale_factors/RobustParTAK4B --lumi $LUMI
 # python3 scripts/fit_roofit/createSFbSummaryReport.py -i "kin":output/fit_results/${CAMPAIGN}_${YEAR}/kindisc_btagPNetB_fits.pck -o output/scale_factors/PNet --lumi $LUMI
 # python scripts/fit_roofit/createSFbSummaryReport.py -i "kin":output/fit_results/${CAMPAIGN}_${YEAR}/kindisc_btagRobustParTAK4B_fits.pck -o output/scale_factors/RobustParTAK4B --lumi $LUMI
@@ -48,7 +48,19 @@ python scripts/fit_roofit/csv2jsonpog.py output/scale_factors/UParTAK4B/kin_cali
   --eta-flow error \
   --pt-flow clamp \
   --meta-file metadata/taggers_Summer24.json \
-  --meta-key btagUParTAK4B
+  --meta-key btagUParTAK4B \
+  --fill-20-30-from-30 --unc-factor 2.0 --nominal-syst central
+
+for wp in L M T XT XXT; do
+  python scripts/fit_roofit/plot_sf_from_json.py \
+    output/scale_factors/UParTAK4B/UParTAK4_kinfit_v0.json \
+    --out output/scale_factors/UParTAK4B/plot_sf_${wp}.png \
+    --corr-name-contains "kinfit" \
+    --wp "$wp" \
+    --flavor "5" \
+    --eta "1.2" \
+    --exclude "statistic"
+done
 
 # activate environment after done
 conda activate btv_coffea

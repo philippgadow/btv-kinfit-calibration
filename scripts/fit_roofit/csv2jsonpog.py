@@ -28,6 +28,7 @@ from collections import defaultdict
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Dict, List, Tuple, Any, Union
+from math import isclose
 
 
 @dataclass(frozen=True)
@@ -92,6 +93,90 @@ def unique_sorted_edges(intervals: List[Tuple[float, float]]) -> List[float]:
         edges.add(hi)
     out = sorted(edges)
     return out
+
+
+def _approx_eq(a: float, b: float, rel=1e-9, abs_=1e-9) -> bool:
+    return isclose(a, b, rel_tol=rel, abs_tol=abs_)
+
+
+def fill_20_30_from_30(
+    rows: List[Row],
+    nominal_syst: str = "central",
+    factor: float = 2.0,
+) -> List[Row]:
+    """
+    For each (wp, flavor, |eta| bin) group:
+      if there is a pt bin starting at 30, copy its central value to a new 20–30 bin
+      and for every non nominal syst set value = central_30 + factor * (syst_30 - central_30).
+      Only add if 20–30 is missing. Leaves existing 20–30 rows untouched.
+    """
+    # Index rows by a coarse key that does not include pt
+    key_eta = lambda r: (r.wp, r.flavor, r.etaMin, r.etaMax)
+
+    groups: Dict[Tuple[str, int, float, float], List[Row]] = defaultdict(list)
+    for r in rows:
+        groups[key_eta(r)].append(r)
+
+    new_rows: List[Row] = list(rows)  # start with original
+    added = 0
+
+    for gkey, group in groups.items():
+        # Map (ptMin, ptMax, syst) -> value
+        by_bin_syst: Dict[Tuple[float, float, str], float] = {}
+        for r in group:
+            by_bin_syst[(r.ptMin, r.ptMax, r.syst)] = r.value
+
+        # Find the 30 bin bounds inside this group
+        thirty_bins = sorted({(r.ptMin, r.ptMax) for r in group if _approx_eq(r.ptMin, 30.0)})
+        if not thirty_bins:
+            continue  # nothing to clone from
+
+        # Choose the first 30 bin in sorted order
+        pt30_lo, pt30_hi = thirty_bins[0]
+
+        # Central value at 30
+        if (pt30_lo, pt30_hi, nominal_syst) not in by_bin_syst:
+            continue  # cannot construct deviations without central reference
+
+        v30_central = by_bin_syst[(pt30_lo, pt30_hi, nominal_syst)]
+
+        # Check if 20–30 already exists for this group
+        has_20_30 = any(_approx_eq(r.ptMin, 20.0) and _approx_eq(r.ptMax, 30.0) for r in group)
+        if has_20_30:
+            continue
+
+        # Add nominal 20–30
+        wp, flav, etaMin, etaMax = gkey
+        new_rows.append(Row(
+            wp=wp, syst=nominal_syst, flavor=flav,
+            etaMin=etaMin, etaMax=etaMax,
+            ptMin=20.0, ptMax=30.0,
+            value=v30_central
+        ))
+        added += 1
+
+        # Add all non nominal systematics, scaled
+        syst_names = sorted({r.syst for r in group if r.syst != nominal_syst})
+        for sname in syst_names:
+            key30 = (pt30_lo, pt30_hi, sname)
+            if key30 not in by_bin_syst:
+                # if a particular syst does not have a 30 bin, skip it
+                continue
+            v30_syst = by_bin_syst[key30]
+            delta = v30_syst - v30_central
+            v20_30_syst = v30_central + factor * delta
+
+            new_rows.append(Row(
+                wp=wp, syst=sname, flavor=flav,
+                etaMin=etaMin, etaMax=etaMax,
+                ptMin=20.0, ptMax=30.0,
+                value=v20_30_syst
+            ))
+            added += 1
+
+    if added:
+        print(f"Info, synthesized {added} rows for 20–30 GeV from the 30 GeV bin.")
+    return new_rows
 
 
 def build_pt_binning(rows: List[Row], pt_flow_mode: str, pt_flow_value: float) -> Dict[str, Any]:
@@ -377,11 +462,34 @@ def main():
         choices=["clamp", "error"],
         help="Deprecated, use --eta-flow instead",
     )
+    ap.add_argument(
+        "--fill-20-30-from-30",
+        action="store_true",
+        help="If the 20–30 GeV bin is missing, synthesize it from the 30 GeV bin and scale syst deviations.",
+    )
+    ap.add_argument(
+        "--unc-factor",
+        type=float,
+        default=2.0,
+        help="Factor to scale syst deviations for the synthesized 20–30 GeV bin.",
+    )
+    ap.add_argument(
+        "--nominal-syst",
+        default="central",
+        help="Name of the nominal systematic in the CSV syst column, for example central or nominal.",
+    )
     args = ap.parse_args()
     if args.flow:
         args.eta_flow = args.flow
 
     rows = parse_csv(args.csv)
+
+    if args.fill_20_30_from_30:
+        rows = fill_20_30_from_30(
+            rows,
+            nominal_syst=args.nominal_syst,
+            factor=args.unc_factor,
+        )
 
     corr_desc = (
         f"{args.corr_name} scale factors for {args.era}. "
