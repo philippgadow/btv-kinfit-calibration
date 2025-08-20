@@ -54,8 +54,6 @@ def buildSFbSummary(inF,title,outDir):
 
     # see https://twiki.cern.ch/twiki/bin/viewauth/CMS/BTagCalibration#Example_code_in_Python
     sliceVarName=fitInfo['slicevar']
-    print ("gkole -> 0")
-    print ("title", title)
     btvCalib = ROOT.BTagCalibration (title)
 
     # btvCalib = ROOT.BTagCalibration(title) if sliceVarName=='jetpt' else None
@@ -139,25 +137,23 @@ def buildSFbSummary(inF,title,outDir):
 
             # fill txt file for nominal an stat
             if sliceVarName=='jetpt':
-                btvCalibParams = ROOT.BTagEntry.Parameters(OPtag,'kinfit','central',5,0,2.4,sliceVarMin,sliceVarMax,0,1)
+                btvCalibParams = ROOT.BTagEntry.Parameters(OPtag,'kinfit','central',5,0,2.5,sliceVarMin,sliceVarMax,0,1)
                 entry = ROOT.BTagEntry(str(sfb),btvCalibParams)
                 btvCalib.addEntry(entry)
                 
-                #btvCalibParams = ROOT.BTagEntry.Parameters(OPtag, title, 'up_statistics', 0, -2.4, 2.4, sliceVarMin,sliceVarMax,0,1)
-                btvCalibParams = ROOT.BTagEntry.Parameters(OPtag,'kinfit','up_statistic',5,0,2.4,sliceVarMin,sliceVarMax,0,1)
+                btvCalibParams = ROOT.BTagEntry.Parameters(OPtag,'kinfit','up_statistic',5,0,2.5,sliceVarMin,sliceVarMax,0,1)
                 entry = ROOT.BTagEntry(str(sfb+sfbStatUnc),btvCalibParams)
                 btvCalib.addEntry(entry)
                 
-                #btvCalibParams = ROOT.BTagEntry.Parameters(OPtag, title, 'down_statistics', 0, -2.4, 2.4, sliceVarMin,sliceVarMax,0,1)
-                btvCalibParams = ROOT.BTagEntry.Parameters(OPtag,'kinfit','down_statistic',5,0,2.4,sliceVarMin,sliceVarMax,0,1)
+                btvCalibParams = ROOT.BTagEntry.Parameters(OPtag,'kinfit','down_statistic',5,0,2.5,sliceVarMin,sliceVarMax,0,1)
                 entry = ROOT.BTagEntry(str(sfb-sfbStatUnc),btvCalibParams)
                 btvCalib.addEntry(entry)
 
-                btvCalibParams = ROOT.BTagEntry.Parameters(OPtag,'kinfit','up',5,0,2.4,sliceVarMin,sliceVarMax,0,1)
+                btvCalibParams = ROOT.BTagEntry.Parameters(OPtag,'kinfit','up',5,0,2.5,sliceVarMin,sliceVarMax,0,1)
                 entry = ROOT.BTagEntry(str(sfb+sfbTotalUnc),btvCalibParams)
                 btvCalib.addEntry(entry)
 
-                btvCalibParams = ROOT.BTagEntry.Parameters(OPtag,'kinfit','down',5,0,2.4,sliceVarMin,sliceVarMax,0,1)
+                btvCalibParams = ROOT.BTagEntry.Parameters(OPtag,'kinfit','down',5,0,2.5,sliceVarMin,sliceVarMax,0,1)
                 entry = ROOT.BTagEntry(str(sfb-sfbTotalUnc),btvCalibParams)
                 btvCalib.addEntry(entry)
 
@@ -196,20 +192,18 @@ def buildSFbSummary(inF,title,outDir):
 
                 # Report
                 if sliceVarName=='jetpt':
-                    # #btvCalibParams = ROOT.BTagEntry.Parameters(OPtag, 'kinfit', 'up_total', 0, -2.4, 2.4, sliceVarMin,sliceVarMax,0,1)
-                    # btvCalibParams = ROOT.BTagEntry.Parameters(OPtag,'kinfit','up',5,0,2.4,sliceVarMin,sliceVarMax,0,1)
+                    # btvCalibParams = ROOT.BTagEntry.Parameters(OPtag,'kinfit','up',5,0,2.5,sliceVarMin,sliceVarMax,0,1)
                     # entry = ROOT.BTagEntry(str(sfb+sfbTotalUnc),btvCalibParams)
                     # btvCalib.addEntry(entry)
-                    # #btvCalibParams = ROOT.BTagEntry.Parameters(OPtag, title, 'down_total', 0, -2.4, 2.4, sliceVarMin,sliceVarMax,0,1)
-                    # btvCalibParams = ROOT.BTagEntry.Parameters(OPtag,'kinfit','down',5,0,2.4,sliceVarMin,sliceVarMax,0,1)
+                    # btvCalibParams = ROOT.BTagEntry.Parameters(OPtag,'kinfit','down',5,0,2.5,sliceVarMin,sliceVarMax,0,1)
                     # entry = ROOT.BTagEntry(str(sfb-sfbTotalUnc),btvCalibParams)
                     # btvCalib.addEntry(entry)
                     
-                    btvCalibParams = ROOT.BTagEntry.Parameters(OPtag,'kinfit','up_'+syst,5,0,2.4,sliceVarMin,sliceVarMax,0,1) 
+                    btvCalibParams = ROOT.BTagEntry.Parameters(OPtag,'kinfit','up_'+syst,5,0,2.5,sliceVarMin,sliceVarMax,0,1) 
                     entry = ROOT.BTagEntry(str(sfb+sfbSystUnc),btvCalibParams)
                     btvCalib.addEntry(entry)
                     
-                    btvCalibParams = ROOT.BTagEntry.Parameters(OPtag,'kinfit','down_'+syst,5,0,2.4,sliceVarMin,sliceVarMax,0,1) 
+                    btvCalibParams = ROOT.BTagEntry.Parameters(OPtag,'kinfit','down_'+syst,5,0,2.5,sliceVarMin,sliceVarMax,0,1) 
                     entry = ROOT.BTagEntry(str(sfb-sfbSystUnc),btvCalibParams)
                     btvCalib.addEntry(entry)
                     

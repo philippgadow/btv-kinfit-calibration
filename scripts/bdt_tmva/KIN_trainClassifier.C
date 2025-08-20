@@ -44,6 +44,8 @@ void flatten_and_clean_tree_dynamic(TFile *fin, TTree *oldtree) {
         return;
     }
 
+    // const int MAX_ARRAY_SIZE = 100;  // Or whatever is safe for your data
+    // N = MAX_ARRAY_SIZE;
     std::cout << "Detected array length: " << N << std::endl;
 
     // Input arrays and scalar

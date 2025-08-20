@@ -24,10 +24,10 @@ YEAR=2024
 
 WORKFLOW=sf_ttdilep_kin
 GRID_PROXY=$HOME/x509up_u`id -u`
-NJOBS=200
+NJOBS=100
 
 # copy stuff
-# cp metadata/${CAMPAIGN}/* BTVNanoCommissioning/metadata/${CAMPAIGN}/
+cp metadata/${CAMPAIGN}/* BTVNanoCommissioning/metadata/${CAMPAIGN}/
 
 cd BTVNanoCommissioning
 
@@ -42,11 +42,11 @@ if [ $RUN_DATA -eq 1 ]; then
 fi
 
 # MAIN MC + JES/JER variations
-RUN_MC=1
+RUN_MC=0
 if [ $RUN_MC -eq 1 ]; then
     python runner.py --wf $WORKFLOW \
         --json metadata/${CAMPAIGN}/MC_${CAMPAIGN}_${YEAR}_sf_ttdilep_kin.json  --campaign ${CAMPAIGN} --year ${YEAR} \
-        --isSyst=all --voms=${GRID_PROXY} --workers=4 --isArray --skipbadfiles --executor=dask/condor \
+        --isSyst=False --voms=${GRID_PROXY} --workers=8 --skipbadfiles --executor=dask/condor \
         --workers=1 --scaleout=${NJOBS} --memory=8.0 --disk=4 \
         --chunk=200000 --retries=25 --fsize=50 --index=0,0
 fi
@@ -56,17 +56,17 @@ RUN_MINOR_MC=0
 if [ $RUN_MINOR_MC -eq 1 ]; then
     python runner.py --wf $WORKFLOW \
         --json metadata/${CAMPAIGN}/minor_MC_${CAMPAIGN}_${YEAR}_sf_ttdilep_kin.json  --campaign ${CAMPAIGN} --year ${YEAR} \
-        --isSyst=False --voms=${GRID_PROXY} --workers=4 --isArray # --executor=dask/condor --scaleout=${NJOBS} --memory=8.0 --disk=4 \
-        #  --chunk=200000 --retries=25 --fsize=50 --index=0,0
+        --isSyst=False --voms=${GRID_PROXY} --workers=1 --isArray --executor=dask/condor --scaleout=${NJOBS} --memory=8.0 --disk=4 \
+        --chunk=200000 --retries=25 --fsize=50 --index=0,0
 fi
 
 # SYST MC (alternative samples)
-RUN_SYST_MC=0
+RUN_SYST_MC=1
 if [ $RUN_SYST_MC -eq 1 ]; then 
     python runner.py --wf $WORKFLOW \
         --json metadata/${CAMPAIGN}/syst_MC_${CAMPAIGN}_${YEAR}_sf_ttdilep_kin.json  --campaign ${CAMPAIGN} --year ${YEAR} \
-        --isSyst=False --voms=${GRID_PROXY} --workers=4 --skipbadfiles --isArray  # --executor=dask/condor --scaleout=${NJOBS} --memory=8.0 --disk=4 \
-        # --chunk=200000  --retries=25 --fsize=50 --index=0,0 
+        --isSyst=False --voms=${GRID_PROXY} --workers=1 --skipbadfiles --isArray --executor=dask/condor \
+        --scaleout=${NJOBS} --memory=8.0 --disk=4 --chunk=200000  --retries=25 --fsize=50 --index=0,0 
 fi
 
 cd -

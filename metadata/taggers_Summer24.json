@@ -1,5 +1,3 @@
 {
-    "btagDeepFlavB" : ["DeepJet Discriminator",  "btagDeepFlavB", 0.0485, 0.248, 0.6708, 0.7846, 0.9654, 1.01],
-    "btagPNetB" : ["ParticleNet Discriminator",  "btagPNetB", 0.0365, 0.199, 0.6373, 0.7764, 0.9815, 1.01],
     "btagUParTAK4B" : ["UnifiedParticleTransformer Discriminator",  "btagUParTAK4B", 0.0246, 0.1272, 0.4648, 0.6298, 0.9739, 1.01]
 }

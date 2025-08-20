@@ -1,5 +1,5 @@
 {
-    "MuonEGRun2022C-22Sep2023-v1": [
+    "MuonEGRun2022C": [
         "root://dcache-cms-xrootd.desy.de:1094//store/data/Run2022C/MuonEG/NANOAOD/22Sep2023-v1/2540000/92c52dd8-4272-413c-a6cc-ae6ea8b1218e.root",
         "root://dcache-cms-xrootd.desy.de:1094//store/data/Run2022C/MuonEG/NANOAOD/22Sep2023-v1/2540000/e535669e-4df3-4741-92eb-68ad25b63d59.root",
         "root://dcache-cms-xrootd.desy.de:1094//store/data/Run2022C/MuonEG/NANOAOD/22Sep2023-v1/2540000/8913c9e9-9552-4d00-b40c-c348df1888a0.root",
@@ -29,7 +29,7 @@
         "root://dcache-cms-xrootd.desy.de:1094//store/data/Run2022C/MuonEG/NANOAOD/22Sep2023-v1/2520000/b2c78f79-4c55-47b3-8ef2-2f21ae71f9e3.root",
         "root://dcache-cms-xrootd.desy.de:1094//store/data/Run2022C/MuonEG/NANOAOD/22Sep2023-v1/2520000/6c474b9d-4e5c-44ea-b95a-45d21840ea4b.root"
     ],
-    "MuonEGRun2022D-22Sep2023-v1": [
+    "MuonEGRun2022D": [
         "root://dcache-cms-xrootd.desy.de:1094//store/data/Run2022D/MuonEG/NANOAOD/22Sep2023-v1/40000/a74255fa-4b70-4ef0-9d47-1ee2651ac525.root",
         "root://dcache-cms-xrootd.desy.de:1094//store/data/Run2022D/MuonEG/NANOAOD/22Sep2023-v1/40000/73fc2757-5d10-4835-b7a0-03eaf208aa4a.root",
         "root://dcache-cms-xrootd.desy.de:1094//store/data/Run2022D/MuonEG/NANOAOD/22Sep2023-v1/40000/f84ea3df-28a3-46d4-a999-d76309826592.root",
