@@ -42,12 +42,12 @@ if [ $RUN_DATA -eq 1 ]; then
 fi
 
 # MAIN MC + JES/JER variations
-RUN_MC=0
+RUN_MC=1
 if [ $RUN_MC -eq 1 ]; then
     python runner.py --wf $WORKFLOW \
         --json metadata/${CAMPAIGN}/MC_${CAMPAIGN}_${YEAR}_sf_ttdilep_kin.json  --campaign ${CAMPAIGN} --year ${YEAR} \
-        --isSyst=False --voms=${GRID_PROXY} --workers=8 --skipbadfiles --executor=dask/condor \
-        --workers=1 --scaleout=${NJOBS} --memory=8.0 --disk=4 \
+        --isSyst=all --voms=${GRID_PROXY} --workers=8 --skipbadfiles --executor=dask/condor \
+        --workers=1 --scaleout=${NJOBS} --memory=8.0 --disk=4 --isArray \
         --chunk=200000 --retries=25 --fsize=50 --index=0,0
 fi
 
@@ -61,7 +61,7 @@ if [ $RUN_MINOR_MC -eq 1 ]; then
 fi
 
 # SYST MC (alternative samples)
-RUN_SYST_MC=1
+RUN_SYST_MC=0
 if [ $RUN_SYST_MC -eq 1 ]; then 
     python runner.py --wf $WORKFLOW \
         --json metadata/${CAMPAIGN}/syst_MC_${CAMPAIGN}_${YEAR}_sf_ttdilep_kin.json  --campaign ${CAMPAIGN} --year ${YEAR} \

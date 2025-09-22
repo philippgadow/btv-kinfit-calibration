@@ -19,7 +19,9 @@ def sum_weights_in_file(filepath):
 
     tew = f.Get("TotalEventWeight")
     if not tew:
-        print(f"    [WARNING] No TotalEventWeight tree in: {filepath}")
+        has_events = bool(get_tree(f, "Events"))
+        if has_events:
+            print(f"    [WARNING] No TotalEventWeight tree in: {filepath}")
         f.Close()
         return 0.0
 

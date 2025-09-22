@@ -28,7 +28,7 @@ SLICEVAR   = 'jetpt'
 # Systematic uncertainties to consider
 # SYSTVARS   = ['']
 # SYSTVARS   = ['','jesup','jesdn','jerup','jerdn','pileupup','pileupdn','massup','massdn','tuneup','tunedn','hdampup','hdampdn','seldn','selup','muIsodn','muIsoup','elRecodn','elRecoup','qcdscaledn','qcdscaleup','isrDefdn','isrDefup','fsrDefdn','fsrDefup']
-SYSTVARS   = ['','jesup','jesdn','jerup','jerdn','massup','massdn','tuneup','tunedn','hdampup','hdampdn','isrDefdn','isrDefup','fsrDefdn','fsrDefup']
+SYSTVARS   = ['','pileupup','pileupdn','jesup','jesdn','jerup','jerdn','massup','massdn','tuneup','tunedn','hdampup','hdampdn','isrDefdn','isrDefup','fsrDefdn','fsrDefup']
 
 
 def loadEventWeights(yaml_path="output/fit_results/Summer22_2022/event_weights.yaml"):

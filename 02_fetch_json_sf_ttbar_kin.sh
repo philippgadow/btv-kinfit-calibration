@@ -36,7 +36,7 @@ python scripts/fetch.py \
     --year $YEAR \
     --from_workflow ${WORKFLOW} \
     --DAS_campaign $DAS_STRING \
-    --whitelist_sites "T2_DE_DESY,T2_CH_CERN" \
     --overwrite \
     --skipvalidation
 cd -
+#     --whitelist_sites "T2_DE_DESY,T2_CH_CERN" \
