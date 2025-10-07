@@ -1,6 +1,3 @@
-[submodule "BTVNanoCommissioning"]
-	path = BTVNanoCommissioning
-	url = git@github.com:cms-btv-pog/BTVNanoCommissioning.git
 [submodule "fit/CMSSW_14_1_0_pre4/src/HiggsAnalysis/CombinedLimit"]
 	path = fit/CMSSW_14_1_0_pre4/src/HiggsAnalysis/CombinedLimit
 	url = https://github.com/cms-analysis/HiggsAnalysis-CombinedLimit.git
