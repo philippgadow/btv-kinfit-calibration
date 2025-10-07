@@ -16,7 +16,7 @@
   YEAR=2024
 
   # TODO: change this
-  BASEDIR_INPUT="/eos/cms/store/group/phys_btag/pgadow/ttbar_kinfit/"
+  BASEDIR_INPUT="/eos/cms/store/group/phys_btag/pgadow/ttbar_kinfit"
   BASEDIR_FIT="/eos/cms/store/group/phys_btag/pgadow/ttbar_kinfit/${CAMPAIGN}_${YEAR}"
   mkdir -p "$BASEDIR_FIT"
 
@@ -80,7 +80,7 @@
   # ttbar alternative samples for systematics
   SYSTEMATICS=("TTto2L2Nu_TuneCP5Up_13p6TeV_powheg-pythia8" "TTto2L2Nu_TuneCP5Down_13p6TeV_powheg-pythia8" "TTto2L2Nu_MT-175p5_TuneCP5_13p6TeV_powheg-pythia8" "TTto2L2Nu_MT-171p5_TuneCP5_13p6TeV_powheg-pythia8" "TTto2L2Nu_Hdamp-418_TuneCP5_13p6TeV_powheg-pythia8" "TTto2L2Nu_Hdamp-158_TuneCP5_13p6TeV_powheg-pythia8" "TTto2L2Nu_Par-Hdamp-158_TuneCP5_13p6TeV_powheg-pythia8" "TTto2L2Nu_Par-Hdamp-418_TuneCP5_13p6TeV_powheg-pythia8" "TTto2L2Nu_Par-MT-171p5_TuneCP5_13p6TeV_powheg-pythia8" "TTto2L2Nu_Par-MT-175p5_TuneCP5_13p6TeV_powheg-pythia8")
   for SYS in "${SYSTEMATICS[@]}"; do
-    BASEDIR_MC="/data/dust/user/pgadow/btv/phys_btag/sfb-ttkinfit/arrays/arrays_sf_ttdilep_kin_syst_MC_${CAMPAIGN}_${YEAR}_sf_ttdilep_ki/nominal/${SYS}"
+    BASEDIR_MC="${BASEDIR_INPUT}/arrays_sf_ttdilep_kin_syst_MC_${CAMPAIGN}_${YEAR}_sf_ttdilep_ki/nominal/${SYS}"
     INPUT_TT="${BASEDIR_MC}/${SYS}.root"
     OUTPUT_TT="${BASEDIR_MC}/${SYS}_BDT.root"
 

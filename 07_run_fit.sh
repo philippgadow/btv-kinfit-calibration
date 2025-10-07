@@ -24,9 +24,9 @@
   # Run fits
   # ------------
   # Count event yields
-  # "$PY" scripts/fit_roofit/getTotalEventWeigths.py \
-  #   "${OUTPUTDIR}/eventyields_${CAMPAIGN}_${YEAR}.yaml" \
-  #   --config my_config.yaml
+  "$PY" scripts/fit_roofit/getTotalEventWeigths.py \
+    "${OUTPUTDIR}/eventyields_${CAMPAIGN}_${YEAR}.yaml" \
+    --config my_config.yaml
 
   # Run template creation and fits
   "$PY" scripts/fit_roofit/Templated_btagEffFitter.py \
