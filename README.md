@@ -134,6 +134,12 @@ source 06_apply_bdt_tmva.sh
 This script augments the merged ROOT arrays with the score of the trained kinematic BDT to data and ttbar MC samples for a chosen campaign and year. It runs inside an LCG ROOT environment sourced from CVMFS, with Python variables unset to avoid conflicts. For each data period, it merges per file ROOT outputs with hadd if needed, runs `KIN_applyClassifier.C` to write BDT scores, then moves the results into a central fit directory under `arrays_bdt/<CAMPAIGN>_<YEAR>`.
 It processes the nominal ttbar MC sample, JER and JES shifted samples, and a set of alternative ttbar systematics, for example tune up or down, top mass variations, and hdamp variations. Each sample is merged if missing, passed through the classifier, and the resulting _BDT.root file is collected in the fit directory.
 
+**Note:** Stored BDT trainings are provided as part of this git project. You may want to copy them if you don't run the training:
+
+```bash
+mkdir -p output/bdt
+cp -r metadata/bdt_v00/* output/bdt/*
+```
 
 **Note:** The array output of this step (currently, as of 07.10.2025 without lepton corrections and perhaps ill-configured pile-up profile) has been replicated at
 

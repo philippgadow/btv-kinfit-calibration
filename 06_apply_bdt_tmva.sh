@@ -15,6 +15,7 @@
   CAMPAIGN=Summer24
   YEAR=2024
 
+  # TODO: change this
   BASEDIR_FIT="/data/dust/user/pgadow/btv/phys_btag/sfb-ttkinfit/arrays_bdt/${CAMPAIGN}_${YEAR}"
   mkdir -p "$BASEDIR_FIT"
 
