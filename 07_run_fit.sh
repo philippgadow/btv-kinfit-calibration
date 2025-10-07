@@ -14,7 +14,7 @@
   # CAMPAIGN=Summer22; YEAR=2022; LUMI=7980
   CAMPAIGN=Summer24; YEAR=2024; LUMI=100405
 
-  BASEDIR_FIT="/data/dust/user/pgadow/btv/phys_btag/sfb-ttkinfit/arrays_bdt/${CAMPAIGN}_${YEAR}"
+  BASEDIR_FIT="/eos/cms/store/group/phys_btag/pgadow/ttbar_kinfit/${CAMPAIGN}_${YEAR}"
   OUTPUTDIR="output/fit_results/${CAMPAIGN}_${YEAR}"
   mkdir -p "$BASEDIR_FIT" "$OUTPUTDIR"
 

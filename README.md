@@ -35,7 +35,7 @@ source 06_apply_bdt_tmva.sh
 source 07_run_fit.sh
 ```
 
-### Set up the environment
+### 00. Set up the environment
 
 This command sets up the environment:
 
@@ -46,7 +46,7 @@ source 00_activate_env.sh
 The script first initializes a grid proxy for authenticating with grid services, then detects the host environment to load the appropriate software stack. Depending on whether the host is at DESY or CERN, it sources the correct grid UI, sets environment variables, and activates a specific conda environment for the `btv_coffea` analysis framework.
 After the environment is ready, the script installs the BTVNanoCommissioning package in editable mode and installs any required Python dependencies listed in requirements.txt.
 
-### Run a small test
+### 01. Run a small test
 
 This command runs a small test:
 
@@ -57,7 +57,7 @@ source 01_run_sf_ttbar_kin_localtest.sh
 It copies a configuration file with few datasets of 2022 data and ttbar MC into the metadata directory, sets up a grid proxy, and defines the workflow to run.
 It then calls runner.py with parameters specifying the workflow, configuration, campaign, year, and grid credentials. The run uses four workers, processes up to ten events, enables all systematics, and overwrites previous outputs.
 
-### Get filelists for full workflow
+### 02. Get filelists for full workflow
 
 This command fetches the full filelists:
 
@@ -69,7 +69,7 @@ While there are already filelists present in the `metadata/` directory of this p
 In the script, a configuration, grid proxy, and workflow name are defined. It then selects a specific campaign and data-taking year. Several campaign blocks are provided for quick switching between years and dataset definitions by commenting or uncommenting the relevant lines.
 After setting the campaign and dataset strings, the script runs `BTVNanoCommissioning/scripts/fetch.py`, which retrieves datasets from DAS using the chosen campaign and workflow.
 
-### Run workflows
+### 03. Run workflows
 
 This command runs the full workflows to produce histograms and root files with arrays.
 
@@ -85,10 +85,10 @@ Within `BTVNanoCommissioning`, it runs four blocks that you can toggle with `RUN
 **Note:** The array output of this task, not the histograms, (currently, as of 07.10.2025 without lepton corrections and perhaps ill-configured pile-up profile) has been replicated at
 
 ```bash
-/eos/cms/store/group/phys_btag/pgadow/ttbar_kinfit
+/eos/cms/store/group/phys_btag/pgadow/ttbar_kinfit/arrays_sf_ttdilep_kin{data,MC,systMC}_Summer24_2024_sf_ttdilep_ki
 ```
 
-### Create plot of key distributions from coffea histograms
+### 04. Create plot of key distributions from coffea histograms
 
 This command runs a plotting script
 
@@ -104,7 +104,7 @@ Update `INPUT_FILES` with your data and MC files, set `LUMI` to the correct lumi
 You can determine the luminosity with `BTVNanoCommissioning/scripts/dump_processed.py` or, if needed, brilcalc (see inside the script for details).
 
 
-### Train BDT
+### 05. Train BDT
 
 #### Using TMVA
 
@@ -121,7 +121,7 @@ The training runs inside an isolated LCG ROOT environment to ensure a clean setu
 
 not yet supported
 
-### Apply BDT scores to inputs
+### 06. Apply BDT scores to inputs
 
 #### Using TMVA
 
@@ -144,14 +144,14 @@ cp -r metadata/bdt_v00/* output/bdt/*
 **Note:** The array output of this step (currently, as of 07.10.2025 without lepton corrections and perhaps ill-configured pile-up profile) has been replicated at
 
 ```bash
-/eos/cms/store/group/phys_btag/pgadow/ttbar_kinfit
+/eos/cms/store/group/phys_btag/pgadow/ttbar_kinfit/Summer24_2024
 ```
 
 #### Using XGBoost
 
 not yet supported
 
-### Run scale factor fits
+### 07. Run scale factor fits
 
 This command schedules the scale factor extraction with a template fit based on the BDT score as a discriminant:
 

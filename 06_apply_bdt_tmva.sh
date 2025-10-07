@@ -16,7 +16,8 @@
   YEAR=2024
 
   # TODO: change this
-  BASEDIR_FIT="/data/dust/user/pgadow/btv/phys_btag/sfb-ttkinfit/arrays_bdt/${CAMPAIGN}_${YEAR}"
+  BASEDIR_INPUT="/eos/cms/store/group/phys_btag/pgadow/ttbar_kinfit/"
+  BASEDIR_FIT="/eos/cms/store/group/phys_btag/pgadow/ttbar_kinfit/${CAMPAIGN}_${YEAR}"
   mkdir -p "$BASEDIR_FIT"
 
   # Periods
@@ -27,7 +28,7 @@
   fi
 
   for PERIOD in "${PERIODS[@]}"; do
-    BASEDIR_DATA="/data/dust/user/pgadow/btv/phys_btag/sfb-ttkinfit/arrays/arrays_sf_ttdilep_kin_data_${CAMPAIGN}_${YEAR}_sf_ttdilep_ki/nominal/${PERIOD}"
+    BASEDIR_DATA="${BASEDIR_INPUT}/arrays_sf_ttdilep_kin_data_${CAMPAIGN}_${YEAR}_sf_ttdilep_ki/nominal/${PERIOD}"
     INPUT_DATA="${BASEDIR_DATA}/${PERIOD}.root"
     OUTPUT_DATA="${BASEDIR_DATA}/${PERIOD}_BDT.root"
 
@@ -44,7 +45,7 @@
   done
 
   # ttbar MC nominal
-  BASEDIR_MC="/data/dust/user/pgadow/btv/phys_btag/sfb-ttkinfit/arrays/arrays_sf_ttdilep_kin_MC_${CAMPAIGN}_${YEAR}_sf_ttdilep_ki/nominal/TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8"
+  BASEDIR_MC="${BASEDIR_INPUT}/arrays_sf_ttdilep_kin_MC_${CAMPAIGN}_${YEAR}_sf_ttdilep_ki/nominal/TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8"
   INPUT_TT_NOMINAL="${BASEDIR_MC}/TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8_None.root"
   OUTPUT_TT_NOMINAL="${BASEDIR_MC}/TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8_None_BDT.root"
 
@@ -61,7 +62,7 @@
   # ttbar JER and JES systematics
   SYSTEMATICS=("JERDown" "JERUp" "JESDown" "JESUp")
   for SYS in "${SYSTEMATICS[@]}"; do
-    BASEDIR_MC="/data/dust/user/pgadow/btv/phys_btag/sfb-ttkinfit/arrays/arrays_sf_ttdilep_kin_MC_${CAMPAIGN}_${YEAR}_sf_ttdilep_ki/${SYS}/TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8"
+    BASEDIR_MC="${BASEDIR_INPUT}/arrays_sf_ttdilep_kin_MC_${CAMPAIGN}_${YEAR}_sf_ttdilep_ki/${SYS}/TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8"
     INPUT_TT="${BASEDIR_MC}/TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8_${SYS}.root"
     OUTPUT_TT="${BASEDIR_MC}/TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8_${SYS}_BDT.root"
 
