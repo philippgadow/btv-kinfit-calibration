@@ -4,7 +4,7 @@
 ### ------------------------------------------------
 # note: you can find out how much luminosity your processed data corresponds to with the following command:
 # ```
-# python BTVNanoCommissioning/scripts/dump_processed.py -t all -c BTVNanoCommissioning/hists_sf_ttdilep_kin_data_Summer24_2024_sf_ttdilep_ki/hists_sf_ttdilep_kin_data_Summer24_2024_sf_ttdilep_ki.coffea -n sfb -j metadata/Summer24/data_Summer24_2024_sf_ttdilep_kin.json
+# python BTVNanoCommissioning/scripts/dump_processed.py -t all -c BTVNanoCommissioning/hists_sf_ttdilep_kin_data_Summer24_2024_sf_ttdilep_ki/hists_sf_ttdilep_kin_data_Summer24_2024_sf_ttdilep_ki.coffea -n sfb -j metadata/Summer24/data_Summer24_2024_sf_ttdilep_kin.json -y 2024
 # ```
 # 
 # In case that this crashes, you need to manually set up brilcal
