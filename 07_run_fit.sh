@@ -18,23 +18,24 @@
   OUTPUTDIR="output/fit_results/${CAMPAIGN}_${YEAR}"
   mkdir -p "$BASEDIR_FIT" "$OUTPUTDIR"
 
-  # Clean up outputs, do not error if files are missing
-  rm -rf "$OUTPUTDIR"
-  mkdir -p "$OUTPUTDIR"
+  # Clean up scripts
   rm -f scripts/fit_roofit/"*.pcm" scripts/fit_roofit/"*.so" scripts/fit_roofit/"*.d"
 
   # Run fits
-  "$PY" scripts/fit_roofit/getTotalEventWeigths.py \
-    "${OUTPUTDIR}/eventyields_${CAMPAIGN}_${YEAR}.yaml" \
-    --config my_config.yaml
+  # ------------
+  # Count event yields
+  # "$PY" scripts/fit_roofit/getTotalEventWeigths.py \
+  #   "${OUTPUTDIR}/eventyields_${CAMPAIGN}_${YEAR}.yaml" \
+  #   --config my_config.yaml
 
+  # Run template creation and fits
   "$PY" scripts/fit_roofit/Templated_btagEffFitter.py \
     --taggers "metadata/taggers_${CAMPAIGN}.json" \
     --inDir "$BASEDIR_FIT" \
     --outDir "$OUTPUTDIR" \
     --lumi "$LUMI" \
-    --evtyield_yaml "${OUTPUTDIR}/eventyields_${CAMPAIGN}_${YEAR}.yaml" \
-    --recycleTemplates
+    --evtyield_yaml "${OUTPUTDIR}/eventyields_${CAMPAIGN}_${YEAR}.yaml" #--recycleTemplates
+
     # add --recycleTemplates if you want to reuse existing templates
 
   # Create SF summary, enable or disable lines per year as needed
