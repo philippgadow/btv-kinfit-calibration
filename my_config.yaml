@@ -1,37 +1,41 @@
 TTto2L2Nu:
-            # nominal: /eos/cms/store/group/phys_btag/pgadow/ttbar_kinfit/arrays_sf_ttdilep_kin_MC_Summer24_2024_sf_ttdilep_ki/nominal/TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8
-            # systematics:
-            #     JESUp:   /eos/cms/store/group/phys_btag/pgadow/ttbar_kinfit/arrays_sf_ttdilep_kin_MC_Summer24_2024_sf_ttdilep_ki/JESUp/TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8
-            #     JESDown: /eos/cms/store/group/phys_btag/pgadow/ttbar_kinfit/arrays_sf_ttdilep_kin_MC_Summer24_2024_sf_ttdilep_ki/JESDown/TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8
-            #     JERUp:   /eos/cms/store/group/phys_btag/pgadow/ttbar_kinfit/arrays_sf_ttdilep_kin_MC_Summer24_2024_sf_ttdilep_ki/JERUp/TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8
-            #     JERDown: /eos/cms/store/group/phys_btag/pgadow/ttbar_kinfit/arrays_sf_ttdilep_kin_MC_Summer24_2024_sf_ttdilep_ki/JERDown/TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8
-            #     "TTto2L2Nu_Par-Hdamp-158_TuneCP5_13p6TeV_powheg-pythia8": "/eos/cms/store/group/phys_btag/pgadow/ttbar_kinfit/arrays_sf_ttdilep_kin_syst_MC_Summer24_2024_sf_ttdilep_ki/nominal/TTto2L2Nu_Par-Hdamp-158_TuneCP5_13p6TeV_powheg-pythia8"
-            #     "TTto2L2Nu_Par-Hdamp-418_TuneCP5_13p6TeV_powheg-pythia8": "/eos/cms/store/group/phys_btag/pgadow/ttbar_kinfit/arrays_sf_ttdilep_kin_syst_MC_Summer24_2024_sf_ttdilep_ki/nominal/TTto2L2Nu_Par-Hdamp-418_TuneCP5_13p6TeV_powheg-pythia8"
-            #     "TTto2L2Nu_Par-MT-171p5_TuneCP5_13p6TeV_powheg-pythia8": "/eos/cms/store/group/phys_btag/pgadow/ttbar_kinfit/arrays_sf_ttdilep_kin_syst_MC_Summer24_2024_sf_ttdilep_ki/nominal/TTto2L2Nu_Par-MT-171p5_TuneCP5_13p6TeV_powheg-pythia8"
-            #     "TTto2L2Nu_Par-MT-175p5_TuneCP5_13p6TeV_powheg-pythia8": "/eos/cms/store/group/phys_btag/pgadow/ttbar_kinfit/arrays_sf_ttdilep_kin_syst_MC_Summer24_2024_sf_ttdilep_ki/nominal/TTto2L2Nu_Par-MT-175p5_TuneCP5_13p6TeV_powheg-pythia8"
-            #     "TTto2L2Nu_TuneCP5Down_13p6TeV_powheg-pythia8": "/eos/cms/store/group/phys_btag/pgadow/ttbar_kinfit/arrays_sf_ttdilep_kin_syst_MC_Summer24_2024_sf_ttdilep_ki/nominal/TTto2L2Nu_TuneCP5Down_13p6TeV_powheg-pythia8"
-            #     "TTto2L2Nu_TuneCP5Up_13p6TeV_powheg-pythia8": "/eos/cms/store/group/phys_btag/pgadow/ttbar_kinfit/arrays_sf_ttdilep_kin_syst_MC_Summer24_2024_sf_ttdilep_ki/nominal/TTto2L2Nu_TuneCP5Up_13p6TeV_powheg-pythia8"
-
-
-            # nominal: /eos/user/g/gkole/btv/phys_btag/sfb-ttkinfit/arrays/arrays_sf_ttdilep_kin_MC_Summer22_2022_sf_ttdilep_ki/nominal/TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8
-            # systematics:
-            #     JESUp:   /eos/user/g/gkole/btv/phys_btag/sfb-ttkinfit/arrays/arrays_sf_ttdilep_kin_MC_Summer22_2022_sf_ttdilep_ki/JESUp/TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8
-            #     JESDown: /eos/user/g/gkole/btv/phys_btag/sfb-ttkinfit/arrays/arrays_sf_ttdilep_kin_MC_Summer22_2022_sf_ttdilep_ki/JESDown/TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8
-            #     JERUp:   /eos/user/g/gkole/btv/phys_btag/sfb-ttkinfit/arrays/arrays_sf_ttdilep_kin_MC_Summer22_2022_sf_ttdilep_ki/JERUp/TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8
-            #     JERDown: /eos/user/g/gkole/btv/phys_btag/sfb-ttkinfit/arrays/arrays_sf_ttdilep_kin_MC_Summer22_2022_sf_ttdilep_ki/JERDown/TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8
-
-
-    nominal: /data/dust/user/pgadow/btv/phys_btag/sfb-ttkinfit/arrays/arrays_sf_ttdilep_kin_MC_Summer24_2024_sf_ttdilep_ki/nominal/TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8
+    nominal: /eos/cms/store/group/phys_btag/pgadow/ttbar_kinfit/arrays_sf_ttdilep_kin_MC_Summer24_2024_sf_ttdilep_ki/nominal/TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8
     systematics:
-        JESUp:   /data/dust/user/pgadow/btv/phys_btag/sfb-ttkinfit/arrays/arrays_sf_ttdilep_kin_MC_Summer24_2024_sf_ttdilep_ki/JESUp/TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8
-        JESDown: /data/dust/user/pgadow/btv/phys_btag/sfb-ttkinfit/arrays/arrays_sf_ttdilep_kin_MC_Summer24_2024_sf_ttdilep_ki/JESDown/TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8
-        JERUp:   /data/dust/user/pgadow/btv/phys_btag/sfb-ttkinfit/arrays/arrays_sf_ttdilep_kin_MC_Summer24_2024_sf_ttdilep_ki/JERUp/TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8
-        JERDown: /data/dust/user/pgadow/btv/phys_btag/sfb-ttkinfit/arrays/arrays_sf_ttdilep_kin_MC_Summer24_2024_sf_ttdilep_ki/JERDown/TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8
-        "TTto2L2Nu_Par-Hdamp-158_TuneCP5_13p6TeV_powheg-pythia8": "/data/dust/user/pgadow/btv/phys_btag/sfb-ttkinfit/arrays/arrays_sf_ttdilep_kin_syst_MC_Summer24_2024_sf_ttdilep_ki/nominal/TTto2L2Nu_Par-Hdamp-158_TuneCP5_13p6TeV_powheg-pythia8"
-        "TTto2L2Nu_Par-Hdamp-418_TuneCP5_13p6TeV_powheg-pythia8": "/data/dust/user/pgadow/btv/phys_btag/sfb-ttkinfit/arrays/arrays_sf_ttdilep_kin_syst_MC_Summer24_2024_sf_ttdilep_ki/nominal/TTto2L2Nu_Par-Hdamp-418_TuneCP5_13p6TeV_powheg-pythia8"
-        "TTto2L2Nu_Par-MT-171p5_TuneCP5_13p6TeV_powheg-pythia8": "/data/dust/user/pgadow/btv/phys_btag/sfb-ttkinfit/arrays/arrays_sf_ttdilep_kin_syst_MC_Summer24_2024_sf_ttdilep_ki/nominal/TTto2L2Nu_Par-MT-171p5_TuneCP5_13p6TeV_powheg-pythia8"
-        "TTto2L2Nu_Par-MT-175p5_TuneCP5_13p6TeV_powheg-pythia8": "/data/dust/user/pgadow/btv/phys_btag/sfb-ttkinfit/arrays/arrays_sf_ttdilep_kin_syst_MC_Summer24_2024_sf_ttdilep_ki/nominal/TTto2L2Nu_Par-MT-175p5_TuneCP5_13p6TeV_powheg-pythia8"
-        "TTto2L2Nu_TuneCP5Down_13p6TeV_powheg-pythia8": "/data/dust/user/pgadow/btv/phys_btag/sfb-ttkinfit/arrays/arrays_sf_ttdilep_kin_syst_MC_Summer24_2024_sf_ttdilep_ki/nominal/TTto2L2Nu_TuneCP5Down_13p6TeV_powheg-pythia8"
-        "TTto2L2Nu_TuneCP5Up_13p6TeV_powheg-pythia8": "/data/dust/user/pgadow/btv/phys_btag/sfb-ttkinfit/arrays/arrays_sf_ttdilep_kin_syst_MC_Summer24_2024_sf_ttdilep_ki/nominal/TTto2L2Nu_TuneCP5Up_13p6TeV_powheg-pythia8"
+        JESUp:   /eos/cms/store/group/phys_btag/pgadow/ttbar_kinfit/arrays_sf_ttdilep_kin_MC_Summer24_2024_sf_ttdilep_ki/JESUp/TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8
+        JESDown: /eos/cms/store/group/phys_btag/pgadow/ttbar_kinfit/arrays_sf_ttdilep_kin_MC_Summer24_2024_sf_ttdilep_ki/JESDown/TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8
+        JERUp:   /eos/cms/store/group/phys_btag/pgadow/ttbar_kinfit/arrays_sf_ttdilep_kin_MC_Summer24_2024_sf_ttdilep_ki/JERUp/TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8
+        JERDown: /eos/cms/store/group/phys_btag/pgadow/ttbar_kinfit/arrays_sf_ttdilep_kin_MC_Summer24_2024_sf_ttdilep_ki/JERDown/TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8
+        "TTto2L2Nu_Par-Hdamp-158_TuneCP5_13p6TeV_powheg-pythia8": "/eos/cms/store/group/phys_btag/pgadow/ttbar_kinfit/arrays_sf_ttdilep_kin_syst_MC_Summer24_2024_sf_ttdilep_ki/nominal/TTto2L2Nu_Par-Hdamp-158_TuneCP5_13p6TeV_powheg-pythia8"
+        "TTto2L2Nu_Par-Hdamp-418_TuneCP5_13p6TeV_powheg-pythia8": "/eos/cms/store/group/phys_btag/pgadow/ttbar_kinfit/arrays_sf_ttdilep_kin_syst_MC_Summer24_2024_sf_ttdilep_ki/nominal/TTto2L2Nu_Par-Hdamp-418_TuneCP5_13p6TeV_powheg-pythia8"
+        "TTto2L2Nu_Par-MT-171p5_TuneCP5_13p6TeV_powheg-pythia8": "/eos/cms/store/group/phys_btag/pgadow/ttbar_kinfit/arrays_sf_ttdilep_kin_syst_MC_Summer24_2024_sf_ttdilep_ki/nominal/TTto2L2Nu_Par-MT-171p5_TuneCP5_13p6TeV_powheg-pythia8"
+        "TTto2L2Nu_Par-MT-175p5_TuneCP5_13p6TeV_powheg-pythia8": "/eos/cms/store/group/phys_btag/pgadow/ttbar_kinfit/arrays_sf_ttdilep_kin_syst_MC_Summer24_2024_sf_ttdilep_ki/nominal/TTto2L2Nu_Par-MT-175p5_TuneCP5_13p6TeV_powheg-pythia8"
+        "TTto2L2Nu_TuneCP5Down_13p6TeV_powheg-pythia8": "/eos/cms/store/group/phys_btag/pgadow/ttbar_kinfit/arrays_sf_ttdilep_kin_syst_MC_Summer24_2024_sf_ttdilep_ki/nominal/TTto2L2Nu_TuneCP5Down_13p6TeV_powheg-pythia8"
+        "TTto2L2Nu_TuneCP5Up_13p6TeV_powheg-pythia8": "/eos/cms/store/group/phys_btag/pgadow/ttbar_kinfit/arrays_sf_ttdilep_kin_syst_MC_Summer24_2024_sf_ttdilep_ki/nominal/TTto2L2Nu_TuneCP5Up_13p6TeV_powheg-pythia8"
+        # add other systematics as needed…
+# Add additional processes here…
+
+    # Gouranga Kole's setup @ LXPLUS
+    # nominal: /eos/user/g/gkole/btv/phys_btag/sfb-ttkinfit/arrays/arrays_sf_ttdilep_kin_MC_Summer22_2022_sf_ttdilep_ki/nominal/TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8
+    # systematics:
+    #     JESUp:   /eos/user/g/gkole/btv/phys_btag/sfb-ttkinfit/arrays/arrays_sf_ttdilep_kin_MC_Summer22_2022_sf_ttdilep_ki/JESUp/TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8
+    #     JESDown: /eos/user/g/gkole/btv/phys_btag/sfb-ttkinfit/arrays/arrays_sf_ttdilep_kin_MC_Summer22_2022_sf_ttdilep_ki/JESDown/TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8
+    #     JERUp:   /eos/user/g/gkole/btv/phys_btag/sfb-ttkinfit/arrays/arrays_sf_ttdilep_kin_MC_Summer22_2022_sf_ttdilep_ki/JERUp/TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8
+    #     JERDown: /eos/user/g/gkole/btv/phys_btag/sfb-ttkinfit/arrays/arrays_sf_ttdilep_kin_MC_Summer22_2022_sf_ttdilep_ki/JERDown/TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8
+        # add other systematics as needed…
+# Add additional processes here…
+
+    # Philipp Gadow's setup @ DESY NAF
+    # nominal: /data/dust/user/pgadow/btv/phys_btag/sfb-ttkinfit/arrays/arrays_sf_ttdilep_kin_MC_Summer24_2024_sf_ttdilep_ki/nominal/TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8
+    # systematics:
+    #     JESUp:   /data/dust/user/pgadow/btv/phys_btag/sfb-ttkinfit/arrays/arrays_sf_ttdilep_kin_MC_Summer24_2024_sf_ttdilep_ki/JESUp/TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8
+    #     JESDown: /data/dust/user/pgadow/btv/phys_btag/sfb-ttkinfit/arrays/arrays_sf_ttdilep_kin_MC_Summer24_2024_sf_ttdilep_ki/JESDown/TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8
+    #     JERUp:   /data/dust/user/pgadow/btv/phys_btag/sfb-ttkinfit/arrays/arrays_sf_ttdilep_kin_MC_Summer24_2024_sf_ttdilep_ki/JERUp/TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8
+    #     JERDown: /data/dust/user/pgadow/btv/phys_btag/sfb-ttkinfit/arrays/arrays_sf_ttdilep_kin_MC_Summer24_2024_sf_ttdilep_ki/JERDown/TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8
+    #     "TTto2L2Nu_Par-Hdamp-158_TuneCP5_13p6TeV_powheg-pythia8": "/data/dust/user/pgadow/btv/phys_btag/sfb-ttkinfit/arrays/arrays_sf_ttdilep_kin_syst_MC_Summer24_2024_sf_ttdilep_ki/nominal/TTto2L2Nu_Par-Hdamp-158_TuneCP5_13p6TeV_powheg-pythia8"
+    #     "TTto2L2Nu_Par-Hdamp-418_TuneCP5_13p6TeV_powheg-pythia8": "/data/dust/user/pgadow/btv/phys_btag/sfb-ttkinfit/arrays/arrays_sf_ttdilep_kin_syst_MC_Summer24_2024_sf_ttdilep_ki/nominal/TTto2L2Nu_Par-Hdamp-418_TuneCP5_13p6TeV_powheg-pythia8"
+    #     "TTto2L2Nu_Par-MT-171p5_TuneCP5_13p6TeV_powheg-pythia8": "/data/dust/user/pgadow/btv/phys_btag/sfb-ttkinfit/arrays/arrays_sf_ttdilep_kin_syst_MC_Summer24_2024_sf_ttdilep_ki/nominal/TTto2L2Nu_Par-MT-171p5_TuneCP5_13p6TeV_powheg-pythia8"
+    #     "TTto2L2Nu_Par-MT-175p5_TuneCP5_13p6TeV_powheg-pythia8": "/data/dust/user/pgadow/btv/phys_btag/sfb-ttkinfit/arrays/arrays_sf_ttdilep_kin_syst_MC_Summer24_2024_sf_ttdilep_ki/nominal/TTto2L2Nu_Par-MT-175p5_TuneCP5_13p6TeV_powheg-pythia8"
+    #     "TTto2L2Nu_TuneCP5Down_13p6TeV_powheg-pythia8": "/data/dust/user/pgadow/btv/phys_btag/sfb-ttkinfit/arrays/arrays_sf_ttdilep_kin_syst_MC_Summer24_2024_sf_ttdilep_ki/nominal/TTto2L2Nu_TuneCP5Down_13p6TeV_powheg-pythia8"
+    #     "TTto2L2Nu_TuneCP5Up_13p6TeV_powheg-pythia8": "/data/dust/user/pgadow/btv/phys_btag/sfb-ttkinfit/arrays/arrays_sf_ttdilep_kin_syst_MC_Summer24_2024_sf_ttdilep_ki/nominal/TTto2L2Nu_TuneCP5Up_13p6TeV_powheg-pythia8"
         # add other systematics as needed…
 # Add additional processes here…
