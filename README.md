@@ -117,6 +117,16 @@ source 05_train_bdt_tmva.sh
 The script trains and evaluates a BDT (Boosted Decision Tree) classifier for the scale factor analysis. It defines the campaign and year, then sets the input ROOT file path within the analysis output directory. If the merged ROOT file does not exist, the script creates it by combining individual files with hadd. It then runs a grid of training jobs for different jet categories and event splits, calling the ROOT macro `KIN_trainClassifier.C` for each combination.
 The training runs inside an isolated LCG ROOT environment to ensure a clean setup independent of a local python setup. After training, the script reactivates the `btv_coffea` environment and runs `BDT_ResponsePlotter.py` to produce evaluation plots of the trained models. 
 
+The training could take some time, as it loops over odd and even splits and three categories `leading`, `subleading` and `other`. You should estimate that for each training (out of the six), it could take up to 45 min.
+
+**Note:** Stored BDT trainings are provided as part of this git project. You may want to copy them if you don't run the training:
+
+```bash
+mkdir -p output/bdt
+cp -r metadata/bdt_v00/* output/bdt/*
+```
+
+
 #### Using XGBoost
 
 not yet supported
@@ -133,13 +143,6 @@ source 06_apply_bdt_tmva.sh
 
 This script augments the merged ROOT arrays with the score of the trained kinematic BDT to data and ttbar MC samples for a chosen campaign and year. It runs inside an LCG ROOT environment sourced from CVMFS, with Python variables unset to avoid conflicts. For each data period, it merges per file ROOT outputs with hadd if needed, runs `KIN_applyClassifier.C` to write BDT scores, then moves the results into a central fit directory under `arrays_bdt/<CAMPAIGN>_<YEAR>`.
 It processes the nominal ttbar MC sample, JER and JES shifted samples, and a set of alternative ttbar systematics, for example tune up or down, top mass variations, and hdamp variations. Each sample is merged if missing, passed through the classifier, and the resulting _BDT.root file is collected in the fit directory.
-
-**Note:** Stored BDT trainings are provided as part of this git project. You may want to copy them if you don't run the training:
-
-```bash
-mkdir -p output/bdt
-cp -r metadata/bdt_v00/* output/bdt/*
-```
 
 **Note:** The array output of this step (currently, as of 07.10.2025 without lepton corrections and perhaps ill-configured pile-up profile) has been replicated at
 

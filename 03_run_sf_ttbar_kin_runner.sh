@@ -27,6 +27,7 @@ GRID_PROXY=$HOME/x509up_u`id -u`
 NJOBS=100
 
 # copy stuff
+mkdir -p BTVNanoCommissioning/metadata/${CAMPAIGN}/
 cp metadata/${CAMPAIGN}/* BTVNanoCommissioning/metadata/${CAMPAIGN}/
 
 cd BTVNanoCommissioning

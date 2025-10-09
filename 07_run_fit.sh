@@ -12,9 +12,12 @@
 
   # Choose campaign, year, and lumi
   # CAMPAIGN=Summer22; YEAR=2022; LUMI=7980
-  CAMPAIGN=Summer24; YEAR=2024; LUMI=100405
+  CAMPAIGN=Summer24; YEAR=2024; LUMI=106813
 
-  BASEDIR_FIT="/eos/cms/store/group/phys_btag/pgadow/ttbar_kinfit/${CAMPAIGN}_${YEAR}"
+  # TODO: change path in 000_common.sh
+  # This will define BASEDIR_ARRAYS_BDT
+  source 000_common.sh
+  BASEDIR_FIT="${BASEDIR_ARRAYS_BDT}/${CAMPAIGN}_${YEAR}"
   OUTPUTDIR="output/fit_results/${CAMPAIGN}_${YEAR}"
   mkdir -p "$BASEDIR_FIT" "$OUTPUTDIR"
 
@@ -23,6 +26,7 @@
 
   # Run fits
   # ------------
+  # TODO: update paths in my_config.yaml
   # Count event yields
   "$PY" scripts/fit_roofit/getTotalEventWeigths.py \
     "${OUTPUTDIR}/eventyields_${CAMPAIGN}_${YEAR}.yaml" \
@@ -34,9 +38,10 @@
     --inDir "$BASEDIR_FIT" \
     --outDir "$OUTPUTDIR" \
     --lumi "$LUMI" \
-    --evtyield_yaml "${OUTPUTDIR}/eventyields_${CAMPAIGN}_${YEAR}.yaml" #--recycleTemplates
+    --evtyield_yaml "${OUTPUTDIR}/eventyields_${CAMPAIGN}_${YEAR}.yaml"
 
     # add --recycleTemplates if you want to reuse existing templates
+    # add --max_events 10000 to run over a subset of events for development or tutorial
 
   # Create SF summary, enable or disable lines per year as needed
   # "$PY" scripts/fit_roofit/createSFbSummaryReport.py -i "kin":output/fit_results/${CAMPAIGN}_${YEAR}/kindisc_btagRobustParTAK4B_fits.pck -o output/scale_factors/RobustParTAK4B --lumi "$LUMI"
