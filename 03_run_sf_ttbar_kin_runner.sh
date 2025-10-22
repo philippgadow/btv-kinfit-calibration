@@ -37,9 +37,9 @@ RUN_DATA=1
 if [ $RUN_DATA -eq 1 ]; then
     python runner.py --wf $WORKFLOW \
         --json metadata/${CAMPAIGN}/data_${CAMPAIGN}_${YEAR}_sf_ttdilep_kin.json  --campaign ${CAMPAIGN} --year ${YEAR} \
-        --isSyst=False --voms=${GRID_PROXY} --workers=4 --isArray \
+        --isSyst=False --voms=${GRID_PROXY} --isArray \
         --executor=dask/condor --workers=1 --scaleout=${NJOBS} --memory=8.0 --disk=4 \
-        --chunk=200000 --retries=25 --fsize=50 --index=0,0 --skipbadfiles --overwrite
+        --chunk=200000 --retries=25 --fsize=50 --index=0,0 --skipbadfiles 
 fi
 
 # MAIN MC + JES/JER variations
@@ -47,7 +47,7 @@ RUN_MC=1
 if [ $RUN_MC -eq 1 ]; then
     python runner.py --wf $WORKFLOW \
         --json metadata/${CAMPAIGN}/MC_${CAMPAIGN}_${YEAR}_sf_ttdilep_kin.json  --campaign ${CAMPAIGN} --year ${YEAR} \
-        --isSyst=all --voms=${GRID_PROXY} --workers=8 --skipbadfiles --executor=dask/condor \
+        --isSyst=all --voms=${GRID_PROXY} --skipbadfiles --executor=dask/condor \
         --workers=1 --scaleout=${NJOBS} --memory=8.0 --disk=4 --isArray \
         --chunk=200000 --retries=25 --fsize=50 --index=0,0
 fi
@@ -67,7 +67,7 @@ if [ $RUN_SYST_MC -eq 1 ]; then
     python runner.py --wf $WORKFLOW \
         --json metadata/${CAMPAIGN}/syst_MC_${CAMPAIGN}_${YEAR}_sf_ttdilep_kin.json  --campaign ${CAMPAIGN} --year ${YEAR} \
         --isSyst=False --voms=${GRID_PROXY} --workers=1 --skipbadfiles --isArray --executor=dask/condor \
-        --scaleout=${NJOBS} --memory=8.0 --disk=4 --chunk=200000  --retries=25 --fsize=50 --index=0,0 
+        --scaleout=${NJOBS} --memory=8.0 --disk=4 --chunk=200000  --retries=25 --fsize=50 --index=0,0 --overwrite
 fi
 
 cd -

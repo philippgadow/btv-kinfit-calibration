@@ -6,6 +6,14 @@ import ROOT
 import yaml
 
 
+def get_tree(root_file, tree_name):
+    """Return a TTree object if it exists in the ROOT file, otherwise None."""
+    obj = root_file.Get(tree_name)
+    if not obj or not isinstance(obj, ROOT.TTree):
+        return None
+    return obj
+
+
 def sum_weights_in_file(filepath):
     """
     Open a ROOT file, retrieve its TotalEventWeight tree,
@@ -137,15 +145,3 @@ if __name__ == "__main__":
         config = yaml.safe_load(cf)
 
     main(config, output_yaml)
-
-
-# if __name__ == "__main__":
-#     if len(sys.argv) != 2:
-#         print("Usage: python sum_all_weights_with_config.py /path/to/output.yaml")
-#         sys.exit(1)
-
-#     output_yaml = sys.argv[1]
-
-
-
-#     main(config, output_yaml)

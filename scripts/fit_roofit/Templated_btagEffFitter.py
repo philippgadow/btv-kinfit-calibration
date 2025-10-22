@@ -90,13 +90,16 @@ SYSTVARS = [
     'tuneup', 'tunedn',
     'hdampup', 'hdampdn',
     'isrDefdn', 'isrDefup',
-    'fsrDefdn', 'fsrDefup'
+    'fsrDefdn', 'fsrDefup',
+    'PDFaSdn', 'PDFaSup',
+    'muRdn', 'muRup',
+    'muFdn', 'muFup'
 ]
 
 # Only run the relevant syst per key
 SYSTS_PER_KEY = {
     'data': [''],
-    'mc': ['', 'pileupup', 'pileupdn', 'isrDefup', 'isrDefdn', 'fsrDefup', 'fsrDefdn'],
+    'mc': ['', 'pileupup', 'pileupdn', 'isrDefup', 'isrDefdn', 'fsrDefup', 'fsrDefdn', 'PDFaSdn', 'PDFaSup', 'muRdn', 'muRup', 'muFdn', 'muFup'],
     'mcjesup': ['jesup'],  'mcjesdn': ['jesdn'],
     'mcjerup': ['jerup'],  'mcjerdn': ['jerdn'],
     'mcmassup': ['massup'], 'mcmassdn': ['massdn'],
@@ -173,6 +176,12 @@ def _weight_name_for_syst(systVar):
     if systVar == 'isrDefup': return "weight_syst_UEPS_ISRUp"
     if systVar == 'fsrDefdn': return "weight_syst_UEPS_FSRDown"
     if systVar == 'fsrDefup': return "weight_syst_UEPS_FSRUp"
+    if systVar == 'PDFaSdn': return "weight_syst_PDFaS_weightDown"
+    if systVar == 'PDFaSup': return "weight_syst_PDFaS_weightUp"
+    if systVar == 'muRdn': return "weight_syst_scalevar_muRDown"
+    if systVar == 'muRup': return "weight_syst_scalevar_muRUp"
+    if systVar == 'muFdn': return "weight_syst_scalevar_muFDown"
+    if systVar == 'muFup': return "weight_syst_scalevar_muFUp"
     return "weight"
 
 def _fill_key_chain(chain, key, tagger, taggerDef, var, varRange, histos, max_events=0, dbg_every=50000):
@@ -676,7 +685,6 @@ def main():
     parser.add_argument('-v', '--var', help='templated variable', default='kindisc', type=str)
     parser.add_argument('-s', '--sliceVar', help='slicing variable', default='jetpt', type=str)
     parser.add_argument('--recycleTemplates', help='recycleTemplates', action='store_true')
-    parser.add_argument('-n', '--njobs', help='# jobs to run in parallel', default=0, type=int)
     parser.add_argument('-l', '--lumi', help='integrated luminosity', default=7900, type=float)
     parser.add_argument('-o', '--outDir', help='output directory', default='fit_results', type=str)
     parser.add_argument('--channels', help='channels to use', default='-143', type=str)
@@ -810,9 +818,6 @@ def main():
     console.print('\n[bold magenta]═══════════════════════════════════════════════════════════════[/bold magenta]')
     console.print('[bold green]✓ Analysis Complete![/bold green]')
     console.print('[bold magenta]═══════════════════════════════════════════════════════════════[/bold magenta]')
-    
-    if opt.memory_monitor:
-        tracemalloc.stop()
     
     return 0
 

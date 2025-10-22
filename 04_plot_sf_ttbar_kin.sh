@@ -15,8 +15,8 @@
 ### ------------------------------------------------
 
 # TODO: you might have to modify this to point to the files you have produced
-INPUT_FILES="hists_sf_ttdilep_kin_data_Summer24_2024_sf_ttdilep_ki/hists_sf_ttdilep_kin_data_Summer24_2024_sf_ttdilep_ki.coffea,hists_sf_ttdilep_kin_MC_Summer24_2024_sf_ttdilep_ki/hists_sf_ttdilep_kin_MC_Summer24_2024_sf_ttdilep_ki.coffea"
-LUMI=106813
+INPUT_FILES="hists_ttdilep_sf_data_Summer24_2024_sf_ttdilep_ki/hists_ttdilep_sf_data_Summer24_2024_sf_ttdilep_ki.coffea,hists_ttdilep_sf_MC_Summer24_2024_sf_ttdilep_ki/hists_ttdilep_sf_MC_Summer24_2024_sf_ttdilep_ki.coffea"
+LUMI=108651
 
 # TODO: currently all varaibles are plotted, you might want to change this
 VARIABLES=all

@@ -34,6 +34,7 @@
 
   # Run template creation and fits
   "$PY" scripts/fit_roofit/Templated_btagEffFitter.py \
+    --threads 2 \
     --taggers "metadata/taggers_${CAMPAIGN}.json" \
     --inDir "$BASEDIR_FIT" \
     --outDir "$OUTPUTDIR" \

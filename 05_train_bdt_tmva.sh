@@ -9,7 +9,7 @@ CAMPAIGN=Summer24; YEAR=2024
 source 000_common.sh
 
 INPUTFILE="${BASEDIR_ARRAYS}/arrays_sf_ttdilep_kin_MC_${CAMPAIGN}_${YEAR}_sf_ttdilep_ki/nominal/TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8/TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8_None.root"
-INPUTFILES_TO_HADD="${BASEDIR_ARRAYS}/arrays_sf_ttdilep_kin_MC_${CAMPAIGN}_${YEAR}_sf_ttdilep_ki/nominal/TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8/*.root"
+INPUTDIR_TO_HADD="${BASEDIR_ARRAYS}/arrays_sf_ttdilep_kin_MC_${CAMPAIGN}_${YEAR}_sf_ttdilep_ki/nominal/TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8/"
 
 # Training grid
 a=(0 1 2)   # 0 = leading jet, 1 = subleading jet, 2 = other jets
@@ -21,7 +21,8 @@ run_training() {
   # Create merged input if missing
   if [[ ! -f "$INPUTFILE" ]]; then
     echo "Running hadd to create ${INPUTFILE} ..."
-    hadd "$INPUTFILE" "$INPUTFILES_TO_HADD"
+    ls $INPUTDIR_TO_HADD/*.root
+    hadd "$INPUTFILE" $INPUTDIR_TO_HADD/*.root
   else
     echo "${INPUTFILE} already exists. Skipping hadd."
   fi
