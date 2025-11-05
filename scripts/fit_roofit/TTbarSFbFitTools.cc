@@ -114,7 +114,7 @@ TTbarFracFitterResult_t TTbarFracFitter::fit(TObjArray &passTemplates, TH1D *pas
 
   //Mistag rates   
   float mistagrate = 1;
-  if(tagger=="btagDeepFlavourB" || tagger=="btagPNetB" || tagger=="btagParTB" || tagger=="btagRobustParTAK4B"){
+  if(tagger=="btagDeepFlavourB" || tagger=="btagPNetB" || tagger=="btagParTB" || tagger=="btagRobustParTAK4B" || tagger=="btagUParTAK4B"){
     if(workingPoint==1){
       mistagrate = 0.10;
     }
@@ -201,8 +201,9 @@ TTbarFracFitterResult_t TTbarFracFitter::fit(TObjArray &passTemplates, TH1D *pas
   }
 
   // Plot pre-fit distributions if saveResultIn is specified
+  bool savePreFit = false; // can be changed
   std::cout << saveResultIn << std::endl;
-  if(saveResultIn!="") {
+  if(savePreFit && saveResultIn!="") {
     std::cout << "Saving pre-fit plots" << std::endl;
     TCanvas *prefitCanvas=new TCanvas("c_prefit","c_prefit",1100,500);
     prefitCanvas->SetTopMargin(0);
@@ -336,7 +337,7 @@ TTbarFracFitterResult_t TTbarFracFitter::fit(TObjArray &passTemplates, TH1D *pas
   }
 
   // Save pre-fit yields to CSV
-  if(saveResultIn != "") {
+  if(savePreFit && saveResultIn != "") {
     std::cout << "Saving pre-fit yields to CSV" << std::endl;
     std::ofstream csvFile(saveResultIn + "_yields_prefit.csv", std::ios::out);
     csvFile << "Category,Slice,Data,PreFit_b,PreFit_udsgc,PreFit_Total,PostFit_b,PostFit_udsgc,PostFit_Total\n";

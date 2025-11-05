@@ -4,8 +4,12 @@
 # CAMPAIGN=Summer22; YEAR=2022
 CAMPAIGN=Summer24; YEAR=2024
 
-BASEDIR="/data/dust/user/pgadow/btv/phys_btag/sfb-ttkinfit/arrays/arrays_sf_ttdilep_kin_MC_${CAMPAIGN}_${YEAR}_sf_ttdilep_ki/nominal/TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8"
-INPUTFILE="${BASEDIR}/TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8_None.root"
+# TODO: change path in 000_common.sh
+# This will define BASEDIR_ARRAYS
+source 000_common.sh
+
+INPUTFILE="${BASEDIR_ARRAYS}/arrays_sf_ttdilep_kin_MC_${CAMPAIGN}_${YEAR}_sf_ttdilep_ki/nominal/TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8/TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8_None.root"
+INPUTDIR_TO_HADD="${BASEDIR_ARRAYS}/arrays_sf_ttdilep_kin_MC_${CAMPAIGN}_${YEAR}_sf_ttdilep_ki/nominal/TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8/"
 
 # Training grid
 a=(0 1 2)   # 0 = leading jet, 1 = subleading jet, 2 = other jets
@@ -17,7 +21,8 @@ run_training() {
   # Create merged input if missing
   if [[ ! -f "$INPUTFILE" ]]; then
     echo "Running hadd to create ${INPUTFILE} ..."
-    hadd "$INPUTFILE" "${BASEDIR}"/*.root
+    ls $INPUTDIR_TO_HADD/*.root
+    hadd "$INPUTFILE" $INPUTDIR_TO_HADD/*.root
   else
     echo "${INPUTFILE} already exists. Skipping hadd."
   fi
@@ -39,7 +44,7 @@ if command -v conda >/dev/null 2>&1; then
 fi
 unset PYTHONHOME PYTHONPATH
 
-echo "Running on lxplus, activating LCG environment ..."
+echo "Activating LCG_104, x86_64 el9 gcc13 opt ..."
 source /cvmfs/sft.cern.ch/lcg/views/LCG_104/x86_64-el9-gcc13-opt/setup.sh
 
 run_training

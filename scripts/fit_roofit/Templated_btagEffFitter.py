@@ -1,570 +1,833 @@
 import argparse
-import os,sys
+import os, sys
 import json
-#import commands
 import ROOT
 import pickle
 import yaml
+import gc
 from array import array
 from pprint import pprint
-from rich.progress import Progress
 from pathlib import Path
+from multiprocessing import Pool, get_start_method, set_start_method
+import tempfile
+import shutil
+import logging
+from contextlib import contextmanager
+from functools import wraps
+import time
+from rich.console import Console
+from rich.progress import Progress, SpinnerColumn, TextColumn, BarColumn, TimeRemainingColumn, MofNCompleteColumn
+
+# --- small helper functions ---
+def _as_float(val, default=1.0):
+    try:
+        return float(val)
+    except Exception:
+        pass
+    for getter in (lambda v: v[0], lambda v: v.at(0), lambda v: v.front()):
+        try:
+            return float(getter(val))
+        except Exception:
+            continue
+    return float(default)
+
+def _len_seq(v):
+    try:
+        return len(v)
+    except Exception:
+        try:
+            return int(v.size())
+        except Exception:
+            return 0
+
+def _get_seq(v, i):
+    try:
+        return v[i]
+    except Exception:
+        return v.at(i)
+
+
+# --- sanity check if data makes sense ---
+def _probe_chain(chain, tagger, var, nmax=5):
+    print("[probe] first events branch sizes and example values")
+    for i in range(min(nmax, chain.GetEntries())):
+        chain.GetEntry(i)
+        jetmult = getattr(chain, 'jetmult')
+        jetpt   = getattr(chain, 'jetpt')
+        tagv    = getattr(chain, tagger)
+        varv    = getattr(chain, var)
+        print(f"  evt {i}: lens mult={_len_seq(jetmult)} pt={_len_seq(jetpt)} tagger={_len_seq(tagv)} var={_len_seq(varv)}")
+        if _len_seq(jetpt):
+            print(f"          pt[0]={float(_get_seq(jetpt,0)):.3f}")
+        if _len_seq(tagv):
+            print(f"          tagger[0]={float(_get_seq(tagv,0)):.3f}")
+        if _len_seq(varv):
+            print(f"          var[0]={float(_get_seq(varv,0)):.3f}")
+
+# Setup logging with better formatting
+logging.basicConfig(
+    level=logging.INFO, 
+    format='%(asctime)s - %(levelname)s - %(message)s',
+    datefmt='%H:%M:%S'
+)
+logger = logging.getLogger(__name__)
 
 # Initial definitions
-# fit variable (VARSTOFIT) and definitions of binning (SLICE...)
-VARSTOFIT  = [('kindisc',-1,1)]
+VARSTOFIT  = [('kindisc', -1, 1)]
 SLICEBINS  = {
     'jetpt': [(30,50),(50,70),(70,100),(100,140),(140,200),(200,300),(300,600)],
-    #'jeteta': [(-2.4,-1.1),(-1.1,1.1),(1.1,2.4)],
-    #'npv': [(0,7),(7,13),(13,16),(16,30)],
-    }
-SLICEVARTITLES={
-    'jetpt':'Jet pT [GeV]',
-    #'jeteta':'Pseudo-rapidity',
-    #'npv':'Primary vertex multiplicity'
 }
-SLICEVAR   = 'jetpt'
+SLICEVARTITLES = {'jetpt': 'Jet pT [GeV]'}
+SLICEVAR = 'jetpt'
 
 # Systematic uncertainties to consider
-# SYSTVARS   = ['']
-# SYSTVARS   = ['','jesup','jesdn','jerup','jerdn','pileupup','pileupdn','massup','massdn','tuneup','tunedn','hdampup','hdampdn','seldn','selup','muIsodn','muIsoup','elRecodn','elRecoup','qcdscaledn','qcdscaleup','isrDefdn','isrDefup','fsrDefdn','fsrDefup']
-SYSTVARS   = ['','pileupup','pileupdn','jesup','jesdn','jerup','jerdn','massup','massdn','tuneup','tunedn','hdampup','hdampdn','isrDefdn','isrDefup','fsrDefdn','fsrDefup']
+SYSTVARS = [
+    '',
+    'pileupup', 'pileupdn',
+    'jesup', 'jesdn',
+    'jerup', 'jerdn',
+    'massup', 'massdn',
+    'tuneup', 'tunedn',
+    'hdampup', 'hdampdn',
+    'isrDefdn', 'isrDefup',
+    'fsrDefdn', 'fsrDefup',
+    'PDFaSdn', 'PDFaSup',
+    'muRdn', 'muRup',
+    'muFdn', 'muFup'
+]
 
+# Only run the relevant syst per key
+SYSTS_PER_KEY = {
+    'data': [''],
+    'mc': ['', 'pileupup', 'pileupdn', 'isrDefup', 'isrDefdn', 'fsrDefup', 'fsrDefdn', 'PDFaSdn', 'PDFaSup', 'muRdn', 'muRup', 'muFdn', 'muFup'],
+    'mcjesup': ['jesup'],  'mcjesdn': ['jesdn'],
+    'mcjerup': ['jerup'],  'mcjerdn': ['jerdn'],
+    'mcmassup': ['massup'], 'mcmassdn': ['massdn'],
+    'mctuneup': ['tuneup'], 'mctunedn': ['tunedn'],
+    'mchdampup': ['hdampup'], 'mchdampdn': ['hdampdn'],
+}
 
-def loadEventWeights(yaml_path="output/fit_results/Summer22_2022/event_weights.yaml"):
-    """
-    Reads event weights from a YAML file and returns them as a Python dictionary.
-    If the file does not exist or cannot be parsed, returns an empty dict.
-    """
+def print_progress(current, total, prefix='Progress', bar_length=50):
+    """Simple progress bar without using Rich library"""
+    if total == 0:
+        return
+    percent = float(current) / float(total)
+    filled_length = int(bar_length * percent)
+    bar = '█' * filled_length + '-' * (bar_length - filled_length)
+    print(f'\r{prefix}: |{bar}| {percent*100:.1f}% ({current}/{total})', end='', flush=True)
+    if current == total:
+        print()  # New line when complete
+
+@contextmanager
+def root_file_context(filepath, mode='READ'):
+    """Context manager for ROOT file handling with automatic cleanup"""
+    f = None
+    try:
+        f = ROOT.TFile.Open(filepath, mode)
+        if not f or f.IsZombie():
+            raise RuntimeError(f"Could not open ROOT file: {filepath}")
+        yield f
+    finally:
+        if f and not f.IsZombie():
+            f.Close()
+        gc.collect()
+
+def loadEventWeights(yaml_path):
+    if yaml_path is None:
+        raise ValueError("evtyield_yaml was not provided")
     if not os.path.isfile(yaml_path):
         raise FileNotFoundError(f"No such file: {yaml_path}")
-
     with open(yaml_path, "r") as f:
         data = yaml.safe_load(f)
-
     return data or {}
 
+def checkTemplate(h, minVal=1e-5):
+    for xbin in range(1, h.GetNbinsX()+1):
+        if h.GetBinContent(xbin) <= 0:
+            h.SetBinContent(xbin, minVal)
 
-def checkTemplate(h,minVal=1e-5):
-    for xbin in range(1,h.GetNbinsX()+1):
-        y=h.GetBinContent(xbin)
-        if y<=0: h.SetBinContent(xbin,minVal)
+def _classify_key(filename):
+    if 'TTto2L2Nu' in filename:
+        if 'JESUp' in filename:   return 'mcjesup'
+        if 'JESDown' in filename: return 'mcjesdn'
+        if 'JERUp' in filename:   return 'mcjerup'
+        if 'JERDown' in filename: return 'mcjerdn'
+        if 'MT-175p5' in filename:return 'mcmassup'
+        if 'MT-171p5' in filename:return 'mcmassdn'
+        if 'TuneCP5Up' in filename:  return 'mctuneup'
+        if 'TuneCP5Down' in filename:return 'mctunedn'
+        if 'Hdamp-418' in filename:  return 'mchdampup'
+        if 'Hdamp-158' in filename:  return 'mchdampdn'
+        return 'mc'
+    return 'data'
 
+def _files_by_key(inDir):
+    files = [os.path.join(inDir, f) for f in os.listdir(inDir) if f.endswith('.root')]
+    by_key = {k: [] for k in SYSTS_PER_KEY.keys()}
+    for fp in files:
+        key = _classify_key(os.path.basename(fp))
+        by_key[key].append(fp)
+    return by_key
 
-def prepareTemplates(tagger,taggerDef,var,varRange,channelList,inDir,outDir,TT_syst,evtyield_yaml):
+def _weight_name_for_syst(systVar):
+    if systVar == 'pileupup': return "weight_syst_puweightUp"
+    if systVar == 'pileupdn': return "weight_syst_puweightDown"
+    if systVar == 'isrDefdn': return "weight_syst_UEPS_ISRDown"
+    if systVar == 'isrDefup': return "weight_syst_UEPS_ISRUp"
+    if systVar == 'fsrDefdn': return "weight_syst_UEPS_FSRDown"
+    if systVar == 'fsrDefup': return "weight_syst_UEPS_FSRUp"
+    if systVar == 'PDFaSdn': return "weight_syst_PDFaS_weightDown"
+    if systVar == 'PDFaSup': return "weight_syst_PDFaS_weightUp"
+    if systVar == 'muRdn': return "weight_syst_scalevar_muRDown"
+    if systVar == 'muRup': return "weight_syst_scalevar_muRUp"
+    if systVar == 'muFdn': return "weight_syst_scalevar_muFDown"
+    if systVar == 'muFup': return "weight_syst_scalevar_muFUp"
+    return "weight"
 
-    print(f'Preparing template for {tagger} tagger.')
-    print(f'Variable to fit is {var}.')
-    print(f'Slice variable is {SLICEVAR}.')
+def _fill_key_chain(chain, key, tagger, taggerDef, var, varRange, histos, max_events=0, dbg_every=50000):
+    nentries = chain.GetEntries()
+    logger.info(f'Processing {key} with {nentries} entries' + (f' (cap {max_events})' if max_events else ''))
 
-    nOPs=len(taggerDef)-2
+    batch_size = 10000
+    processed = 0
+    stop = False
 
-    #prepare output file
-    fOut_path = os.path.join(outDir, f'fit_templates_{tagger}.root')
-    fOut = ROOT.TFile.Open(fOut_path, 'RECREATE')
-    print(f"Saving fit templates to {fOut_path}")
+    # debug counters
+    c_evt_anyjet = 0
+    c_evt_slice_hit = 0
+    c_fills_inclusive = 0
+    c_fills_pass0 = 0
+    c_fills_op = 0
+    c_weight_zero = 0
+    c_weight_nonzero = 0
 
-    #prepare tree with discriminator to unfold
-    outT=ROOT.TTree( 'discdata', 'discdata')
-    outT.SetDirectory(fOut)
-    varVal = array( 'f', [ 0. ] )
-    outT.Branch( 'var', varVal, 'var/F' )
-    taggerVal = array( 'f', [ 0. ] )
-    outT.Branch( 'tagger',taggerVal, 'taggerVal/F' )
-    passSlice = array( 'i',len(SLICEBINS[SLICEVAR])*[ 0 ] )
-    outT.Branch( 'slice', passSlice, 'slice[%d]/I'%len(SLICEBINS[SLICEVAR]) )
+    for start_idx in range(0, nentries, batch_size):
+        if stop: break
+        end_idx = min(start_idx + batch_size, nentries)
 
-    #prepare templates
-    histos={}
-    baseHisto=ROOT.TH1D(var,';Discriminator;Jets',10*3,varRange[0],varRange[0]+3*(varRange[1]-varRange[0]))
-    for flav in ['b','c','other','data']:
-        for i in range(0,nOPs):
-            for islice in range(0,len(SLICEBINS[SLICEVAR])):
-                for systVar in SYSTVARS:
-                    if flav=='data' and len(systVar)>0 : continue
-                    #if TT_syst != 'nominal' and len(systVar)>0 : continue
-                    if i==0:
-                        hkey='%s_slice%d_%s'%(flav,islice,systVar)
-                        histos[hkey]=ROOT.TH1D(hkey,';Discriminator;Jets',50,varRange[0],varRange[1])
-                    for status in ['pass','fail']:
-                        key='%s_%s%d_slice%d%s' % (flav, status, i, islice,systVar)
-                        if i==0 and status=='fail': continue
-                        histos[key]=baseHisto.Clone(key)
-                        histos[key].SetDirectory(0)
-                        histos[key].Sumw2(0)
-    baseHisto.Delete()
+        for _i in range(start_idx, end_idx):
+            if max_events and processed >= max_events:
+                stop = True
+                break
 
-    # Add files to the corresponding chains
-    # If running on TT systematic variation we can simply ensure the TT samples are taken from the alternative directory
-    files = []
-    syst_TT_inDir=''
-    print(f'inDir: {inDir}')
-    if TT_syst != 'nominal':
-        # take the TT samples from the alternative directory
-        files = [ f for f in os.listdir(syst_TT_inDir) if '.root' in f ]
-        # add the rest of the files from the nominal directory
-        files = files + [f_b for f_b in os.listdir(inDir) if '.root' in f_b and 'TTJets' not in f_b]
-    else:
-        # take all the nominal samples
-        files = [ f for f in os.listdir(inDir) if '.root' in f ]
-    pprint(files)
+            chain.GetEntry(_i)
+            processed += 1
+            if processed % 1000 == 0:
+                print_progress(processed, max_events or nentries, f'Processing {key}')
 
-    # set up chains
-    chains = {
-        'mc': ROOT.TChain('Events'),
-        'mcjesup': ROOT.TChain('Events'),
-        'mcjesdn': ROOT.TChain('Events'),
-        'mcjerup': ROOT.TChain('Events'),
-        'mcjerdn': ROOT.TChain('Events'),
-        'data': ROOT.TChain('Events'),
-        'mcmassup': ROOT.TChain('Events'),
-        'mcmassdn': ROOT.TChain('Events'),
-        'mctuneup': ROOT.TChain('Events'),
-        'mctunedn': ROOT.TChain('Events'),
-        'mchdampup': ROOT.TChain('Events'),
-        'mchdampdn': ROOT.TChain('Events')
-    }
+            jetmult      = getattr(chain, 'jetmult')
+            jetpt        = getattr(chain, 'jetpt')
+            tagger_array = getattr(chain, tagger)
+            var_array    = getattr(chain, var)
 
-    # total_events = 1
-    total_events = {}
-    jesup_str = 'JESUp'
-    jesdn_str = 'JESDown'
-    jerup_str = 'JERUp'
-    jerdn_str = 'JERDown'
-    massup_str = 'MT-175p5'
-    massdn_str = 'MT-171p5'
-    tuneup_str = 'TuneCP5Up'
-    tunedn_str = 'TuneCP5Down'
-    hdampup_str = 'Hdamp-418'
-    hdampdn_str = 'Hdamp-158'
+            n_mult   = _len_seq(jetmult)
+            n_pt     = _len_seq(jetpt)
+            n_tag    = _len_seq(tagger_array)
+            n_var    = _len_seq(var_array)
 
-    total_event_weights = loadEventWeights(evtyield_yaml)
+            if min(n_mult, n_pt, n_tag, n_var) == 0:
+                continue
 
-    for f in files:
-        if ('TTto2L2Nu' in f and jesup_str in f):
-            nom_file_name = ROOT.TFile("%s"%(inDir+'/'+f))
-            print ("file_name", nom_file_name)
-            h_total_events = nom_file_name.Get("Events")
-            total_events['mcjesup'] = total_event_weights['TTto2L2Nu']['systematics']['JESUp']
-            nom_file_name.Close()
-        elif ('TTto2L2Nu' in f and jesdn_str in f):
-            nom_file_name = ROOT.TFile("%s"%(inDir+'/'+f))
-            print ("file_name", nom_file_name)
-            h_total_events = nom_file_name.Get("Events")
-            total_events['mcjesdn'] = total_event_weights['TTto2L2Nu']['systematics']['JESDown']
-            nom_file_name.Close()
-        elif ('TTto2L2Nu' in f and jerup_str in f):
-            nom_file_name = ROOT.TFile("%s"%(inDir+'/'+f))
-            print ("file_name", nom_file_name)
-            h_total_events = nom_file_name.Get("Events")
-            total_events['mcjerup'] = total_event_weights['TTto2L2Nu']['systematics']['JERUp']
-            nom_file_name.Close()
-        elif ('TTto2L2Nu' in f and jerdn_str in f):
-            nom_file_name = ROOT.TFile("%s"%(inDir+'/'+f))
-            print ("file_name", nom_file_name)
-            h_total_events = nom_file_name.Get("Events")
-            total_events['mcjerdn'] = total_event_weights['TTto2L2Nu']['systematics']['JERDown']
-            nom_file_name.Close()
-        elif ('TTto2L2Nu' in f and not jesup_str in f and not jesdn_str in f and not jerup_str in f and not jerdn_str in f and not massup_str in f and not massdn_str in f and not tuneup_str in f and not tunedn_str in f and not hdampup_str in f and not hdampdn_str in f):
-            nom_file_name = ROOT.TFile("%s"%(inDir+'/'+f))
-            print ("nom_file_name", nom_file_name)
-            h_total_events = nom_file_name.Get("Events")
-            total_events['mc'] = total_event_weights['TTto2L2Nu']['nominal']
-            nom_file_name.Close()
-        else:
-            total_events['data'] = 1.0
+            max_jets = min(n_mult, n_pt, n_tag, n_var)
+            c_evt_anyjet += 1
 
-    print ("Total nominal events: ->", total_events)
-    fOut.cd()
-
-    for f in files:
-        if ('TTto2L2Nu' in f and jesup_str in f):
-            key = 'mcjesup'
-        elif ('TTto2L2Nu' in f and jesdn_str in f):
-            key = 'mcjesdn'
-        elif ('TTto2L2Nu' in f and jerup_str in f):
-            key = 'mcjerup'
-        elif ('TTto2L2Nu' in f and jerdn_str in f):
-            key = 'mcjerdn'
-        elif ('TTto2L2Nu' in f and massup_str in f):
-            key = 'mcmassup'
-        elif ('TTto2L2Nu' in f and massdn_str in f):
-            key = 'mcmassdn'
-        elif ('TTto2L2Nu' in f and tuneup_str in f):
-            key = 'mctuneup'
-        elif ('TTto2L2Nu' in f and tunedn_str in f):
-            key = 'mctunedn'
-        elif ('TTto2L2Nu' in f and hdampup_str in f):
-            key = 'mchdampup'
-        elif ('TTto2L2Nu' in f and hdampdn_str in f):
-            key = 'mchdampdn'
-        elif ('TTto2L2Nu' in f and not jesup_str in f and not jesdn_str in f and not jerup_str in f and not jerdn_str in f and not massup_str in f and not massdn_str in f and not tuneup_str in f and not tunedn_str in f and not hdampup_str in f and not hdampdn_str in f):
-            key = 'mc'
-        else:
-            key = 'data'
-
-        if TT_syst != 'nominal' and 'MC13TeV_TTJets' in f:
-            dir_file_name = syst_TT_inDir+'/'+f
-            chains[key].Add(dir_file_name)
-        else:
-            dir_file_name=inDir+'/'+f
-            print ("key", key, "and file", dir_file_name)
-            chains[key].Add(dir_file_name)
-
-    # Fill histos
-    for key in chains:
-        # check if systematic is to be processed
-        if key == 'data':
-            systVar = ''
-        else:
-            systVar = key.replace('mc', '')
-        if systVar not in SYSTVARS: continue
-        nentries = chains[key].GetEntries()
-        print(f'Starting with {key} containing {nentries} entries')
-        
-        with Progress() as progress:
-            task = progress.add_task(f"Processing {key}", total=nentries)
-            
-            for i in range(nentries):
-                progress.update(task, advance=1)
-
-                # Get entry from TChain/TTree = kinTree_ = TTree w. entry per jet
-                chains[key].GetEntry(i)
-
-                # Safety check: skip events with no jets
-                if len(chains[key].jetmult) == 0:
+            for j in range(max_jets):
+                njets = int(_get_seq(jetmult, j))
+                if njets < 2 or njets > 4:
                     continue
 
-                n_jets_in_event = len(chains[key].jetmult)
+                for systVar in SYSTS_PER_KEY[key]:
+                    if key == 'data':
+                        w = 1.0
+                    else:
+                        wbranch = _weight_name_for_syst(systVar)
+                        try:
+                            raww = getattr(chain, wbranch)
+                        except AttributeError:
+                            raww = 1.0
+                        w = _as_float(raww, default=1.0)
 
-                jetpt = getattr(chains[key], 'jetpt')
-                tagger_array = getattr(chains[key], tagger)
-                var_array = getattr(chains[key], var)
-
-                # need to loop over jets because tree stores one entry per event but we want to iterate over jets
-                max_jets = min(n_jets_in_event, len(jetpt), len(tagger_array), len(var_array))
-                for j in range(max_jets):
-                    njets = chains[key].jetmult[j]
-                    if njets < 2 or njets > 4:
+                    if key != 'data' and w == 0.0:
+                        c_weight_zero += 1
                         continue
+                    else:
+                        c_weight_nonzero += 1
 
-                    for systVar in SYSTVARS:
-                        weight_name = "weight"
-                        # no systematics for data
-                        if key=='data' and len(systVar)>0: continue
-                        # no weight systematics for tree-based systematics or alternative samples
-                        if key == 'mcjesup' and systVar != 'jesup': continue
-                        if key == 'mcjesdn' and systVar != 'jesdn': continue
-                        if key == 'mcjerup' and systVar != 'jerup': continue
-                        if key == 'mcjerdn' and systVar != 'jerdn': continue
-                        if key == 'mcmassup' and systVar != 'massup': continue
-                        if key == 'mcmassdn' and systVar != 'massdn': continue
-                        if key == 'mctuneup' and systVar != 'tuneup': continue
-                        if key == 'mctunedn' and systVar != 'tunedn': continue
-                        if key == 'mchdampup' and systVar != 'hdampup': continue
-                        if key == 'mchdampdn' and systVar != 'hdampdn': continue
-                        # choose correct weight
-                        if systVar=='pileupdn': weight_name = "weight_syst_puweightUp"
-                        if systVar=='pileupup': weight_name = "weight_syst_puweightDown"
-                        if systVar=='isrDefdn': weight_name = "weight_syst_UEPS_ISRDown"
-                        if systVar=='isrDefup': weight_name = "weight_syst_UEPS_ISRUp"
-                        if systVar=='fsrDefdn': weight_name = "weight_syst_UEPS_FSRDown"
-                        if systVar=='fsrDefup': weight_name = "weight_syst_UEPS_FSRUp"
-                        # weight_syst_scalevar_muFUp
-                        # weight_syst_scalevar_muFDown
-                        # weight_syst_scalevar_muR_muFUp
-                        # weight_syst_scalevar_muR_muFDown
-                        # weight_syst_scalevar_muRUp
-                        # weight_syst_scalevar_muRDown
-                        # weight_syst_PDFaS_weightUp
-                        # weight_syst_PDFaS_weightDown
-                    
-                        weight = getattr(chains[key], weight_name, 1.0)
-                        if weight == 0:
+                    sliceVarVal = float(_get_seq(jetpt, j))
+                    varVal0     = float(_get_seq(var_array, j))
+                    taggerVal0  = float(_get_seq(tagger_array, j))
+
+                    passed_any_slice = False
+                    for islice, (lo, hi) in enumerate(SLICEBINS[SLICEVAR]):
+                        if not (sliceVarVal > lo and sliceVarVal <= hi):
                             continue
-
-                        sliceVarVal = jetpt[j]
-                        varVal[0] = var_array[j]
-                        taggerVal[0] = tagger_array[j]
-
-                        for islice in range(len(SLICEBINS[SLICEVAR])):
-                            passSlice[islice] = 0
-                            if sliceVarVal <= SLICEBINS[SLICEVAR][islice][0] or sliceVarVal > SLICEBINS[SLICEVAR][islice][1]:
-                                continue
-                            passSlice[islice] = 1
+                        passed_any_slice = True
 
                         flav = 'other'
-                        if abs(chains[key].flavour[j]) == 5:
-                            flav = 'b'
-                        elif abs(chains[key].flavour[j]) == 4:
-                            flav = 'c'
-                        if key == 'data':
+                        if hasattr(chain, 'flavour'):
+                            flen = _len_seq(chain.flavour)
+                            if j < flen:
+                                fv = int(_get_seq(chain.flavour, j))
+                                if abs(fv) == 5: flav = 'b'
+                                elif abs(fv) == 4: flav = 'c'
+                        if key == 'data': 
                             flav = 'data'
 
-                        normVarVal = ROOT.TMath.Min(varRange[1], ROOT.TMath.Max(varVal[0], varRange[0]))
+                        normVarVal = ROOT.TMath.Min(varRange[1], ROOT.TMath.Max(varVal0, varRange[0]))
                         normVarValJetBins = normVarVal + (varRange[1] - varRange[0]) * (njets - 2)
 
-                        for islice in range(len(passSlice)):
-                            if passSlice[islice] == 0:
-                                continue
+                        if njets == 2:
+                            hkey = f'{flav}_slice{islice}_{systVar}'
+                            if hkey in histos:
+                                histos[hkey].Fill(normVarVal, w)
+                                c_fills_inclusive += 1
 
-                            if njets == 2:
-                                hkey = '%s_slice%d_%s' % (flav, islice, systVar)
-                                histos[hkey].Fill(normVarVal, weight)
+                        hkey = f'{flav}_pass0_slice{islice}{systVar}'
+                        if hkey in histos:
+                            histos[hkey].Fill(normVarVal, w)
+                            c_fills_pass0 += 1
 
-                            hkey = '%s_pass0_slice%d%s' % (flav, islice, systVar)
-                            histos[hkey].Fill(normVarVal, weight)
+                        for iop in range(2, len(taggerDef) - 1):
+                            idx = iop - 1
+                            status = 'fail' if taggerVal0 < float(taggerDef[iop]) else 'pass'
+                            hkey = f'{flav}_{status}{idx}_slice{islice}{systVar}'
+                            if hkey in histos:
+                                histos[hkey].Fill(normVarValJetBins, w)
+                                c_fills_op += 1
 
-                            for iop in range(2, len(taggerDef) - 1):
-                                status = 'fail' if taggerVal[0] < taggerDef[iop] else 'pass'
-                                hkey = '%s_%s%d_slice%d%s' % (flav, status, iop - 1, islice, systVar)
-                                histos[hkey].Fill(normVarValJetBins, weight)
+                    if passed_any_slice:
+                        c_evt_slice_hit += 1
 
-                    if key == 'data':
-                        outT.Fill()
+            # periodic debug pulse
+            if processed % dbg_every == 0:
+                logger.info(f"[dbg {key}] processed={processed}, anyjet_evts={c_evt_anyjet}, slice_evts={c_evt_slice_hit}, "
+                            f"fills incl={c_fills_inclusive}, pass0={c_fills_pass0}, op={c_fills_op}, "
+                            f"w>0={c_weight_nonzero}, w==0={c_weight_zero}")
 
-
-    #save templates to file
-    outT.Write()
-    for key in histos :
-        print ('Check histogram %s , integral %s ' % (key, histos[key].Integral()))
-        histos[key].Write()
-    fOut.Close()
+    print_progress(min(processed, max_events or processed), max_events or nentries, f'Processing {key}')
+    logger.info(f"[dbg {key} final] processed={processed}, anyjet_evts={c_evt_anyjet}, slice_evts={c_evt_slice_hit}, "
+                f"fills incl={c_fills_inclusive}, pass0={c_fills_pass0}, op={c_fills_op}, "
+                f"w>0={c_weight_nonzero}, w==0={c_weight_zero}")
 
 
+def _make_base_histo(name, var, varRange):
+    h = ROOT.TH1D(name, ';Discriminator;Jets', 30, varRange[0], varRange[0] + 3 * (varRange[1] - varRange[0]))
+    h.SetDirectory(0)
+    h.Sumw2(0)
+    return h
 
-"""
-run the fits
-"""
-def runSFFits(input_file, var,tagger,taggerDef,lumi,outDir):
+def _process_key_worker(args):
+    key, files, tagger, taggerDef, var, varRange, max_events = args
+    ROOT.gROOT.SetBatch(True)
+    
+    logger.info(f"Worker processing {key} with {len(files)} files")
 
-    flavourGroups=[ ['b'], ['c','other'] ]
+    nOPs = len(taggerDef) - 2
+    histos = {}
 
-    #customized fraction fitter tool
-    ttFracFitter=ROOT.TTbarFracFitter()
+    # inclusive per slice for njets == 2
+    for flav in ['b', 'c', 'other', 'data']:
+        for islice in range(len(SLICEBINS[SLICEVAR])):
+            systs_here = [''] if flav == 'data' else SYSTS_PER_KEY[key]
+            for systVar in systs_here:
+                hkey = f'{flav}_slice{islice}_{systVar}'
+                histos[hkey] = ROOT.TH1D(hkey, ';Discriminator;Jets', 50, varRange[0], varRange[1])
+                histos[hkey].SetDirectory(0)
 
-    #input file
-    print ('input_file: ',input_file)
-    fIn=ROOT.TFile.Open(input_file)
+    # pass0 and pass or fail for i >= 1, for all systematics, except data which stays nominal
+    base = ROOT.TH1D(f'bh_{var}', ';Discriminator;Jets', 30,
+                    varRange[0], varRange[0] + 3 * (varRange[1] - varRange[0]))
+    base.SetDirectory(0)
+    base.Sumw2(0)
 
-    effMeasurements,effExpected,sfMeasurements,systUncs,effUncs={},{},{},{},{}
-    nOPs=len(taggerDef)-2
+    for flav in ['b', 'c', 'other', 'data']:
+        for islice in range(len(SLICEBINS[SLICEVAR])):
+            systs_here = [''] if flav == 'data' else SYSTVARS
+            # pass0
+            for systVar in systs_here:
+                hname = f'{flav}_pass0_slice{islice}{systVar}'
+                histos[hname] = base.Clone(hname)
+                histos[hname].SetDirectory(0)
+                histos[hname].Sumw2(0)
+            # i >= 1
+            for i in range(1, nOPs):
+                for status in ['pass', 'fail']:
+                    for systVar in systs_here:
+                        hname = f'{flav}_{status}{i}_slice{islice}{systVar}'
+                        histos[hname] = base.Clone(hname)
+                        histos[hname].SetDirectory(0)
+                        histos[hname].Sumw2(0)
 
-    for iop in range(1,nOPs):
-        for islice in range(0,len(SLICEBINS[SLICEVAR])):
-            totalExp=0
-            baseNameNominal = '%d_slice%d' % (iop,islice)
+    # Don't call Delete() on base histogram - just let Python handle it
+    base = None
+    gc.collect()
 
-            # get data
-            data={}
-            for status in ['pass','fail']:
-                dataname = 'data_%s%s'%(status,baseNameNominal)
-                print(dataname)
-                data[status]=fIn.Get(dataname).Clone()
-                data[status].SetDirectory(0)
-                data[status].SetTitle('data')
+    ch = ROOT.TChain('Events')
+    for f in files: 
+        ch.Add(f)
 
-            #pseudo-data (to be constructed below from the nominal variation)
-            pseudoData={}
+    _fill_key_chain(ch, key, tagger, taggerDef, var, varRange, histos, max_events=max_events)
+    
+    # Clean up chain
+    ch.Reset()
+    ch = None
+    gc.collect()
 
-            # iterate over the systematic variations
-            for syst in SYSTVARS:
-                print(f"running for systematic {syst}")
-                #build flavour templates
-                baseName = baseNameNominal+syst
+    tmpdir = tempfile.mkdtemp(prefix='templ_worker_')
+    out_path = os.path.join(tmpdir, f'{key}.root')
+    
+    with root_file_context(out_path, 'RECREATE') as f:
+        f.cd()
+        for h in histos.values(): 
+            h.Write()
+    
+    # Don't explicitly Delete histograms - let Python garbage collection handle it
+    histos.clear()
+    gc.collect()
+    
+    return out_path
 
-                mc={'pass':ROOT.TObjArray(),
-                    'fail':ROOT.TObjArray()}
+def prepareTemplates(tagger, taggerDef, var, varRange, channelList, inDir, outDir, evtyield_yaml, threads, max_events):
+    logger.info(f'Preparing template for {tagger} tagger.')
+    logger.info(f'Variable to fit is {var}.')
+    logger.info(f'Slice variable is {SLICEVAR}.')
 
-                for flavGroup in flavourGroups:
-                    title='+'.join(flavGroup)
-                    name='%s_%s'%(title,baseName)
+    fOut_path = os.path.join(outDir, f'fit_templates_{tagger}.root')
+    
+    with root_file_context(fOut_path, 'RECREATE') as fOut:
+        fOut.cd()
+        logger.info(f"Saving fit templates to {fOut_path}")
 
-                    #build combined template
-                    flavTemplates={}
-                    for status in mc:
-                        for flav in flavGroup:
-                            hname='%s_%s%s'%(flav,status,baseName)
-                            ihisto=fIn.Get(hname)
-                            ihisto.Scale(lumi)
+        outT = ROOT.TTree('discdata', 'discdata')
+        outT.SetDirectory(fOut)
+        varVal = array('f', [0.])
+        outT.Branch('var', varVal, 'var/F')
+        taggerVal = array('f', [0.])
+        outT.Branch('tagger', taggerVal, 'taggerVal/F')
+        passSlice = array('i', len(SLICEBINS[SLICEVAR]) * [0])
+        outT.Branch('slice', passSlice, f'slice[{len(SLICEBINS[SLICEVAR])}]/I')
 
-                            #only interested in shape variations
-                            hnomname='%s_%s%s'%(flav,status,baseNameNominal)
-                            inomhisto=fIn.Get(hnomname)
-                            if inomhisto.Integral() == 0:
-                                print ('Warning: Nominal template histogram ', hnomname, ' has integral = ', inomhisto.Integral())
-                            if ihisto.Integral() == 0:
-                                print ('Warning: Systematic template histogram ', hname, ' has integral = ', ihisto.Integral())
-                            if inomhisto.Integral() != 0 and ihisto.Integral() != 0:
-                                ihisto.Scale(inomhisto.Integral()/ihisto.Integral())
+        histos = {}
+        baseHisto = _make_base_histo(f'bh_{var}', var, varRange)
+        
+        for flav in ['b', 'c', 'other', 'data']:
+            for islice in range(len(SLICEBINS[SLICEVAR])):
+                for systVar in SYSTVARS:
+                    if flav == 'data' and systVar != '':
+                        continue
+                    hkey = f'{flav}_slice{islice}_{systVar}'
+                    if hkey not in histos:
+                        h = ROOT.TH1D(hkey, ';Discriminator;Jets', 50, varRange[0], varRange[1])
+                        h.SetDirectory(0)
+                        histos[hkey] = h
+                    for iop_idx, _thr in enumerate(taggerDef[2:-1], start=1):
+                        for status in ['pass', 'fail']:
+                            keyname = f'{flav}_{status}{iop_idx}_slice{islice}{systVar}'
+                            if keyname not in histos:
+                                h = baseHisto.Clone(keyname)
+                                h.SetDirectory(0)
+                                h.Sumw2(0)
+                                histos[keyname] = h
+        
+        # Don't call Delete() on baseHisto
+        baseHisto = None
 
-                            if not status in flavTemplates:
-                                flavTemplates[status]=ihisto.Clone(name)
-                                flavTemplates[status].SetDirectory(0)
-                                flavTemplates[status].SetTitle(title)
-                            else:
-                                flavTemplates[status].Add( ihisto )
+        files_by_key = _files_by_key(inDir)
+        logger.info("Files by key:")
+        for k, v in files_by_key.items():
+            logger.info(f"  {k}: {len(v)} files")
 
-                    #check for empty bins and add to templates
-                    for status in flavTemplates:
-                        checkTemplate(flavTemplates[status])
-                        mc[status].Add(flavTemplates[status])
+        total_event_weights = loadEventWeights(evtyield_yaml)
+        
+        # Process data files first if they exist
+        if files_by_key['data']:
+            chain_data = ROOT.TChain('Events')
+            for fp in files_by_key['data']:
+                logger.info(f"Processing data file: {os.path.basename(fp)}")
+                chain_data.Add(fp)
+            _probe_chain(chain_data, tagger, var, nmax=3)
+            _fill_key_chain(chain_data, 'data', tagger, taggerDef, var, varRange, histos, max_events=max_events)
+            chain_data.Reset()
+            chain_data = None
+            gc.collect()
 
-                        #add also to pseudo-data
-                        if syst=='':
-                            if not status in pseudoData:
-                                pseudoData[status]=flavTemplates[status].Clone( name.replace(title,'total exp.') )
-                                pseudoData[status].SetDirectory(0)
-                            else:
-                                pseudoData[status].Add(flavTemplates[status])
+        # Prepare parallel tasks for MC files
+        tasks = []
+        for key, files in files_by_key.items():
+            if key == 'data' or not files:
+                continue
+            tasks.append((key, files, tagger, taggerDef, var, varRange, max_events))
 
-                #fit
-                if not iop in effMeasurements:
-                    effMeasurements[iop]={}
-                    sfMeasurements[iop]={}
-                    effExpected[iop]={}
-                    systUncs[iop]={}
-                    effUncs[iop]={}
+        tmp_files = []
+        if tasks:
+            try:
+                if get_start_method(allow_none=True) != 'forkserver':
+                    set_start_method('forkserver', force=True)
+            except RuntimeError:
+                pass
 
-                if not islice in systUncs[iop]: systUncs[iop][islice]={}
-                if not islice in effUncs[iop]: effUncs[iop][islice]={}
+            nprocs = threads if threads and threads > 0 else 4
+            logger.info(f"Starting {nprocs} parallel workers for MC processing")
+            
+            with Pool(processes=nprocs) as pool:
+                for i, result in enumerate(pool.imap_unordered(_process_key_worker, tasks)):
+                    tmp_files.append(result)
+                    print_progress(i + 1, len(tasks), 'Processing MC samples')
 
-                Tagger = ROOT.TString('%s'%(tagger))
-                saveResultIn = ROOT.TString('%s/%s_%d_slice%d'%(outDir,tagger,iop,islice)) if syst=='' else ''
-                # Always fill nominal first and save results of fit in sfMeasurements(effMeasurements) etc.
-                if len(syst)==0:
-                    # Nominal variation
-                    print(mc['pass'])
-                    print(data['pass'])
-                    print(mc['fail'])
-                    print(data['fail'])
-                    print(Tagger)
-                    res=ttFracFitter.fit(mc['pass'],data['pass'],mc['fail'],data['fail'],Tagger,0,iop,islice,0,saveResultIn,lumi/1000.)
-                    sfMeasurements[iop][islice]=(res.sf,res.sfUnc)
-                    effMeasurements[iop][islice]=(res.eff,res.effUnc)
-                    effExpected[iop][islice]=(res.effExp,res.effExpUnc)
-                    # Up variation
-                    res=ttFracFitter.fit(mc['pass'],data['pass'],mc['fail'],data['fail'],Tagger,0,iop,islice,1)
-                    systUncs[iop][islice]['closureup']=res.sf-sfMeasurements[iop][islice][0] #gkole it was commented out
-                    effUncs[iop][islice]['closureup']=res.eff-effMeasurements[iop][islice][0] #gkole it was commented out
-                    systUncs[iop][islice]['mistagup']=res.sf-sfMeasurements[iop][islice][0]
-                    effUncs[iop][islice]['mistagup']=res.eff-effMeasurements[iop][islice][0]
-                    # Down variation
-                    res=ttFracFitter.fit(mc['pass'],data['pass'],mc['fail'],data['fail'],Tagger,0,iop,islice,2)
-                    systUncs[iop][islice]['mistagdn']=res.sf-sfMeasurements[iop][islice][0] #gkole it was commented out
-                    effUncs[iop][islice]['mistagdn']=res.eff-effMeasurements[iop][islice][0] #gkole it was commented out
-                    systUncs[iop][islice]['closuredn']=res.sf-sfMeasurements[iop][islice][0]
-                    effUncs[iop][islice]['closuredn']=res.eff-effMeasurements[iop][islice][0]
-                else:# After nominal, compare with fits using systematic templates to obtain uncertainties.
-                    #saveResultIn=ROOT.TString('%s/%s_templates/%s_%s_%s'%(outDir,var,tagger,baseName,syst))
-                    #res=ttFracFitter.fit(mc['pass'],pseudoData['pass'],mc['fail'],pseudoData['fail'],0,saveResultIn,lumi/1000.)
-                    #systUncs[iop][islice][syst]=res.sf-1.0
-                    res=ttFracFitter.fit(mc['pass'],data['pass'],mc['fail'],data['fail'],Tagger,0,iop,islice,0)
-                    systUncs[iop][islice][syst]=res.sf-sfMeasurements[iop][islice][0]
-                    print ("syst", syst)
-                    print ("res.sf", res.sf)
-                    print ("sfMeasurements[iop][islice][0]", sfMeasurements[iop][islice][0])
-                    effUncs[iop][islice][syst]=res.eff-effMeasurements[iop][islice][0]
+        # Merge results from workers
+        logger.info("Merging results from workers...")
+        for i, tmp in enumerate(tmp_files):
+            print_progress(i + 1, len(tmp_files), 'Merging histograms')
+            
+            with root_file_context(tmp) as ftmp:
+                for name, hmain in histos.items():
+                    htmp = ftmp.Get(name)
+                    if htmp:
+                        hmain.Add(htmp)
+            shutil.rmtree(os.path.dirname(tmp), ignore_errors=True)
+            gc.collect()
 
-    #all fits done
-    fIn.Close()
+        fOut.cd()
+        outT.Write()
+        
+        logger.info("Writing final histograms...")
+        written = 0
+        total = len(histos)
+        for key, h in histos.items():
+            if h.Integral() > 0:
+                logger.debug(f'Histogram {key}, integral {h.Integral()}')
+            h.Write()
+            written += 1
+            if written % 100 == 0:
+                print_progress(written, total, 'Writing histograms')
+        print_progress(total, total, 'Writing histograms')
+        
+        # Don't explicitly Delete histograms
+        histos.clear()
+        outT = None
+        gc.collect()
 
-    #dump to pickle
-    cache =  f'{outDir}/{var}_{tagger}_fits.pck'
-    cachefile = open(cache,'wb')
-    fitInfo={'var':var,'tagger':tagger,'taggerDef':taggerDef,'slicevar':SLICEVAR,'slicebins':SLICEBINS[SLICEVAR]}
-    print ('fitInfo: ')
-    print (fitInfo)
-    pickle.dump(fitInfo, cachefile,pickle.HIGHEST_PROTOCOL)
-    pickle.dump(effExpected, cachefile, pickle.HIGHEST_PROTOCOL)
-    pickle.dump(effMeasurements, cachefile, pickle.HIGHEST_PROTOCOL)
-    pickle.dump(sfMeasurements, cachefile, pickle.HIGHEST_PROTOCOL)
-    print ("systUncs: ", systUncs)
-    pickle.dump(systUncs, cachefile, pickle.HIGHEST_PROTOCOL)
-    print ("effUncs: ", effUncs)
-    pickle.dump(effUncs, cachefile, pickle.HIGHEST_PROTOCOL)
-    cachefile.close()
-    print ('Fit results have been stored in %s'%cache)
+def runSFFits(input_file, var, tagger, taggerDef, lumi, outDir):
+    flavourGroups = [['b'], ['c', 'other']]
+    ttFracFitter = ROOT.TTbarFracFitter()
 
+    logger.info(f'Running SF fits from: {input_file}')
+    
+    effMeasurements, effExpected, sfMeasurements, systUncs, effUncs = {}, {}, {}, {}, {}
+    
+    with root_file_context(input_file) as fIn:
+        total_fits = len(taggerDef[2:-1]) * len(SLICEBINS[SLICEVAR]) * len(SYSTVARS)
+        fit_count = 0
+        
+        for iop_idx, _thr in enumerate(taggerDef[2:-1], start=1):
+            for islice in range(len(SLICEBINS[SLICEVAR])):
+                baseNameNominal = f'{iop_idx}_slice{islice}'
+
+                # Load data histograms once
+                data = {}
+                for status in ['pass', 'fail']:
+                    dataname = f'data_{status}{baseNameNominal}'
+                    obj = fIn.Get(dataname)
+                    if not obj:
+                        keys = [k.GetName() for k in fIn.GetListOfKeys()]
+                        raise KeyError(f"Missing histogram '{dataname}' in {input_file}")
+                    data[status] = obj.Clone()
+                    data[status].SetDirectory(0)
+                    data[status].SetTitle('data')
+
+                pseudoData = {}
+
+                for syst in SYSTVARS:
+                    fit_count += 1
+                    print_progress(fit_count, total_fits, 'Running fits')
+                    
+                    baseName = baseNameNominal + syst
+                    mc = {'pass': ROOT.TObjArray(), 'fail': ROOT.TObjArray()}
+
+                    for flavGroup in flavourGroups:
+                        title = '+'.join(flavGroup)
+                        name  = f'{title}_{baseName}'
+
+                        flavTemplates = {}
+                        for status in mc:
+                            for flav in flavGroup:
+                                hname = f'{flav}_{status}{baseName}'
+                                ihisto = fIn.Get(hname)
+                                if not ihisto:
+                                    keys = [k.GetName() for k in fIn.GetListOfKeys()]
+                                    raise KeyError(f"Missing histogram '{hname}'")
+                                ihisto = ihisto.Clone(f'{hname}_work')
+                                ihisto.SetDirectory(0)
+                                ihisto.Scale(lumi)
+
+                                hnomname = f'{flav}_{status}{baseNameNominal}'
+                                inomhisto = fIn.Get(hnomname)
+                                if not inomhisto:
+                                    raise KeyError(f"Missing nominal histogram '{hnomname}'")
+
+                                nom_int = inomhisto.Integral()
+                                var_int = ihisto.Integral()
+                                if nom_int == 0:
+                                    logger.warning(f'Nominal template {hnomname} has integral = 0')
+                                if var_int == 0:
+                                    logger.warning(f'Systematic template {hname} has integral = 0')
+                                if nom_int != 0 and var_int != 0:
+                                    ihisto.Scale(nom_int / var_int)
+
+                                if status not in flavTemplates:
+                                    tmp = ihisto.Clone(name)
+                                    tmp.SetDirectory(0)
+                                    tmp.SetTitle(title)
+                                    flavTemplates[status] = tmp
+                                else:
+                                    flavTemplates[status].Add(ihisto)
+                                
+                                # Clean up temporary histograms - don't use Delete()
+                                ihisto = None
+                                inomhisto = None
+
+                        for status in flavTemplates:
+                            checkTemplate(flavTemplates[status])
+                            mc[status].Add(flavTemplates[status])
+
+                            if syst == '':
+                                if status not in pseudoData:
+                                    tmp = flavTemplates[status].Clone(name.replace(title, 'total exp.'))
+                                    tmp.SetDirectory(0)
+                                    pseudoData[status] = tmp
+                                else:
+                                    pseudoData[status].Add(flavTemplates[status])
+
+                    if iop_idx not in effMeasurements:
+                        effMeasurements[iop_idx] = {}
+                        sfMeasurements[iop_idx] = {}
+                        effExpected[iop_idx] = {}
+                        systUncs[iop_idx] = {}
+                        effUncs[iop_idx] = {}
+
+                    if islice not in systUncs[iop_idx]:
+                        systUncs[iop_idx][islice] = {}
+                    if islice not in effUncs[iop_idx]:
+                        effUncs[iop_idx][islice] = {}
+
+                    Tagger = ROOT.TString(f'{tagger}')
+                    saveResultIn = ROOT.TString(f'{outDir}/{tagger}_{iop_idx}_slice{islice}') if syst == '' else ROOT.TString()
+
+                    if len(syst) == 0:
+                        res = ttFracFitter.fit(mc['pass'], data['pass'], mc['fail'], data['fail'], 
+                                             Tagger, 0, iop_idx, islice, 0, saveResultIn, lumi/1000.)
+                        sfMeasurements[iop_idx][islice] = (res.sf, res.sfUnc)
+                        effMeasurements[iop_idx][islice] = (res.eff, res.effUnc)
+                        effExpected[iop_idx][islice] = (res.effExp, res.effExpUnc)
+                        
+                        # Additional systematic fits
+                        res = ttFracFitter.fit(mc['pass'], data['pass'], mc['fail'], data['fail'], 
+                                             Tagger, 0, iop_idx, islice, 1)
+                        systUncs[iop_idx][islice]['closureup'] = res.sf - sfMeasurements[iop_idx][islice][0]
+                        effUncs[iop_idx][islice]['closureup']  = res.eff - effMeasurements[iop_idx][islice][0]
+                        systUncs[iop_idx][islice]['mistagup']  = res.sf - sfMeasurements[iop_idx][islice][0]
+                        effUncs[iop_idx][islice]['mistagup']   = res.eff - effMeasurements[iop_idx][islice][0]
+                        
+                        res = ttFracFitter.fit(mc['pass'], data['pass'], mc['fail'], data['fail'], 
+                                             Tagger, 0, iop_idx, islice, 2)
+                        systUncs[iop_idx][islice]['mistagdn']  = res.sf - sfMeasurements[iop_idx][islice][0]
+                        effUncs[iop_idx][islice]['mistagdn']   = res.eff - effMeasurements[iop_idx][islice][0]
+                        systUncs[iop_idx][islice]['closuredn'] = res.sf - sfMeasurements[iop_idx][islice][0]
+                        effUncs[iop_idx][islice]['closuredn']  = res.eff - effMeasurements[iop_idx][islice][0]
+                    else:
+                        res = ttFracFitter.fit(mc['pass'], data['pass'], mc['fail'], data['fail'], 
+                                             Tagger, 0, iop_idx, islice, 0)
+                        systUncs[iop_idx][islice][syst] = res.sf - sfMeasurements[iop_idx][islice][0]
+                        effUncs[iop_idx][islice][syst]  = res.eff - effMeasurements[iop_idx][islice][0]
+                    
+                    # Clean up MC arrays - don't use Delete()
+                    mc['pass'].Clear()
+                    mc['fail'].Clear()
+                    gc.collect()
+                
+                # Clean up data histograms after all systematics
+                data.clear()
+                pseudoData.clear()
+
+    # Save results
+    cache = f'{outDir}/{var}_{tagger}_fits.pck'
+    with open(cache, 'wb') as cachefile:
+        fitInfo = {'var': var, 'tagger': tagger, 'taggerDef': taggerDef, 
+                  'slicevar': SLICEVAR, 'slicebins': SLICEBINS[SLICEVAR]}
+        logger.info('Fit Info:')
+        pprint(fitInfo)
+        pickle.dump(fitInfo, cachefile, pickle.HIGHEST_PROTOCOL)
+        pickle.dump(effExpected, cachefile, pickle.HIGHEST_PROTOCOL)
+        pickle.dump(effMeasurements, cachefile, pickle.HIGHEST_PROTOCOL)
+        pickle.dump(sfMeasurements, cachefile, pickle.HIGHEST_PROTOCOL)
+        pickle.dump(systUncs, cachefile, pickle.HIGHEST_PROTOCOL)
+        pickle.dump(effUncs, cachefile, pickle.HIGHEST_PROTOCOL)
+    
+    logger.info(f'✓ Fit results saved to {cache}')
+    gc.collect()
 
 def main():
-    # force root to shut up
     ROOT.gStyle.SetOptStat(0)
     ROOT.gStyle.SetOptTitle(0)
     ROOT.gROOT.SetBatch(True)
     ROOT.PyConfig.IgnoreCommandLineOptions = False
+    
+    # Optimize ROOT settings for better memory management
+    ROOT.TH1.AddDirectory(False)  # Prevent auto-adding to directory
+    
+    # Disable implicit MT to avoid conflicts
+    # ROOT.EnableImplicitMT()  # Can cause issues with multiprocessing
 
     parser = argparse.ArgumentParser(description="Process tagging analysis options.")
-    parser.add_argument('-t', '--taggers', help='json with list of taggers', default="scripts/taggers_Summer22.json", type=str)
-    parser.add_argument('-i', '--inDir', help='input directory with files', default=None, type=str)
+    parser.add_argument('-t', '--taggers', help='json with list of taggers', 
+                       default="scripts/taggers_Summer22.json", type=str)
+    parser.add_argument('-i', '--inDir', help='input directory with files', required=True, type=str)
     parser.add_argument('-v', '--var', help='templated variable', default='kindisc', type=str)
     parser.add_argument('-s', '--sliceVar', help='slicing variable', default='jetpt', type=str)
     parser.add_argument('--recycleTemplates', help='recycleTemplates', action='store_true')
-    parser.add_argument('-n', '--njobs', help='# jobs to run in parallel', default=0, type=int)
     parser.add_argument('-l', '--lumi', help='integrated luminosity', default=7900, type=float)
     parser.add_argument('-o', '--outDir', help='output directory', default='fit_results', type=str)
     parser.add_argument('--channels', help='channels to use', default='-143', type=str)
-    parser.add_argument('--TT_syst', help='TT systematic variation', default='nominal', type=str)
-    parser.add_argument("--evtyield_yaml", type=str, help="Path to event yield YAML file.")
+    parser.add_argument("--evtyield_yaml", type=str, required=True, help="Path to event yield YAML file.")
+    parser.add_argument('--threads', type=int, default=4, help='Number of parallel worker processes, default 4.')
+    parser.add_argument('--verbose', action='store_true', help='Enable verbose logging')
+    parser.add_argument('--max_events', type=int, default=0,
+                    help='Process at most this many events per key, 0 means all')
     opt = parser.parse_args()
 
-    #update slicing variable
+    # Set logging level
+    if opt.verbose:
+        logger.setLevel(logging.DEBUG)
+    
     global SLICEVAR
-    SLICEVAR=opt.sliceVar
-    TT_syst=opt.TT_syst
+    SLICEVAR = opt.sliceVar
 
-    #read list of taggers
-    taggersFile = open(opt.taggers,'r')
-    taggersList=json.load(taggersFile).items()
-    taggersFile.close()
+    with open(opt.taggers, 'r') as taggersFile:
+        taggersList = json.load(taggersFile).items()
 
-    if not os.path.exists(opt.outDir):
-        os.mkdir(f"{opt.outDir}")
+    os.makedirs(opt.outDir, exist_ok=True)
 
-    # run the fits
-    print ('Preparing to run fits:')
+    # Setup on top level
+    console = Console()
+    console.print('[bold magenta]═══════════════════════════════════════════════════════════════[/bold magenta]')
+    console.print('[bold cyan]       ROOT B-Tagging Analysis - Kinematic fit method [/bold cyan]')
+    console.print('[bold magenta]═══════════════════════════════════════════════════════════════[/bold magenta]')
+    console.print(f'[yellow]Input Directory:[/yellow] {opt.inDir}')
+    console.print(f'[yellow]Output Directory:[/yellow] {opt.outDir}')
+    console.print(f'[yellow]Luminosity:[/yellow] {opt.lumi} pb⁻¹')
+    console.print(f'[yellow]Threads:[/yellow] {opt.threads}')
+    console.print('[bold magenta]═══════════════════════════════════════════════════════════════[/bold magenta]\n')
+
+    # Load ROOT libraries
     script_dir = Path(__file__).resolve().parent
     fit_tools_path = str(script_dir / 'TTbarSFbFitTools.cc')
     fit_tools_lib = str(script_dir / 'libTTbarSFbFitTools.so')
+    
     if not os.path.exists(fit_tools_lib):
-        ROOT.gSystem.CompileMacro(fit_tools_path, "fk", str(script_dir/"libTTbarSFbFitTools"))
+        # console.print('[yellow]Compiling ROOT fit tools library...[/yellow]')
+        ROOT.gSystem.CompileMacro(fit_tools_path, "fk", str(script_dir / "libTTbarSFbFitTools"))
     ROOT.gSystem.Load(fit_tools_lib)
 
-    #channels to filter
-    channelList=[ int(k) for k in opt.channels.split(',') ]
+    channelList = [int(k) for k in opt.channels.split(',')]
+    
+    # Main processing loop with overall progress
+    total_taggers = len(taggersList)
+    total_vars = len(VARSTOFIT)
+    
+    with Progress(
+        TextColumn("[progress.description]{task.description}"),
+        BarColumn(),
+        MofNCompleteColumn(),
+        TimeRemainingColumn(),
+        console=console
+    ) as main_progress:
+        
+        main_task = main_progress.add_task(
+            "[bold green]Overall Progress", 
+            total=total_taggers * total_vars
+        )
+        
+        for var, varMin, varMax in VARSTOFIT:
+            for tagger, taggerDef in taggersList:
+                console.print(f'\n[bold blue]Processing: {tagger} tagger with {var} variable[/bold blue]')
+                varRange = (varMin, varMax)
 
-    for var,varMin,varMax in VARSTOFIT:
-        for tagger,taggerDef in taggersList:
-            print(var, tagger, taggerDef)
-            varRange = (varMin,varMax)
-
-            template_file = os.path.join(opt.outDir, f'fit_templates_{tagger}.root')
-            create_templates = True
-            # check if we need to recycle templates
-            if opt.recycleTemplates:
-                if os.path.exists(template_file):
-                    print(f"Using existing template file: {template_file}")
+                template_file = os.path.join(opt.outDir, f'fit_templates_{tagger}.root')
+                create_templates = True
+                
+                if opt.recycleTemplates and os.path.exists(template_file):
+                    console.print(f"[green]✓ Using existing template file: {template_file}[/green]")
                     create_templates = False
 
+                if create_templates:
+                    console.print(f"[yellow]Creating new templates for {tagger} tagger...[/yellow]")
+                    if os.path.exists(template_file):
+                        os.remove(template_file)
+                    
+                    try:
+                        prepareTemplates(
+                            tagger=tagger,
+                            taggerDef=taggerDef,
+                            var=var,
+                            varRange=varRange,
+                            channelList=channelList,
+                            inDir=opt.inDir,
+                            outDir=opt.outDir,
+                            evtyield_yaml=opt.evtyield_yaml,
+                            threads=opt.threads,
+                            max_events=opt.max_events
+                        )
+                    except Exception as e:
+                        console.print(f"[red]Error creating templates: {e}[/red]")
+                        logger.exception("Template creation failed")
+                        continue
 
-            # create templates
-            if create_templates:
-                print(f"Creating templates for {tagger} tagger.")
-                if os.path.exists(template_file):
-                    os.remove(template_file)
-                prepareTemplates(
-                    tagger=tagger,
-                    taggerDef=taggerDef,
-                    var=var,
-                    varRange=varRange,
-                    channelList=channelList,
-                    inDir=opt.inDir,
-                    outDir=opt.outDir,
-                    TT_syst=TT_syst,
-                    evtyield_yaml= opt.evtyield_yaml)
+                # Verify template file
+                try:
+                    with root_file_context(template_file) as f:
+                        console.print("[cyan]Verifying template file contents...[/cyan]")
+                        test_keys = ['data_pass1_slice0', 'data_fail1_slice0', 
+                                   'b_pass1_slice0', 'b_fail1_slice0',
+                                   'b_slice0_pileupup', 'b_pass0_slice0pileupup']
+                        for k in test_keys:
+                            h = f.Get(k)
+                            if h:
+                                integral = h.Integral()
+                                console.print(f"  {k}: {integral:.2f} events")
+                                h.Delete()
+                            else:
+                                console.print(f"  [yellow]{k}: MISSING[/yellow]")
+                except Exception as e:
+                    console.print(f"[red]Error verifying template file: {e}[/red]")
+                    logger.exception("Template verification failed")
+                    continue
 
-            # run fit
-            runSFFits(template_file, var,tagger,taggerDef,opt.lumi,opt.outDir)
+                # Run the fits
+                try:
+                    runSFFits(template_file, var, tagger, taggerDef, opt.lumi, opt.outDir)
+                except Exception as e:
+                    console.print(f"[red]Error running fits: {e}[/red]")
+                    logger.exception("Fit execution failed")
+                
+                main_progress.update(main_task, advance=1)
+                
+                # Periodic garbage collection
+                gc.collect()
+                
+    
+    console.print('\n[bold magenta]═══════════════════════════════════════════════════════════════[/bold magenta]')
+    console.print('[bold green]✓ Analysis Complete![/bold green]')
+    console.print('[bold magenta]═══════════════════════════════════════════════════════════════[/bold magenta]')
+    
+    return 0
 
 if __name__ == "__main__":
-    sys.exit(main())
+    try:
+        sys.exit(main())
+    except KeyboardInterrupt:
+        console.print("\n[yellow]Analysis interrupted by user[/yellow]")
+        sys.exit(1)
+    except Exception as e:
+        console.print(f"\n[red]Fatal error: {e}[/red]")
+        logger.exception("Fatal error in main")
+        sys.exit(1)

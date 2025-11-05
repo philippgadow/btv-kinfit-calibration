@@ -1,5 +1,6 @@
 # === CMSSW externals ===
 fit/CMSSW_*/src/HiggsAnalysis/CombinedLimit/
+BTVNanoCommissioning/
 
 # === Build output ===
 bin/

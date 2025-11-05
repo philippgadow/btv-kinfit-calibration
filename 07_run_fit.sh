@@ -14,34 +14,45 @@
 
   # Choose campaign, year, and lumi
   # CAMPAIGN=Summer22; YEAR=2022; LUMI=7980
-  CAMPAIGN=Summer24; YEAR=2024; LUMI=100405
+  CAMPAIGN=Summer24; YEAR=2024; LUMI=106813
+
 
   # BASEDIR_FIT=/eos/user/g/gkole/btv/phys_btag/sfb-ttkinfit/11Jul2025/arrays_bdt/${CAMPAIGN}_${YEAR}
 
   # BASEDIR_FIT=/eos/user/g/gkole/btv/phys_btag/sfb-ttkinfit/arrays_bdt/${CAMPAIGN}_${YEAR}
 
-  BASEDIR_FIT="/data/dust/user/pgadow/btv/phys_btag/sfb-ttkinfit/arrays_bdt/${CAMPAIGN}_${YEAR}"
+  # BASEDIR_FIT="/data/dust/user/pgadow/btv/phys_btag/sfb-ttkinfit/arrays_bdt/${CAMPAIGN}_${YEAR}"
+
+  # TODO: change path in 000_common.sh
+  # This will define BASEDIR_ARRAYS_BDT
+  source 000_common.sh
+  BASEDIR_FIT="${BASEDIR_ARRAYS_BDT}/${CAMPAIGN}_${YEAR}"
+
   OUTPUTDIR="output/fit_results/${CAMPAIGN}_${YEAR}"
   mkdir -p "$BASEDIR_FIT" "$OUTPUTDIR"
 
-  # Clean up outputs, do not error if files are missing
-  rm -rf "$OUTPUTDIR"
-  mkdir -p "$OUTPUTDIR"
+  # Clean up scripts
   rm -f scripts/fit_roofit/"*.pcm" scripts/fit_roofit/"*.so" scripts/fit_roofit/"*.d"
 
   # Run fits
+  # ------------
+  # TODO: update paths in my_config.yaml
+  # Count event yields
   "$PY" scripts/fit_roofit/getTotalEventWeigths.py \
     "${OUTPUTDIR}/eventyields_${CAMPAIGN}_${YEAR}.yaml" \
     --config my_config.yaml
 
+  # Run template creation and fits
   "$PY" scripts/fit_roofit/Templated_btagEffFitter.py \
+    --threads 2 \
     --taggers "metadata/taggers_${CAMPAIGN}.json" \
     --inDir "$BASEDIR_FIT" \
     --outDir "$OUTPUTDIR" \
     --lumi "$LUMI" \
-    --evtyield_yaml "${OUTPUTDIR}/eventyields_${CAMPAIGN}_${YEAR}.yaml" \
-    --recycleTemplates
+    --evtyield_yaml "${OUTPUTDIR}/eventyields_${CAMPAIGN}_${YEAR}.yaml"
+
     # add --recycleTemplates if you want to reuse existing templates
+    # add --max_events 10000 to run over a subset of events for development or tutorial
 
   # Create SF summary, enable or disable lines per year as needed
   # "$PY" scripts/fit_roofit/createSFbSummaryReport.py -i "kin":output/fit_results/${CAMPAIGN}_${YEAR}/kindisc_btagRobustParTAK4B_fits.pck -o output/scale_factors/RobustParTAK4B --lumi "$LUMI"

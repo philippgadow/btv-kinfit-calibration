@@ -15,7 +15,10 @@
   CAMPAIGN=Summer24
   YEAR=2024
 
-  BASEDIR_FIT="/data/dust/user/pgadow/btv/phys_btag/sfb-ttkinfit/arrays_bdt/${CAMPAIGN}_${YEAR}"
+  # TODO: change path in 000_common.sh
+  # This will define BASEDIR_ARRAYS and BASEDIR_ARRAYS_BDT
+  source 000_common.sh
+  BASEDIR_FIT="${BASEDIR_ARRAYS_BDT}/${CAMPAIGN}_${YEAR}"
   mkdir -p "$BASEDIR_FIT"
 
   # Periods
@@ -26,7 +29,7 @@
   fi
 
   for PERIOD in "${PERIODS[@]}"; do
-    BASEDIR_DATA="/data/dust/user/pgadow/btv/phys_btag/sfb-ttkinfit/arrays/arrays_sf_ttdilep_kin_data_${CAMPAIGN}_${YEAR}_sf_ttdilep_ki/nominal/${PERIOD}"
+    BASEDIR_DATA="${BASEDIR_ARRAYS}/arrays_sf_ttdilep_kin_data_${CAMPAIGN}_${YEAR}_sf_ttdilep_ki/nominal/${PERIOD}"
     INPUT_DATA="${BASEDIR_DATA}/${PERIOD}.root"
     OUTPUT_DATA="${BASEDIR_DATA}/${PERIOD}_BDT.root"
 
@@ -43,7 +46,7 @@
   done
 
   # ttbar MC nominal
-  BASEDIR_MC="/data/dust/user/pgadow/btv/phys_btag/sfb-ttkinfit/arrays/arrays_sf_ttdilep_kin_MC_${CAMPAIGN}_${YEAR}_sf_ttdilep_ki/nominal/TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8"
+  BASEDIR_MC="${BASEDIR_ARRAYS}/arrays_sf_ttdilep_kin_MC_${CAMPAIGN}_${YEAR}_sf_ttdilep_ki/nominal/TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8"
   INPUT_TT_NOMINAL="${BASEDIR_MC}/TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8_None.root"
   OUTPUT_TT_NOMINAL="${BASEDIR_MC}/TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8_None_BDT.root"
 
@@ -60,7 +63,7 @@
   # ttbar JER and JES systematics
   SYSTEMATICS=("JERDown" "JERUp" "JESDown" "JESUp")
   for SYS in "${SYSTEMATICS[@]}"; do
-    BASEDIR_MC="/data/dust/user/pgadow/btv/phys_btag/sfb-ttkinfit/arrays/arrays_sf_ttdilep_kin_MC_${CAMPAIGN}_${YEAR}_sf_ttdilep_ki/${SYS}/TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8"
+    BASEDIR_MC="${BASEDIR_ARRAYS}/arrays_sf_ttdilep_kin_MC_${CAMPAIGN}_${YEAR}_sf_ttdilep_ki/${SYS}/TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8"
     INPUT_TT="${BASEDIR_MC}/TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8_${SYS}.root"
     OUTPUT_TT="${BASEDIR_MC}/TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8_${SYS}_BDT.root"
 
@@ -78,7 +81,7 @@
   # ttbar alternative samples for systematics
   SYSTEMATICS=("TTto2L2Nu_TuneCP5Up_13p6TeV_powheg-pythia8" "TTto2L2Nu_TuneCP5Down_13p6TeV_powheg-pythia8" "TTto2L2Nu_MT-175p5_TuneCP5_13p6TeV_powheg-pythia8" "TTto2L2Nu_MT-171p5_TuneCP5_13p6TeV_powheg-pythia8" "TTto2L2Nu_Hdamp-418_TuneCP5_13p6TeV_powheg-pythia8" "TTto2L2Nu_Hdamp-158_TuneCP5_13p6TeV_powheg-pythia8" "TTto2L2Nu_Par-Hdamp-158_TuneCP5_13p6TeV_powheg-pythia8" "TTto2L2Nu_Par-Hdamp-418_TuneCP5_13p6TeV_powheg-pythia8" "TTto2L2Nu_Par-MT-171p5_TuneCP5_13p6TeV_powheg-pythia8" "TTto2L2Nu_Par-MT-175p5_TuneCP5_13p6TeV_powheg-pythia8")
   for SYS in "${SYSTEMATICS[@]}"; do
-    BASEDIR_MC="/data/dust/user/pgadow/btv/phys_btag/sfb-ttkinfit/arrays/arrays_sf_ttdilep_kin_syst_MC_${CAMPAIGN}_${YEAR}_sf_ttdilep_ki/nominal/${SYS}"
+    BASEDIR_MC="${BASEDIR_ARRAYS}/arrays_sf_ttdilep_kin_syst_MC_${CAMPAIGN}_${YEAR}_sf_ttdilep_ki/nominal/${SYS}"
     INPUT_TT="${BASEDIR_MC}/${SYS}.root"
     OUTPUT_TT="${BASEDIR_MC}/${SYS}_BDT.root"
 
