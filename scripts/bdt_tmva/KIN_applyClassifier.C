@@ -120,7 +120,7 @@ static void print_progress(Long64_t i, Long64_t total) {
 
 void KIN_applyClassifier(const char* inputFile  = "/path/to/file.root",
                          const char* outputFile = "/path/to/output.root",
-                         const char* xmlBase    = "output/bdt/KIN_MVA_Summer22_BDT",
+                         const char* xmlBase    = "output/bdt/KIN_MVA_Summer24_BDT",
                          bool crossApplySplits  = true)
 {
   TMVA::Tools::Instance();
@@ -247,6 +247,7 @@ void KIN_applyClassifier(const char* inputFile  = "/path/to/file.root",
 
     print_progress(ievt, total);
     ++ievt;
+    if (ievt >= total) break;
   }
 
   outFile->cd();
