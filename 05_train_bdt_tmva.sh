@@ -48,12 +48,16 @@ echo "Activating LCG_104, x86_64 el9 gcc13 opt ..."
 source /cvmfs/sft.cern.ch/lcg/views/LCG_104/x86_64-el9-gcc13-opt/setup.sh
 
 run_training
+
+PY=/cvmfs/sft.cern.ch/lcg/views/LCG_104/x86_64-el9-gcc13-opt/bin/python3
+
+"$PY" scripts/bdt_tmva/BDT_ResponsePlotter.py "${CAMPAIGN}"
 )
 
-# Plot with your Coffea tools in Conda
-if command -v conda >/dev/null 2>&1; then
-  eval "$(conda shell.bash hook)"
-  conda activate btv_coffea || true
-fi
-
-python -u scripts/bdt_tmva/BDT_ResponsePlotter.py "${CAMPAIGN}"
+## Plot with your Coffea tools in Conda
+#if command -v conda >/dev/null 2>&1; then
+#  eval "$(conda shell.bash hook)"
+#  conda activate btv_coffea || true
+#fi
+#
+#python -u scripts/bdt_tmva/BDT_ResponsePlotter.py "${CAMPAIGN}"

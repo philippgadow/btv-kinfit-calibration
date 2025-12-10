@@ -10,14 +10,24 @@
 
   PY=/cvmfs/sft.cern.ch/lcg/views/LCG_104/x86_64-el9-gcc13-opt/bin/python3
 
+
+
   # Choose campaign, year, and lumi
   # CAMPAIGN=Summer22; YEAR=2022; LUMI=7980
   CAMPAIGN=Summer24; YEAR=2024; LUMI=106813
+
+
+  # BASEDIR_FIT=/eos/user/g/gkole/btv/phys_btag/sfb-ttkinfit/11Jul2025/arrays_bdt/${CAMPAIGN}_${YEAR}
+
+  # BASEDIR_FIT=/eos/user/g/gkole/btv/phys_btag/sfb-ttkinfit/arrays_bdt/${CAMPAIGN}_${YEAR}
+
+  # BASEDIR_FIT="/data/dust/user/pgadow/btv/phys_btag/sfb-ttkinfit/arrays_bdt/${CAMPAIGN}_${YEAR}"
 
   # TODO: change path in 000_common.sh
   # This will define BASEDIR_ARRAYS_BDT
   source 000_common.sh
   BASEDIR_FIT="${BASEDIR_ARRAYS_BDT}/${CAMPAIGN}_${YEAR}"
+
   OUTPUTDIR="output/fit_results/${CAMPAIGN}_${YEAR}"
   mkdir -p "$BASEDIR_FIT" "$OUTPUTDIR"
 
@@ -68,6 +78,7 @@
     --unc-factor 2.0 \
     --nominal-syst central
 
+
   # Plot SFs for several working points
   for wp in L M T XT XXT; do
     "$PY" scripts/fit_roofit/plot_sf_from_json.py \
@@ -80,3 +91,4 @@
       --exclude "statistic"
   done
 )
+
