@@ -11,8 +11,9 @@
   PY=/cvmfs/sft.cern.ch/lcg/views/LCG_104/x86_64-el9-gcc13-opt/bin/python3
 
   # Choose campaign, year, and lumi
-  # CAMPAIGN=Summer22; YEAR=2022; LUMI=7980
-  CAMPAIGN=Summer24; YEAR=2024; LUMI=106813
+  # CAMPAIGN=Summer22; YEAR=2022; LUMI=7980;
+  # CAMPAIGN=Summer24; YEAR=2024; LUMI=106188;
+  CAMPAIGN=Winter25; YEAR=2025; LUMI=52989;
 
   # TODO: change path in 000_common.sh
   # This will define BASEDIR_ARRAYS_BDT
@@ -45,17 +46,17 @@
     # add --max_events 10000 to run over a subset of events for development or tutorial
 
   # Create SF summary, enable or disable lines per year as needed
-  # "$PY" scripts/fit_roofit/createSFbSummaryReport.py -i "kin":output/fit_results/${CAMPAIGN}_${YEAR}/kindisc_btagRobustParTAK4B_fits.pck -o output/scale_factors/RobustParTAK4B --lumi "$LUMI"
-  # "$PY" scripts/fit_roofit/createSFbSummaryReport.py -i "kin":output/fit_results/${CAMPAIGN}_${YEAR}/kindisc_btagPNetB_fits.pck -o output/scale_factors/PNet --lumi "$LUMI"
+  # "$PY" scripts/fit_roofit/createSFbSummaryReport.py -i "kin":output/fit_results/${CAMPAIGN}_${YEAR}/kindisc_btagRobustParTAK4B_fits.pck -o output/scale_factors/${CAMPAIGN}_${YEAR}/RobustParTAK4B --lumi "$LUMI"
+  # "$PY" scripts/fit_roofit/createSFbSummaryReport.py -i "kin":output/fit_results/${CAMPAIGN}_${YEAR}/kindisc_btagPNetB_fits.pck -o output/scale_factors/${CAMPAIGN}_${YEAR}/PNet --lumi "$LUMI"
   "$PY" scripts/fit_roofit/createSFbSummaryReport.py \
     -i "kin":output/fit_results/${CAMPAIGN}_${YEAR}/kindisc_btagUParTAK4B_fits.pck \
-    -o output/scale_factors/UParTAK4B \
+    -o output/scale_factors/${CAMPAIGN}_${YEAR}/UParTAK4B \
     --lumi "$LUMI"
 
   # Convert CSV to POG JSON
   "$PY" scripts/fit_roofit/csv2jsonpog.py \
-    output/scale_factors/UParTAK4B/kin_calib.csv \
-    output/scale_factors/UParTAK4B/UParTAK4_kinfit_v0.json \
+    output/scale_factors/${CAMPAIGN}_${YEAR}/UParTAK4B/kin_calib.csv \
+    output/scale_factors/${CAMPAIGN}_${YEAR}/UParTAK4B/UParTAK4_kinfit_v0.json \
     --tagger UParTAK4 \
     --era "${YEAR}_${CAMPAIGN}" \
     --corr-name UParTAK4_kinfit \
@@ -71,8 +72,8 @@
   # Plot SFs for several working points
   for wp in L M T XT XXT; do
     "$PY" scripts/fit_roofit/plot_sf_from_json.py \
-      output/scale_factors/UParTAK4B/UParTAK4_kinfit_v0.json \
-      --out "output/scale_factors/UParTAK4B/plot_sf_${wp}.png" \
+      output/scale_factors/${CAMPAIGN}_${YEAR}/UParTAK4B/UParTAK4_kinfit_v0.json \
+      --out "output/scale_factors/${CAMPAIGN}_${YEAR}/UParTAK4B/plot_sf_${wp}.png" \
       --corr-name-contains "kinfit" \
       --wp "$wp" \
       --flavor "5" \

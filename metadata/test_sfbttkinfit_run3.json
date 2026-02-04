@@ -1,14 +1,9 @@
 {
-    "MuonEGRun2024C": [
-        "root://xrootd-cms.infn.it//store/data/Run2024C/MuonEG/NANOAOD/MINIv6NANOv15-v1/2530000/694ee48f-c22e-4ae3-83f8-19f98edb481b.root",
-        "root://xrootd-cms.infn.it//store/data/Run2024C/MuonEG/NANOAOD/MINIv6NANOv15-v1/2530000/d5d27820-494a-4dba-aadb-d1d210a90a33.root",
-        "root://xrootd-cms.infn.it//store/data/Run2024C/MuonEG/NANOAOD/MINIv6NANOv15-v1/2530000/ac6d80be-3936-45a0-a600-78cc29da1697.root",
-        "root://xrootd-cms.infn.it//store/data/Run2024C/MuonEG/NANOAOD/MINIv6NANOv15-v1/2530000/f1278be0-ba8b-4573-ac58-010653f98ef6.root",
-        "root://xrootd-cms.infn.it//store/data/Run2024C/MuonEG/NANOAOD/MINIv6NANOv15-v1/2530000/879c8565-d85d-468c-8989-6589e93c80be.root",
-        "root://xrootd-cms.infn.it//store/data/Run2024C/MuonEG/NANOAOD/MINIv6NANOv15-v1/2530000/099a3987-78df-4343-881a-8e0ecabc6f3e.root",
-        "root://xrootd-cms.infn.it//store/data/Run2024C/MuonEG/NANOAOD/MINIv6NANOv15-v1/2530000/abc5ed97-31f4-4f13-a044-b6203e0b6b4f.root",
-        "root://xrootd-cms.infn.it//store/data/Run2024C/MuonEG/NANOAOD/MINIv6NANOv15-v1/2530000/053f1ca6-f80f-4d61-8419-482dc0e639d8.root"
-        
+"MuonEGRun2025C": [
+        "root://se.cis.gov.pl:1094//grid/cms/store/data/Run2025C/MuonEG/NANOAOD/PromptReco-v1/000/392/294/00000/0f153fc4-5893-49af-89e0-a7a9b9ed521c.root",
+        "root://se.cis.gov.pl:1094//grid/cms/store/data/Run2025C/MuonEG/NANOAOD/PromptReco-v1/000/392/295/00000/07bef690-5e8c-4f73-8c9b-a8fbdad988a7.root",
+        "root://se.cis.gov.pl:1094//grid/cms/store/data/Run2025C/MuonEG/NANOAOD/PromptReco-v1/000/392/296/00000/29346955-d630-4d0e-9aac-44b52c54a978.root",
+        "root://se.cis.gov.pl:1094//grid/cms/store/data/Run2025C/MuonEG/NANOAOD/PromptReco-v1/000/392/251/00000/8bd3a70b-80b6-4741-8182-86857f6235f2.root"
     ],
     "TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8": [
         "root://dcache-cms-xrootd.desy.de:1094//store/mc/RunIII2024Summer24NanoAODv15/TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8/NANOAODSIM/150X_mcRun3_2024_realistic_v2-v3/2810000/f60b4a6c-2801-43b0-b542-6d933a71a396.root",

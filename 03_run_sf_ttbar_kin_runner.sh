@@ -19,8 +19,12 @@
 # YEAR=2023
 
 # 2024
-CAMPAIGN=Summer24
-YEAR=2024
+# CAMPAIGN=Summer24
+# YEAR=2024
+
+# 2025
+CAMPAIGN=Winter25
+YEAR=2025
 
 WORKFLOW=sf_ttdilep_kin
 GRID_PROXY=$HOME/x509up_u`id -u`
@@ -39,35 +43,35 @@ if [ $RUN_DATA -eq 1 ]; then
         --json metadata/${CAMPAIGN}/data_${CAMPAIGN}_${YEAR}_sf_ttdilep_kin.json  --campaign ${CAMPAIGN} --year ${YEAR} \
         --isSyst=False --voms=${GRID_PROXY} --isArray \
         --executor=dask/condor --workers=1 --scaleout=${NJOBS} --memory=8.0 --disk=4 \
-        --chunk=200000 --retries=25 --fsize=50 --index=0,0 --skipbadfiles 
+        --chunk=200000 --retries=25 --fsize=50 --index=0,0 --skipbadfiles --skip-structure-validation
 fi
 
 # MAIN MC + JES/JER variations
-RUN_MC=1
+RUN_MC=0
 if [ $RUN_MC -eq 1 ]; then
     python runner.py --wf $WORKFLOW \
         --json metadata/${CAMPAIGN}/MC_${CAMPAIGN}_${YEAR}_sf_ttdilep_kin.json  --campaign ${CAMPAIGN} --year ${YEAR} \
         --isSyst=all --voms=${GRID_PROXY} --skipbadfiles --executor=dask/condor \
         --workers=1 --scaleout=${NJOBS} --memory=8.0 --disk=4 --isArray \
-        --chunk=200000 --retries=25 --fsize=50 --index=0,0
+        --chunk=200000 --retries=25 --fsize=50 --index=0,0 --skip-structure-validation
 fi
 
 # MINOR MC
-RUN_MINOR_MC=1
+RUN_MINOR_MC=0
 if [ $RUN_MINOR_MC -eq 1 ]; then
     python runner.py --wf $WORKFLOW \
         --json metadata/${CAMPAIGN}/minor_MC_${CAMPAIGN}_${YEAR}_sf_ttdilep_kin.json  --campaign ${CAMPAIGN} --year ${YEAR} \
         --isSyst=False --voms=${GRID_PROXY} --workers=1 --isArray --executor=dask/condor --scaleout=${NJOBS} --memory=8.0 --disk=4 \
-        --chunk=200000 --retries=25 --fsize=50 --index=0,0
+        --chunk=200000 --retries=25 --fsize=50 --index=0,0 --skip-structure-validation --skipbadfiles
 fi
 
 # SYST MC (alternative samples)
-RUN_SYST_MC=1
+RUN_SYST_MC=0
 if [ $RUN_SYST_MC -eq 1 ]; then 
     python runner.py --wf $WORKFLOW \
         --json metadata/${CAMPAIGN}/syst_MC_${CAMPAIGN}_${YEAR}_sf_ttdilep_kin.json  --campaign ${CAMPAIGN} --year ${YEAR} \
         --isSyst=False --voms=${GRID_PROXY} --workers=1 --skipbadfiles --isArray --executor=dask/condor \
-        --scaleout=${NJOBS} --memory=8.0 --disk=4 --chunk=200000  --retries=25 --fsize=50 --index=0,0 --overwrite
+        --scaleout=${NJOBS} --memory=8.0 --disk=4 --chunk=200000  --retries=25 --fsize=50 --index=0,0 --skip-structure-validation 
 fi
 
 cd -
