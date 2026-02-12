@@ -14,8 +14,8 @@
 
   # Choose campaign, year, and lumi
   # CAMPAIGN=Summer22; YEAR=2022; LUMI=7980;
-  # CAMPAIGN=Summer24; YEAR=2024; LUMI=106188;
-  CAMPAIGN=Winter25; YEAR=2025; LUMI=52989;
+  CAMPAIGN=Summer24; YEAR=2024; LUMI=106188;
+  # CAMPAIGN=Winter25; YEAR=2025; LUMI=52989;
 
 
   # BASEDIR_FIT=/eos/user/g/gkole/btv/phys_btag/sfb-ttkinfit/11Jul2025/arrays_bdt/${CAMPAIGN}_${YEAR}
