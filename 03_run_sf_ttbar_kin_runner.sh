@@ -1,9 +1,9 @@
 #!/bin/bash
 
 # 2022 preEE
-# CAMPAIGN=Summer22
+CAMPAIGN=Summer22
 # only need C and D data campaigns in 2022 preEE
-# YEAR=2022
+YEAR=2022
 
 # 2022 postEE
 # CAMPAIGN=Summer22EE
@@ -23,8 +23,25 @@
 # YEAR=2024
 
 # 2025
-CAMPAIGN=Winter25
-YEAR=2025
+# CAMPAIGN=Winter25
+# YEAR=2025
+
+# --- Run 2 UL NanoAODv15 reprocessing ---
+# 2016 preVFP (APV)
+# CAMPAIGN=2016preVFP-UL
+# YEAR=2016
+
+# 2016 postVFP
+# CAMPAIGN=2016postVFP-UL
+# YEAR=2016
+
+# 2017
+# CAMPAIGN=2017-UL
+# YEAR=2017
+
+# 2018
+# CAMPAIGN=2018-UL
+# YEAR=2018
 
 WORKFLOW=sf_ttdilep_kin
 GRID_PROXY=$HOME/x509up_u`id -u`
@@ -47,7 +64,7 @@ if [ $RUN_DATA -eq 1 ]; then
 fi
 
 # MAIN MC + JES/JER variations
-RUN_MC=0
+RUN_MC=1
 if [ $RUN_MC -eq 1 ]; then
     python runner.py --wf $WORKFLOW \
         --json metadata/${CAMPAIGN}/MC_${CAMPAIGN}_${YEAR}_sf_ttdilep_kin.json  --campaign ${CAMPAIGN} --year ${YEAR} \
@@ -66,7 +83,7 @@ if [ $RUN_MINOR_MC -eq 1 ]; then
 fi
 
 # SYST MC (alternative samples)
-RUN_SYST_MC=0
+RUN_SYST_MC=1
 if [ $RUN_SYST_MC -eq 1 ]; then 
     python runner.py --wf $WORKFLOW \
         --json metadata/${CAMPAIGN}/syst_MC_${CAMPAIGN}_${YEAR}_sf_ttdilep_kin.json  --campaign ${CAMPAIGN} --year ${YEAR} \
