@@ -1,15 +1,31 @@
 #!/usr/bin/env bash
 
 # Config
-# CAMPAIGN=Summer22; YEAR=2022
-CAMPAIGN=Summer24; YEAR=2024
+CAMPAIGN=Summer22; YEAR=2022
+# CAMPAIGN=Summer22EE; YEAR=2022
+# CAMPAIGN=Summer23; YEAR=2023
+# CAMPAIGN=Summer23BPix; YEAR=2023
+# CAMPAIGN=Summer24; YEAR=2024
+# CAMPAIGN=Winter25; YEAR=2025
+# --- Run 2 UL ---
+# CAMPAIGN=2016preVFP-UL; YEAR=2016
+# CAMPAIGN=2016postVFP-UL; YEAR=2016
+# CAMPAIGN=2017-UL; YEAR=2017
+# CAMPAIGN=2018-UL; YEAR=2018
 
 # TODO: change path in 000_common.sh
 # This will define BASEDIR_ARRAYS
 source 000_common.sh
 
-INPUTFILE="${BASEDIR_ARRAYS}/arrays_sf_ttdilep_kin_MC_${CAMPAIGN}_${YEAR}_sf_ttdilep_ki/nominal/TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8/TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8_None.root"
-INPUTDIR_TO_HADD="${BASEDIR_ARRAYS}/arrays_sf_ttdilep_kin_MC_${CAMPAIGN}_${YEAR}_sf_ttdilep_ki/nominal/TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8/"
+# MC sample name differs between Run 2 (13 TeV) and Run 3 (13.6 TeV)
+if [[ "$CAMPAIGN" == *"-UL" ]]; then
+  TT_SAMPLE="TTTo2L2Nu_TuneCP5_13TeV-powheg-pythia8"
+else
+  TT_SAMPLE="TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8"
+fi
+
+INPUTFILE="${BASEDIR_ARRAYS}/arrays_sf_ttdilep_kin_MC_${CAMPAIGN}_${YEAR}_sf_ttdilep_ki/nominal/${TT_SAMPLE}/${TT_SAMPLE}_None.root"
+INPUTDIR_TO_HADD="${BASEDIR_ARRAYS}/arrays_sf_ttdilep_kin_MC_${CAMPAIGN}_${YEAR}_sf_ttdilep_ki/nominal/${TT_SAMPLE}/"
 
 # Training grid
 a=(0 1 2)   # 0 = leading jet, 1 = subleading jet, 2 = other jets

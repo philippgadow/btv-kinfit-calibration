@@ -192,187 +192,16 @@ TTbarFracFitterResult_t TTbarFracFitter::fit(TObjArray &passTemplates, TH1D *pas
   RooAddPdf *finalFailPDF = new RooAddPdf("failpdf","failpdf", failPDFs, failCounts);
   pdf->addPdf(*finalFailPDF,"fail");
 
-  RooSimultaneous* prefitPdf = (RooSimultaneous*)pdf->clone("prefitPdf");
-
   // sanity check before fit
   if (!pdf || !data) {
       std::cerr << "Error: pdf or data object is null!" << std::endl;
       return result;
   }
 
-  // Plot pre-fit distributions if saveResultIn is specified
-  bool savePreFit = false; // can be changed
+  // Save pre-fit parameter values so we can restore them for the pre-fit plot
+  RooRealVar *sfVar_prefit = (RooRealVar *)sfVars.find(Form("sf%d",idxOfInterest));
+  double prefitSFValue = sfVar_prefit->getVal();
   std::cout << saveResultIn << std::endl;
-  if(savePreFit && saveResultIn!="") {
-    std::cout << "Saving pre-fit plots" << std::endl;
-    TCanvas *prefitCanvas=new TCanvas("c_prefit","c_prefit",1100,500);
-    prefitCanvas->SetTopMargin(0);
-    prefitCanvas->SetBottomMargin(0);
-    prefitCanvas->SetRightMargin(0);
-    prefitCanvas->SetLeftMargin(0);
-    prefitCanvas->Divide(2,1);
-
-    for(int i=0; i<2; i++) {
-      std::string statusName(i==0 ? "pass" : "fail");
-      std::cout << "Plotting pre-fit for category: " << statusName << std::endl;
-
-      TPad *c=(TPad *)prefitCanvas->cd(i+1);
-      c->SetTopMargin(0);
-      c->SetBottomMargin(0);
-      c->SetRightMargin(0);
-      c->SetLeftMargin(0);
-
-      TPad *p1 = new TPad("p1","p1",0.0,0.0,1.0,0.85);
-      p1->SetRightMargin(0.05);
-      p1->SetLeftMargin(0.12);
-      p1->SetTopMargin(0.01);
-      p1->SetBottomMargin(0.1);
-      p1->Draw();
-      p1->cd();
-
-      RooPlot *frame=x.frame();
-      if (!frame) {
-        std::cerr << "Error: pre-fit frame is NULL!" << std::endl;
-        continue;
-      }
-      data->plotOn(frame,RooFit::Name("data"),RooFit::Cut(("status==status::"+statusName).c_str()));
-
-      prefitPdf->plotOn(frame,
-        RooFit::Slice(status,statusName.c_str()),
-        RooFit::Name("totalexp"),
-        RooFit::ProjWData(status, *data),
-        RooFit::LineColor(1),
-        RooFit::LineWidth(1),
-        RooFit::FillStyle(1001),
-        RooFit::FillColor(0),
-        RooFit::MoveToBack());
-
-      prefitPdf->plotOn(frame,
-        RooFit::Slice(status,statusName.c_str()),
-        RooFit::Name("nonpoifit"),
-        RooFit::ProjWData(status, *data),
-        RooFit::Components(i==0 ? passNonPOIPDFs : failNonPOIPDFs),
-        RooFit::FillColor(kGray),
-        RooFit::LineColor(kGray),
-        RooFit::FillStyle(1001),
-        RooFit::DrawOption("f"),
-        RooFit::MoveToBack());
-
-      frame->Draw();
-      frame->GetYaxis()->SetTitleOffset(1.5);
-      frame->GetXaxis()->SetTitle("Kinematic discriminator");
-      frame->GetYaxis()->SetTitle("Events");
-      Float_t ymax(TMath::Max(passDataH->GetMaximum(),failDataH->GetMaximum())*1.5);
-      Float_t xmin(frame->GetXaxis()->GetXmin()),xmax(frame->GetXaxis()->GetXmax());
-      frame->GetYaxis()->SetRangeUser(0,ymax);
-
-      TLatex *label= new TLatex();
-      label->SetNDC();
-      label->SetTextFont(42);
-      label->SetTextSize(0.04);
-
-      TString tagger_label = tagger;
-      TString wp_lable = workingPoint_labels[workingPoint];
-      TString jpt_label = i==0 ? "tagged jets " : "vetoed jets ";
-      jpt_label += jetptRange_labels[jetptRange];
-      label->DrawLatex(0.54,0.94, Form("#scale[0.95]{%.2f fb^{-1} (13.6 TeV)}",lumi));
-      label->DrawLatex(0.18,0.94, "#bf{CMS}");
-      label->DrawLatex(0.54,0.90, tagger_label);
-      label->DrawLatex(0.54,0.86, wp_lable);
-      label->DrawLatex(0.54,0.82, jpt_label);
-
-      TLine *line=new TLine();
-      line->SetLineStyle(9);
-      for(Int_t k=1; k<=3; k++) {
-        if(k<3)
-          line->DrawLine(xmin+k*(xmax-xmin)/3.,0,xmin+k*(xmax-xmin)/3.,ymax/1.5);
-        label->DrawLatex((2*(k-1)+1.)/6.,0.7,Form("#scale[1.0]{#it{=%d jets}}",k+1));
-      }
-
-      TLegend *leg=new TLegend(0.18,0.76,0.6,0.86);
-      leg->SetNColumns(3);
-      leg->AddEntry("data",      "Data",            "p");
-      leg->AddEntry("totalexp",  sfVars.find(Form("sf%d",idxOfInterest))->GetTitle(), "f");
-      leg->AddEntry("nonpoifit", "udsg+c",          "f");
-      leg->SetFillStyle(0);
-      leg->SetTextFont(42);
-      leg->SetBorderSize(0);
-      leg->SetTextSize(0.035);
-      leg->Draw();
-
-      c->cd();
-      TPad *p2 =new TPad("p2","p2",0.0,0.85,1.0,1.0);
-      p2->SetBottomMargin(0.05);
-      p2->SetRightMargin(0.05);
-      p2->SetLeftMargin(0.12);
-      p2->SetTopMargin(0.05);
-      p2->SetGrid();
-      p2->Draw();
-      p2->cd();
-
-      RooHist *hpull = frame->pullHist();
-      if (!hpull) {
-        std::cerr << "Error: pre-fit pullHist() returned null!" << std::endl;
-      } else {
-        RooPlot *pullFrame = x.frame();
-        pullFrame->addPlotable((RooPlotable *)hpull,"P") ;
-        pullFrame->Draw();
-        pullFrame->GetYaxis()->SetTitle("Pull");
-        pullFrame->GetYaxis()->SetTitleSize(0.2);
-        pullFrame->GetYaxis()->SetLabelSize(0.2);
-        pullFrame->GetXaxis()->SetTitleSize(0);
-        pullFrame->GetXaxis()->SetLabelSize(0);
-        pullFrame->GetYaxis()->SetTitleOffset(0.15);
-        pullFrame->GetYaxis()->SetNdivisions(4);
-        pullFrame->GetYaxis()->SetRangeUser(-3.1,3.1);
-        pullFrame->GetXaxis()->SetTitleOffset(0.8);
-      }
-    }
-
-    prefitCanvas->Modified();
-    prefitCanvas->Update();
-    prefitCanvas->SaveAs(saveResultIn+"_prefit.png");
-    prefitCanvas->SaveAs(saveResultIn+"_prefit.pdf");
-    prefitCanvas->Delete();
-  }
-
-  // Save pre-fit yields to CSV
-  if(savePreFit && saveResultIn != "") {
-    std::cout << "Saving pre-fit yields to CSV" << std::endl;
-    std::ofstream csvFile(saveResultIn + "_yields_prefit.csv", std::ios::out);
-    csvFile << "Category,Slice,Data,PreFit_b,PreFit_udsgc,PreFit_Total,PostFit_b,PostFit_udsgc,PostFit_Total\n";
-
-    for(int i = 0; i < 2; i++) {
-      std::string statusName(i == 0 ? "pass" : "fail");
-      RooAbsPdf* catPdf = (i == 0 ? finalPassPDF : finalFailPDF);
-      RooAbsData* catData = data->reduce(("status==status::" + statusName).c_str());
-
-      double totalCatEntries = catData->sumEntries();
-
-      for(int bin = 1; bin <= x.getBins(); bin++) {
-        double xlow  = x.getBinning().binLow(bin - 1);
-        double xhigh = x.getBinning().binHigh(bin - 1);
-        TString cutExpr = Form("status==status::%s && x>=%f && x<%f", statusName.c_str(), xlow, xhigh);
-        double dataYield = catData->sumEntries(cutExpr);
-
-        // Pre-fit yields
-        double preFit_b = 0, preFit_udsgc = 0;
-        for(int j = 0; j < passTemplates.GetEntriesFast(); j++) {
-          RooAbsPdf* pdfComp = (RooAbsPdf*)(i == 0 ? passPDFs[j] : failPDFs[j]);
-          RooRealVar* countVar = (RooRealVar*)(i == 0 ? passCounts[j] : failCounts[j]);
-          double compYield = pdfComp->expectedEvents(RooArgSet(x)) * countVar->getVal() / catPdf->expectedEvents(RooArgSet(x));
-          compYield *= dataYield / totalCatEntries;  // Proper bin fraction scaling
-          if(j == 0) preFit_b = compYield;
-          else       preFit_udsgc = compYield;
-        }
-        double preFit_total = preFit_b + preFit_udsgc;
-
-        csvFile << statusName << "," << bin << "," << dataYield << "," << preFit_b << "," << preFit_udsgc << "," << preFit_total << ",,,\n";
-      }
-      delete catData;
-    }
-    csvFile.close();
-  }
 
 
   //fit (using minos has the same behavior of profiling all variables except the parameter of interest)
@@ -439,6 +268,7 @@ TTbarFracFitterResult_t TTbarFracFitter::fit(TObjArray &passTemplates, TH1D *pas
 
   //plot result
   if(saveResultIn!="") {
+    std::cout << "=== POST-FIT PLOT: sfVar = " << sfVar->getVal() << " ===" << std::endl;
     std::cout << "Saving plots" << std::endl;
     TCanvas *canvas=new TCanvas("c","c",1100,500);
     canvas->SetTopMargin(0);
@@ -512,10 +342,11 @@ TTbarFracFitterResult_t TTbarFracFitter::fit(TObjArray &passTemplates, TH1D *pas
       TString jpt_label = i==0 ? "tagged jets " : "vetoed jets ";
       jpt_label += jetptRange_labels[jetptRange];
       label->DrawLatex(0.54,0.94, Form("#scale[0.95]{%.2f fb^{-1} (13.6 TeV)}",lumi));
-      label->DrawLatex(0.18,0.94, "#bf{CMS}");
+      label->DrawLatex(0.18,0.94, "#bf{CMS} #it{Work in Progress}");
       label->DrawLatex(0.54,0.90, tagger_label);
       label->DrawLatex(0.54,0.86, wp_lable);
       label->DrawLatex(0.54,0.82, jpt_label);
+      label->DrawLatex(0.18,0.70, Form("#bf{Post-fit}  SF = %.4f #pm %.4f", sfVar->getVal(), sfVar->getError()));
 
       TLine *line=new TLine();
       line->SetLineStyle(9);
@@ -523,10 +354,10 @@ TTbarFracFitterResult_t TTbarFracFitter::fit(TObjArray &passTemplates, TH1D *pas
       {
         if(k<3)
         line->DrawLine(xmin+k*(xmax-xmin)/3.,0,xmin+k*(xmax-xmin)/3.,ymax/1.5);
-        label->DrawLatex((2*(k-1)+1.)/6.,0.7,Form("#scale[1.0]{#it{=%d jets}}",k+1));
+        label->DrawLatex((2*(k-1)+1.)/6.,0.74,Form("#scale[1.0]{#it{=%d jets}}",k+1));
       }
 
-      TLegend *leg=new TLegend(0.18,0.76,0.6,0.86);
+      TLegend *leg=new TLegend(0.18,0.80,0.6,0.90);
       leg->SetNColumns(3);
       leg->AddEntry("data",      "Data",            "p");
       leg->AddEntry("totalexp",  sfVar->GetTitle(), "f");
@@ -575,6 +406,173 @@ TTbarFracFitterResult_t TTbarFracFitter::fit(TObjArray &passTemplates, TH1D *pas
     canvas->SaveAs(saveResultIn+".png");
     canvas->SaveAs(saveResultIn+".pdf");
     canvas->Delete();
+
+    // --- Pre-fit plot: restore pre-fit SF value, plot, then restore post-fit ---
+    double postfitSFValue = sfVar->getVal();
+    double postfitSFError = sfVar->getError();
+
+    // Compute post-fit expected events (while SF is still at post-fit value)
+    RooArgSet allObs(x, status);
+    double nExpPostPass = finalPassPDF->expectedEvents(&allObs);
+    double nExpPostFail = finalFailPDF->expectedEvents(&allObs);
+
+    // Now set SF to pre-fit value and compute pre-fit expected events
+    sfVar->setVal(prefitSFValue);
+    sfVar->setError(0);  // no error for pre-fit
+    double nExpPrePass = finalPassPDF->expectedEvents(&allObs);
+    double nExpPreFail = finalFailPDF->expectedEvents(&allObs);
+
+    // Get data counts per category
+    double nDataPass = data->sumEntries("status==status::pass");
+    double nDataFail = data->sumEntries("status==status::fail");
+
+    // Pre-fit normalization = data * (prefit_prediction / postfit_prediction)
+    // This shows how much the pre-fit MC over/under-shoots data
+    double normPrePass = nDataPass * (nExpPrePass / nExpPostPass);
+    double normPreFail = nDataFail * (nExpPreFail / nExpPostFail);
+
+    std::cout << "=== PRE-FIT PLOT: sfVar = " << sfVar->getVal() << " ===" << std::endl;
+    std::cout << "Post-fit expected: pass=" << nExpPostPass << ", fail=" << nExpPostFail << std::endl;
+    std::cout << "Pre-fit expected:  pass=" << nExpPrePass << ", fail=" << nExpPreFail << std::endl;
+    std::cout << "Data events:       pass=" << nDataPass << ", fail=" << nDataFail << std::endl;
+    std::cout << "Pre-fit norm:      pass=" << normPrePass << " (ratio=" << nExpPrePass/nExpPostPass
+              << "), fail=" << normPreFail << " (ratio=" << nExpPreFail/nExpPostFail << ")" << std::endl;
+    std::cout << "Post-fit SF was: " << postfitSFValue << ", Pre-fit SF: " << prefitSFValue << std::endl;
+
+    TCanvas *prefitCanvas=new TCanvas("c_prefit","c_prefit",1100,500);
+    prefitCanvas->SetTopMargin(0);
+    prefitCanvas->SetBottomMargin(0);
+    prefitCanvas->SetRightMargin(0);
+    prefitCanvas->SetLeftMargin(0);
+    prefitCanvas->Divide(2,1);
+
+    for(int i=0; i<2; i++) {
+      std::string statusName(i==0 ? "pass" : "fail");
+      std::cout << "Plotting pre-fit for category: " << statusName << std::endl;
+      double normPre = (i==0) ? normPrePass : normPreFail;
+      std::cout << "Pre-fit normalization for " << statusName << ": " << normPre << std::endl;
+
+      TPad *c=(TPad *)prefitCanvas->cd(i+1);
+      c->SetTopMargin(0);
+      c->SetBottomMargin(0);
+      c->SetRightMargin(0);
+      c->SetLeftMargin(0);
+
+      TPad *p1 = new TPad("p1","p1",0.0,0.0,1.0,0.85);
+      p1->SetRightMargin(0.05);
+      p1->SetLeftMargin(0.12);
+      p1->SetTopMargin(0.01);
+      p1->SetBottomMargin(0.1);
+      p1->Draw();
+      p1->cd();
+
+      RooPlot *frame=x.frame();
+      data->plotOn(frame,RooFit::Name("data"),RooFit::Cut(("status==status::"+statusName).c_str()));
+
+      pdf->plotOn(frame,
+        RooFit::Slice(status,statusName.c_str()),
+        RooFit::Name("totalexp"),
+        RooFit::ProjWData(status, *data),
+        RooFit::Normalization(normPre, RooAbsReal::NumEvent),
+        RooFit::LineColor(1),
+        RooFit::LineWidth(1),
+        RooFit::FillStyle(1001),
+        RooFit::FillColor(0),
+        RooFit::MoveToBack());
+
+      pdf->plotOn(frame,
+        RooFit::Slice(status,statusName.c_str()),
+        RooFit::Name("nonpoifit"),
+        RooFit::ProjWData(status, *data),
+        RooFit::Normalization(normPre, RooAbsReal::NumEvent),
+        RooFit::Components(i==0 ? passNonPOIPDFs : failNonPOIPDFs),
+        RooFit::FillColor(kGray),
+        RooFit::LineColor(kGray),
+        RooFit::FillStyle(1001),
+        RooFit::DrawOption("f"),
+        RooFit::MoveToBack());
+
+      frame->Draw();
+      frame->GetYaxis()->SetTitleOffset(1.5);
+      frame->GetXaxis()->SetTitle("Kinematic discriminator");
+      frame->GetYaxis()->SetTitle("Events");
+      Float_t ymax(TMath::Max(passDataH->GetMaximum(),failDataH->GetMaximum())*1.5);
+      Float_t xmin(frame->GetXaxis()->GetXmin()),xmax(frame->GetXaxis()->GetXmax());
+      frame->GetYaxis()->SetRangeUser(0,ymax);
+
+      TLatex *label= new TLatex();
+      label->SetNDC();
+      label->SetTextFont(42);
+      label->SetTextSize(0.04);
+
+      TString tagger_label = tagger;
+      TString wp_lable = workingPoint_labels[workingPoint];
+      TString jpt_label = i==0 ? "tagged jets " : "vetoed jets ";
+      jpt_label += jetptRange_labels[jetptRange];
+      label->DrawLatex(0.54,0.94, Form("#scale[0.95]{%.2f fb^{-1} (13.6 TeV)}",lumi));
+      label->DrawLatex(0.18,0.94, "#bf{CMS} #it{Work in Progress}");
+      label->DrawLatex(0.54,0.90, tagger_label);
+      label->DrawLatex(0.54,0.86, wp_lable);
+      label->DrawLatex(0.54,0.82, jpt_label);
+      label->DrawLatex(0.18,0.70, Form("#bf{Pre-fit}  SF = %.4f", prefitSFValue));
+
+      TLine *line=new TLine();
+      line->SetLineStyle(9);
+      for(Int_t k=1; k<=3; k++) {
+        if(k<3)
+          line->DrawLine(xmin+k*(xmax-xmin)/3.,0,xmin+k*(xmax-xmin)/3.,ymax/1.5);
+        label->DrawLatex((2*(k-1)+1.)/6.,0.74,Form("#scale[1.0]{#it{=%d jets}}",k+1));
+      }
+
+      TLegend *leg=new TLegend(0.18,0.80,0.6,0.90);
+      leg->SetNColumns(3);
+      leg->AddEntry("data",      "Data",            "p");
+      leg->AddEntry("totalexp",  sfVar->GetTitle(), "f");
+      leg->AddEntry("nonpoifit", "udsg+c",          "f");
+      leg->SetFillStyle(0);
+      leg->SetTextFont(42);
+      leg->SetBorderSize(0);
+      leg->SetTextSize(0.035);
+      leg->Draw();
+
+      c->cd();
+      TPad *p2 =new TPad("p2","p2",0.0,0.85,1.0,1.0);
+      p2->SetBottomMargin(0.05);
+      p2->SetRightMargin(0.05);
+      p2->SetLeftMargin(0.12);
+      p2->SetTopMargin(0.05);
+      p2->SetGrid();
+      p2->Draw();
+      p2->cd();
+
+      RooHist *hpull = frame->pullHist();
+      if (!hpull) {
+        std::cerr << "Error: pre-fit pullHist() returned null!" << std::endl;
+      } else {
+        RooPlot *pullFrame = x.frame();
+        pullFrame->addPlotable((RooPlotable *)hpull,"P") ;
+        pullFrame->Draw();
+        pullFrame->GetYaxis()->SetTitle("Pull");
+        pullFrame->GetYaxis()->SetTitleSize(0.2);
+        pullFrame->GetYaxis()->SetLabelSize(0.2);
+        pullFrame->GetXaxis()->SetTitleSize(0);
+        pullFrame->GetXaxis()->SetLabelSize(0);
+        pullFrame->GetYaxis()->SetTitleOffset(0.15);
+        pullFrame->GetYaxis()->SetNdivisions(4);
+        pullFrame->GetYaxis()->SetRangeUser(-3.1,3.1);
+        pullFrame->GetXaxis()->SetTitleOffset(0.8);
+      }
+    }
+
+    prefitCanvas->Modified();
+    prefitCanvas->Update();
+    prefitCanvas->SaveAs(saveResultIn+"_prefit.png");
+    prefitCanvas->SaveAs(saveResultIn+"_prefit.pdf");
+    prefitCanvas->Delete();
+
+    // Restore post-fit SF value
+    sfVar->setVal(postfitSFValue);
+    sfVar->setError(postfitSFError);
   }
 
   // // Save post-fit yields to CSV
