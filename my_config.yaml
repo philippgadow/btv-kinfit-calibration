@@ -10,24 +10,46 @@ TTto2L2Nu:
     # Example: DESY NAF (Philipp Gadow)
     # -------------------------------------------------------------------------
 
-    # Testing:
-    nominal: /data/dust/user/pgadow/btv/phys_btag/sfb-ttkinfit/arrays/arrays_sf_ttdilep_kin_test_sfbttkinfit_run3/nominal/TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8
+    # Prompt25 production (DESY NAF):
+    nominal: /data/dust/user/pgadow/btv/phys_btag/sfb-ttkinfit/arrays/arrays_sf_ttdilep_kin_MC_Prompt25_2025_sf_ttdilep_ki/nominal/TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8
     systematics:
-        JESUp:   /data/dust/user/pgadow/btv/phys_btag/sfb-ttkinfit/arrays/arrays_sf_ttdilep_kin_test_sfbttkinfit_run3/JESUp/TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8
-        JESDown: /data/dust/user/pgadow/btv/phys_btag/sfb-ttkinfit/arrays/arrays_sf_ttdilep_kin_test_sfbttkinfit_run3/JESDown/TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8
-        JERUp:   /data/dust/user/pgadow/btv/phys_btag/sfb-ttkinfit/arrays/arrays_sf_ttdilep_kin_test_sfbttkinfit_run3/JERUp/TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8
-        JERDown: /data/dust/user/pgadow/btv/phys_btag/sfb-ttkinfit/arrays/arrays_sf_ttdilep_kin_test_sfbttkinfit_run3/JERDown/TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8
-        # Alternative MC systematics (not available in test input):
-        # "TTto2L2Nu_TuneCP5Up_13p6TeV_powheg-pythia8":              "..."
-        # "TTto2L2Nu_TuneCP5Down_13p6TeV_powheg-pythia8":            "..."
-        # "TTto2L2Nu_Hdamp-418_TuneCP5_13p6TeV_powheg-pythia8":      "..."
-        # "TTto2L2Nu_Hdamp-158_TuneCP5_13p6TeV_powheg-pythia8":      "..."
-        # "TTto2L2Nu_MT-175p5_TuneCP5_13p6TeV_powheg-pythia8":       "..."
-        # "TTto2L2Nu_MT-171p5_TuneCP5_13p6TeV_powheg-pythia8":       "..."
-        # "TTto2L2Nu_Par-Hdamp-158_TuneCP5_13p6TeV_powheg-pythia8":  "..."
-        # "TTto2L2Nu_Par-Hdamp-418_TuneCP5_13p6TeV_powheg-pythia8":  "..."
-        # "TTto2L2Nu_Par-MT-171p5_TuneCP5_13p6TeV_powheg-pythia8":   "..."
-        # "TTto2L2Nu_Par-MT-175p5_TuneCP5_13p6TeV_powheg-pythia8":   "..."
+        JESUp:   /data/dust/user/pgadow/btv/phys_btag/sfb-ttkinfit/arrays/arrays_sf_ttdilep_kin_MC_Prompt25_2025_sf_ttdilep_ki/JESUp/TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8
+        JESDown: /data/dust/user/pgadow/btv/phys_btag/sfb-ttkinfit/arrays/arrays_sf_ttdilep_kin_MC_Prompt25_2025_sf_ttdilep_ki/JESDown/TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8
+        JERUp:   /data/dust/user/pgadow/btv/phys_btag/sfb-ttkinfit/arrays/arrays_sf_ttdilep_kin_MC_Prompt25_2025_sf_ttdilep_ki/JERUp/TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8
+        JERDown: /data/dust/user/pgadow/btv/phys_btag/sfb-ttkinfit/arrays/arrays_sf_ttdilep_kin_MC_Prompt25_2025_sf_ttdilep_ki/JERDown/TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8
+        # Regrouped JES
+        JESRegrouped_AbsoluteUp:              /data/dust/user/pgadow/btv/phys_btag/sfb-ttkinfit/arrays/arrays_sf_ttdilep_kin_MC_Prompt25_2025_sf_ttdilep_ki/JESRegrouped_AbsoluteUp/TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8
+        JESRegrouped_AbsoluteDown:            /data/dust/user/pgadow/btv/phys_btag/sfb-ttkinfit/arrays/arrays_sf_ttdilep_kin_MC_Prompt25_2025_sf_ttdilep_ki/JESRegrouped_AbsoluteDown/TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8
+        JESRegrouped_Absolute_2024Up:         /data/dust/user/pgadow/btv/phys_btag/sfb-ttkinfit/arrays/arrays_sf_ttdilep_kin_MC_Prompt25_2025_sf_ttdilep_ki/JESRegrouped_Absolute_2024Up/TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8
+        JESRegrouped_Absolute_2024Down:       /data/dust/user/pgadow/btv/phys_btag/sfb-ttkinfit/arrays/arrays_sf_ttdilep_kin_MC_Prompt25_2025_sf_ttdilep_ki/JESRegrouped_Absolute_2024Down/TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8
+        JESRegrouped_BBEC1Up:                 /data/dust/user/pgadow/btv/phys_btag/sfb-ttkinfit/arrays/arrays_sf_ttdilep_kin_MC_Prompt25_2025_sf_ttdilep_ki/JESRegrouped_BBEC1Up/TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8
+        JESRegrouped_BBEC1Down:               /data/dust/user/pgadow/btv/phys_btag/sfb-ttkinfit/arrays/arrays_sf_ttdilep_kin_MC_Prompt25_2025_sf_ttdilep_ki/JESRegrouped_BBEC1Down/TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8
+        JESRegrouped_BBEC1_2024Up:            /data/dust/user/pgadow/btv/phys_btag/sfb-ttkinfit/arrays/arrays_sf_ttdilep_kin_MC_Prompt25_2025_sf_ttdilep_ki/JESRegrouped_BBEC1_2024Up/TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8
+        JESRegrouped_BBEC1_2024Down:          /data/dust/user/pgadow/btv/phys_btag/sfb-ttkinfit/arrays/arrays_sf_ttdilep_kin_MC_Prompt25_2025_sf_ttdilep_ki/JESRegrouped_BBEC1_2024Down/TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8
+        JESRegrouped_EC2Up:                   /data/dust/user/pgadow/btv/phys_btag/sfb-ttkinfit/arrays/arrays_sf_ttdilep_kin_MC_Prompt25_2025_sf_ttdilep_ki/JESRegrouped_EC2Up/TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8
+        JESRegrouped_EC2Down:                 /data/dust/user/pgadow/btv/phys_btag/sfb-ttkinfit/arrays/arrays_sf_ttdilep_kin_MC_Prompt25_2025_sf_ttdilep_ki/JESRegrouped_EC2Down/TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8
+        JESRegrouped_EC2_2024Up:              /data/dust/user/pgadow/btv/phys_btag/sfb-ttkinfit/arrays/arrays_sf_ttdilep_kin_MC_Prompt25_2025_sf_ttdilep_ki/JESRegrouped_EC2_2024Up/TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8
+        JESRegrouped_EC2_2024Down:            /data/dust/user/pgadow/btv/phys_btag/sfb-ttkinfit/arrays/arrays_sf_ttdilep_kin_MC_Prompt25_2025_sf_ttdilep_ki/JESRegrouped_EC2_2024Down/TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8
+        JESRegrouped_FlavorQCDUp:             /data/dust/user/pgadow/btv/phys_btag/sfb-ttkinfit/arrays/arrays_sf_ttdilep_kin_MC_Prompt25_2025_sf_ttdilep_ki/JESRegrouped_FlavorQCDUp/TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8
+        JESRegrouped_FlavorQCDDown:           /data/dust/user/pgadow/btv/phys_btag/sfb-ttkinfit/arrays/arrays_sf_ttdilep_kin_MC_Prompt25_2025_sf_ttdilep_ki/JESRegrouped_FlavorQCDDown/TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8
+        JESRegrouped_HFUp:                    /data/dust/user/pgadow/btv/phys_btag/sfb-ttkinfit/arrays/arrays_sf_ttdilep_kin_MC_Prompt25_2025_sf_ttdilep_ki/JESRegrouped_HFUp/TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8
+        JESRegrouped_HFDown:                  /data/dust/user/pgadow/btv/phys_btag/sfb-ttkinfit/arrays/arrays_sf_ttdilep_kin_MC_Prompt25_2025_sf_ttdilep_ki/JESRegrouped_HFDown/TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8
+        JESRegrouped_HF_2024Up:               /data/dust/user/pgadow/btv/phys_btag/sfb-ttkinfit/arrays/arrays_sf_ttdilep_kin_MC_Prompt25_2025_sf_ttdilep_ki/JESRegrouped_HF_2024Up/TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8
+        JESRegrouped_HF_2024Down:             /data/dust/user/pgadow/btv/phys_btag/sfb-ttkinfit/arrays/arrays_sf_ttdilep_kin_MC_Prompt25_2025_sf_ttdilep_ki/JESRegrouped_HF_2024Down/TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8
+        JESRegrouped_RelativeBalUp:           /data/dust/user/pgadow/btv/phys_btag/sfb-ttkinfit/arrays/arrays_sf_ttdilep_kin_MC_Prompt25_2025_sf_ttdilep_ki/JESRegrouped_RelativeBalUp/TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8
+        JESRegrouped_RelativeBalDown:         /data/dust/user/pgadow/btv/phys_btag/sfb-ttkinfit/arrays/arrays_sf_ttdilep_kin_MC_Prompt25_2025_sf_ttdilep_ki/JESRegrouped_RelativeBalDown/TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8
+        JESRegrouped_RelativeSample_2024Up:   /data/dust/user/pgadow/btv/phys_btag/sfb-ttkinfit/arrays/arrays_sf_ttdilep_kin_MC_Prompt25_2025_sf_ttdilep_ki/JESRegrouped_RelativeSample_2024Up/TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8
+        JESRegrouped_RelativeSample_2024Down: /data/dust/user/pgadow/btv/phys_btag/sfb-ttkinfit/arrays/arrays_sf_ttdilep_kin_MC_Prompt25_2025_sf_ttdilep_ki/JESRegrouped_RelativeSample_2024Down/TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8
+        # UES
+        UESUp:   /data/dust/user/pgadow/btv/phys_btag/sfb-ttkinfit/arrays/arrays_sf_ttdilep_kin_MC_Prompt25_2025_sf_ttdilep_ki/UESUp/TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8
+        UESDown: /data/dust/user/pgadow/btv/phys_btag/sfb-ttkinfit/arrays/arrays_sf_ttdilep_kin_MC_Prompt25_2025_sf_ttdilep_ki/UESDown/TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8
+        # Alternative MC
+        "TTto2L2Nu_TuneCP5Up_13p6TeV_powheg-pythia8":              "/data/dust/user/pgadow/btv/phys_btag/sfb-ttkinfit/arrays/arrays_sf_ttdilep_kin_syst_MC_Prompt25_2025_sf_ttdilep_ki/nominal/TTto2L2Nu_TuneCP5Up_13p6TeV_powheg-pythia8"
+        "TTto2L2Nu_TuneCP5Down_13p6TeV_powheg-pythia8":            "/data/dust/user/pgadow/btv/phys_btag/sfb-ttkinfit/arrays/arrays_sf_ttdilep_kin_syst_MC_Prompt25_2025_sf_ttdilep_ki/nominal/TTto2L2Nu_TuneCP5Down_13p6TeV_powheg-pythia8"
+        "TTto2L2Nu_Par-Hdamp-158_TuneCP5_13p6TeV_powheg-pythia8":  "/data/dust/user/pgadow/btv/phys_btag/sfb-ttkinfit/arrays/arrays_sf_ttdilep_kin_syst_MC_Prompt25_2025_sf_ttdilep_ki/nominal/TTto2L2Nu_Par-Hdamp-158_TuneCP5_13p6TeV_powheg-pythia8"
+        "TTto2L2Nu_Par-Hdamp-418_TuneCP5_13p6TeV_powheg-pythia8":  "/data/dust/user/pgadow/btv/phys_btag/sfb-ttkinfit/arrays/arrays_sf_ttdilep_kin_syst_MC_Prompt25_2025_sf_ttdilep_ki/nominal/TTto2L2Nu_Par-Hdamp-418_TuneCP5_13p6TeV_powheg-pythia8"
+        "TTto2L2Nu_Par-MT-171p5_TuneCP5_13p6TeV_powheg-pythia8":   "/data/dust/user/pgadow/btv/phys_btag/sfb-ttkinfit/arrays/arrays_sf_ttdilep_kin_syst_MC_Prompt25_2025_sf_ttdilep_ki/nominal/TTto2L2Nu_Par-MT-171p5_TuneCP5_13p6TeV_powheg-pythia8"
+        "TTto2L2Nu_Par-MT-175p5_TuneCP5_13p6TeV_powheg-pythia8":   "/data/dust/user/pgadow/btv/phys_btag/sfb-ttkinfit/arrays/arrays_sf_ttdilep_kin_syst_MC_Prompt25_2025_sf_ttdilep_ki/nominal/TTto2L2Nu_Par-MT-175p5_TuneCP5_13p6TeV_powheg-pythia8"
 
     # Full Run 3 production (uncomment and adapt CAMPAIGN):
     # nominal: /data/dust/user/pgadow/btv/phys_btag/sfb-ttkinfit/arrays/arrays_sf_ttdilep_kin_MC_Summer22_2022_sf_ttdilep_ki/nominal/TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8

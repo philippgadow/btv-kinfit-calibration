@@ -9,9 +9,9 @@ cd BTVNanoCommissioning
 # --------------------------------------------------------------------------------
 # Choose the corresponding campaign by commenting / uncommenting the lines below
 # --------------------------------------------------------------------------------
-CAMPAIGN=Summer22
-YEAR=2022
-DAS_STRING="Run2022C*NanoAODv15-v*,Run2022D*NanoAODv15-v*,Run3Summer22NanoAODv15-150X_mcRun3_2022_realistic_v*"
+# CAMPAIGN=Summer22
+# YEAR=2022
+# DAS_STRING="Run2022C*NanoAODv15-v*,Run2022D*NanoAODv15-v*,Run3Summer22NanoAODv15-150X_mcRun3_2022_realistic_v*"
 
 # CAMPAIGN=Summer22EE
 # YEAR=2022
@@ -30,9 +30,9 @@ DAS_STRING="Run2022C*NanoAODv15-v*,Run2022D*NanoAODv15-v*,Run3Summer22NanoAODv15
 # DAS_STRING="Run2024*-MINIv6NANOv15*,NanoAODv15-150X_mcRun3_2024_realistic_v2"
 # DAS_STRING="Run2024C-MINIv6NANOv15-v1,Run2024D-MINIv6NANOv15-v1,Run2024E-MINIv6NANOv15-v1,Run2024F-MINIv6NANOv15-v2,Run2024G-MINIv6NANOv15-v3,Run2024H-MINIv6NANOv15-v2,Run2024I-MINIv6NANOv15-v2,Run2024I-MINIv6NANOv15_v2-v2,NanoAODv15-150X_mcRun3_2024_realistic_v2"
 
-# CAMPAIGN=Winter25
-# YEAR=2025
-# DAS_STRING="Run2025*-PromptReco-v1*,NanoAODv15-150X_mcRun3_2024_realistic_v2"
+CAMPAIGN=Prompt25
+YEAR=2025
+DAS_STRING="Run2025C-PromptReco-v1,Run2025C-PromptReco-v2,Run2025D-PromptReco-v1,Run2025E-PromptReco-v1,Run2025F-PromptReco-v1,Run2025F-PromptReco-v2,Run2025G-PromptReco-v1,RunIII2024Summer24NanoAODv15-150X_mcRun3_2024_realistic_v2"
 
 # --- Run 2 UL NanoAODv15 reprocessing ---
 # CAMPAIGN=2016preVFP-UL

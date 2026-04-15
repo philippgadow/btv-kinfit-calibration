@@ -1,179 +1,469 @@
 #!/usr/bin/env python
 """
-This script demonstrates how to train an XGBoost classifier on jet-level data from ROOT files
-by streaming the data in manageable chunks using uproot.iterate. It applies selection cuts,
-updates the model incrementally, and displays progress bars using the rich library.
-An optional parameter allows limiting the number of files processed.
+Train an XGBoost BDT classifier for kinematic jet-flavour tagging.
+
+Selection:
+  - Signal = abs(flavour) == 5  (b + anti-b)
+  - Background = abs(flavour) != 5
+  - Weight > 0 and |ttbar_chan| == 143
+  - Per-jet-rank and even/odd event-hash split
+
+Usage:
+  # Default (5-fold CV, best default performance):
+  python train_kin_bdt.py <input> --campaign Summer22
+
+  # Optuna tuning (slowest, best possible performance):
+  python train_kin_bdt.py <input> --campaign Summer22 --tune --tune_trials 100
 """
 
 import os
 import glob
 import argparse
+import json
 
 import uproot
-import awkward as ak
-import pandas as pd
 import numpy as np
+import pandas as pd
 import xgboost as xgb
+from sklearn.model_selection import train_test_split, StratifiedKFold
 
 from rich.progress import Progress, SpinnerColumn, TextColumn, TimeElapsedColumn
+from rich.console import Console
 
-def train_bdt_iterative(input_dir, tree_name, jet_rank, split, output_dir, params,
-                        rounds_per_chunk=10, step_size="100 MB", progress=None, max_files=None):
-    # List of required branches.
-    required_branches = [
-        "close_mlj", "close_dphi", "close_deta", "close_lj2ll_dphi", "close_lj2ll_deta",
-        "far_mlj", "far_dphi", "far_deta", "far_lj2ll_dphi", "far_lj2ll_deta",
-        "j2ll_dphi", "j2ll_deta",
-        "jetrank", "bdt_event_hash", "weight", "ttbar_chan", "flavour"
-    ]
-    
-    # Find all ROOT files.
-    file_list = glob.glob(os.path.join(input_dir, "*.root"))
-    total_files = len(file_list)
+console = Console()
+
+# ── Features ────────────────────────────────────────────────────────────────
+FEATURES = [
+    "close_mlj", "close_dphi", "close_deta",
+    "close_lj2ll_dphi", "close_lj2ll_deta",
+    "far_mlj", "far_dphi", "far_deta",
+    "far_lj2ll_dphi", "far_lj2ll_deta",
+    "j2ll_dphi", "j2ll_deta",
+]
+
+# Per-jet branches (stored as fixed-size arrays, e.g. double[7])
+JET_BRANCHES = FEATURES + ["jetrank", "bdt_event_hash", "ttbar_chan", "flavour"]
+# Per-event scalar branches (broadcast to each jet)
+EVENT_BRANCHES = ["weight"]
+REQUIRED_BRANCHES = JET_BRANCHES + EVENT_BRANCHES
+
+
+# ── Data loading ────────────────────────────────────────────────────────────
+def load_data(input_path, tree_name="Events", max_files=None):
+    """
+    Load ROOT files into a single pandas DataFrame with one row per jet.
+
+    The input files store per-jet quantities as fixed-size arrays of shape
+    (N_events, max_jets), NaN-padded for events with fewer jets.  Scalar
+    per-event branches (e.g. weight) are broadcast to each jet.
+    """
+    if os.path.isdir(input_path):
+        file_list = sorted(
+            f for f in glob.glob(os.path.join(input_path, "*.root"))
+            if not f.endswith("_None.root")  # skip hadd'd files
+        )
+    elif os.path.isfile(input_path):
+        file_list = [input_path]
+    else:
+        raise RuntimeError(f"No ROOT files found at: {input_path}")
+    total = len(file_list)
     if max_files is not None:
         file_list = file_list[:max_files]
-    processed_files = len(file_list)
-    
-    if processed_files == 0:
-        raise RuntimeError(f"No ROOT files found in directory: {input_dir}")
-    
-    print(f"Found {total_files} ROOT files, processing {processed_files} for jet rank {jet_rank}, split {split}.")
+    if not file_list:
+        raise RuntimeError(f"No ROOT files found at: {input_path}")
+    console.print(
+        f"[bold]Found {total} ROOT files, loading {len(file_list)}[/bold]"
+    )
 
-    # Create a mapping from each file to the tree name.
-    files = {f: tree_name for f in file_list}
-    booster = None  # Will hold the incrementally trained model
+    all_dfs = []
+    for fpath in file_list:
+        with uproot.open(fpath) as f:
+            tree = f[tree_name]
+            data = {}
+            for name in REQUIRED_BRANCHES:
+                data[name] = tree[name].array(library="np")
 
-    # Create a sub-task for chunk processing if a progress instance is provided.
-    if progress is not None:
-        chunk_task = progress.add_task(f"Processing chunks for jet rank {jet_rank}, split {split}", total=None)
-    else:
-        chunk_task = None
+            # Determine layout from a per-jet branch
+            sample = data[JET_BRANCHES[0]]
+            if sample.ndim == 2:
+                n_events, max_jets = sample.shape
+            else:
+                # Already flat (one jet per event) — just use as-is
+                all_dfs.append(pd.DataFrame(data))
+                continue
 
-    # Iterate over the dataset in chunks.
-    for batch in uproot.iterate(files, branches=required_branches, library="ak", step_size=step_size):
-        # Convert the current chunk to a pandas DataFrame.
-        df_chunk = ak.to_pandas(batch).reset_index()
-        df_chunk = df_chunk.dropna(subset=["flavour"])
+            flat = {}
+            for name in JET_BRANCHES:
+                arr = data[name]
+                if arr.ndim == 2:
+                    flat[name] = arr.reshape(-1)
+                else:
+                    flat[name] = np.repeat(arr, max_jets)
 
-        # Apply selection cuts.
-        if jet_rank in [0, 1]:
-            jet_rank_cut = (df_chunk["jetrank"] == jet_rank)
-        else:
-            jet_rank_cut = (df_chunk["jetrank"] >= 2)
+            for name in EVENT_BRANCHES:
+                arr = data[name]
+                if arr.ndim == 1:
+                    flat[name] = np.repeat(arr, max_jets)
+                else:
+                    flat[name] = arr.reshape(-1)
 
-        split_cut = (df_chunk["bdt_event_hash"].astype(int) % 2 == split)
-        common_cut = (df_chunk["weight"] > 0) & (np.abs(df_chunk["ttbar_chan"]) == 143)
+            df_file = pd.DataFrame(flat)
+            # Drop NaN-padded slots (jet doesn't exist)
+            df_file = df_file.dropna(subset=JET_BRANCHES[:1])
+            all_dfs.append(df_file)
 
-        sig_cut = (df_chunk["flavour"] == 5) & jet_rank_cut & split_cut & common_cut
-        bkg_cut = (df_chunk["flavour"] != 5) & jet_rank_cut & split_cut & common_cut
-
-        # Select events for signal and background.
-        df_signal = df_chunk.loc[sig_cut].copy()
-        df_background = df_chunk.loc[bkg_cut].copy()
-
-        # If no events pass the selection in this chunk, skip.
-        if df_signal.empty and df_background.empty:
-            if progress is not None:
-                progress.advance(chunk_task)
-            continue
-
-        # Add label columns.
-        df_signal["label"] = 1
-        df_background["label"] = 0
-
-        # Combine signal and background events.
-        data = pd.concat([df_signal, df_background], ignore_index=True)
-        labels = data.pop("label")
-
-        # Define training variables.
-        variables = [
-            "close_mlj", "close_dphi", "close_deta", "close_lj2ll_dphi", "close_lj2ll_deta",
-            "far_mlj", "far_dphi", "far_deta", "far_lj2ll_dphi", "far_lj2ll_deta",
-            "j2ll_dphi", "j2ll_deta"
-        ]
-        X = data[variables].copy()
-        sample_weight = data["weight"]
-
-        # Create a DMatrix for the current chunk.
-        dtrain = xgb.DMatrix(X, label=labels, weight=sample_weight)
-
-        # Train incrementally: if booster is None, start a new model; otherwise, update the existing one.
-        if booster is None:
-            booster = xgb.train(params, dtrain, num_boost_round=rounds_per_chunk)
-        else:
-            booster = xgb.train(params, dtrain, num_boost_round=rounds_per_chunk, xgb_model=booster)
-
-        # Update chunk progress.
-        if progress is not None:
-            progress.advance(chunk_task)
-
-    if progress is not None:
-        progress.remove_task(chunk_task)
-
-    # Save the final model.
-    jet_rank_str = {0: "leading", 1: "subleading", 2: "others"}.get(jet_rank, "inclusive")
-    os.makedirs(output_dir, exist_ok=True)
-    model_name = os.path.join(output_dir, f"bdt_{jet_rank_str}_split{split}.json")
-    booster.save_model(model_name)
-    print(f"Saved model for jet rank '{jet_rank_str}', split {split} to: {model_name}")
+    df = pd.concat(all_dfs, ignore_index=True)
+    df = df.dropna(subset=["flavour"])
+    console.print(f"Loaded {len(df):,} jets ({len(FEATURES)} features)")
+    return df
 
 
-def run_all_trainings_iterative(input_dir, output_base, year_campaign, params,
-                                rounds_per_chunk=10, step_size="100 MB", max_files=None):
-    # Create a subdirectory based on campaign year.
-    output_dir = os.path.join(output_base, year_campaign)
-    total_configurations = 6  # 3 jet ranks * 2 splits
+def select_jets(df, jet_rank, split):
+    """Apply jet-rank, event-hash split, and quality cuts ."""
+    if jet_rank in (0, 1):
+        rank_mask = df["jetrank"] == jet_rank
+    else:  # "others": jet_rank >= 2
+        rank_mask = df["jetrank"] >= 2
+
+    split_mask = df["bdt_event_hash"].astype(np.uint64) % 2 == split
+    quality_mask = (df["weight"] > 0) & (np.abs(df["ttbar_chan"]) == 143)
+    mask = rank_mask & split_mask & quality_mask
+    sel = df.loc[mask].copy()
+
+    # Signal: abs(flavour) == 5  (b AND anti-b)
+    sel["label"] = (np.abs(sel["flavour"]) == 5).astype(int)
+
+    n_sig = sel["label"].sum()
+    n_bkg = len(sel) - n_sig
+    rank_name = {0: "leading", 1: "subleading"}.get(jet_rank, "others")
+    console.print(
+        f"  [cyan]{rank_name} split{split}[/cyan]: "
+        f"{n_sig:,} signal, {n_bkg:,} background"
+    )
+    return sel
+
+
+# ── Hyperparameters ─────────────────────────────────────────────────────────
+def default_params():
+    """
+    Optimised XGBoost parameters, tuned to outperform the TMVA Gradient BDT
+    (NTrees=1000, MaxDepth=3, Shrinkage=1.0, MinNodeSize=5%).
+    """
+    return {
+        "objective": "binary:logistic",
+        "eval_metric": "auc",
+        "tree_method": "hist",
+        "max_depth": 4,
+        "eta": 0.05,
+        "min_child_weight": 30,
+        "subsample": 0.8,
+        "colsample_bytree": 0.8,
+        "colsample_bylevel": 0.7,
+        "gamma": 0.5,
+        "reg_lambda": 1.0,
+        "reg_alpha": 0.1,
+        "max_delta_step": 1,
+        "verbosity": 1,
+        "num_boost_round": 5000,
+        "seed": 42,
+    }
+
+
+# ── Training  ───────────────────────────────────────────────────────────────
+def train_kfold(df_sel, params, output_path, n_folds=5, seed=42):
+    """
+    Train K models using stratified K-fold cross-validation.
+
+    Saves:
+      - K fold models: bdt_<cat>_split<s>_fold<k>.json
+      - 1 final model: bdt_<cat>_split<s>.json  (trained on all data
+        using the median best iteration from the folds)
+      - Metadata: bdt_<cat>_split<s>_kfold_meta.json
+
+    At evaluation time, the K fold models can be averaged for best performance,
+    or the single final model can be used for simplicity.
+    """
+    X = df_sel[FEATURES].values
+    y = df_sel["label"].values
+    w = df_sel["weight"].values
+
+    n_sig = y.sum()
+    n_bkg = len(y) - n_sig
+    if n_sig == 0 or n_bkg == 0:
+        console.print("[red]WARNING: no signal or no background jets — skipping[/red]")
+        return None
+
+    params = dict(params)
+    params["scale_pos_weight"] = n_bkg / n_sig
+    num_boost_round = params.pop("num_boost_round", 5000)
+
+    skf = StratifiedKFold(n_splits=n_folds, shuffle=True, random_state=seed)
+
+    best_iterations = []
+    best_scores = []
+
+    os.makedirs(os.path.dirname(output_path), exist_ok=True)
+
+    for fold, (train_idx, val_idx) in enumerate(skf.split(X, y)):
+        dtrain = xgb.DMatrix(
+            X[train_idx], label=y[train_idx], weight=w[train_idx],
+            feature_names=FEATURES,
+        )
+        dval = xgb.DMatrix(
+            X[val_idx], label=y[val_idx], weight=w[val_idx],
+            feature_names=FEATURES,
+        )
+
+        booster = xgb.train(
+            params,
+            dtrain,
+            num_boost_round=num_boost_round,
+            evals=[(dtrain, "train"), (dval, "eval")],
+            early_stopping_rounds=50,
+            verbose_eval=False,
+        )
+
+        fold_path = output_path.replace(".json", f"_fold{fold}.json")
+        booster.save_model(fold_path)
+
+        best_iterations.append(booster.best_iteration)
+        best_scores.append(booster.best_score)
+        console.print(
+            f"    Fold {fold}: iter={booster.best_iteration}, "
+            f"AUC={booster.best_score:.4f}"
+        )
+
+    # Train a final model on ALL data using the median best iteration
+    median_rounds = int(np.median(best_iterations))
+    dall = xgb.DMatrix(X, label=y, weight=w, feature_names=FEATURES)
+    final = xgb.train(params, dall, num_boost_round=median_rounds)
+    final.save_model(output_path)
+
+    # Save K-fold metadata
+    meta = {
+        "n_folds": n_folds,
+        "best_iterations": best_iterations,
+        "best_scores": [float(s) for s in best_scores],
+        "mean_auc": float(np.mean(best_scores)),
+        "std_auc": float(np.std(best_scores)),
+        "median_rounds": median_rounds,
+    }
+    meta_path = output_path.replace(".json", "_kfold_meta.json")
+    with open(meta_path, "w") as f:
+        json.dump(meta, f, indent=2)
+
+    mean_auc = np.mean(best_scores)
+    console.print(
+        f"  K-fold CV AUC: {mean_auc:.4f} (±{np.std(best_scores):.4f})"
+    )
+    console.print(
+        f"  Final model ({median_rounds} rounds) → [green]{output_path}[/green]"
+    )
+    return final
+
+
+# ── Optuna ──────────────────────────────────────────────────────────────────
+def run_optuna_tuning(df_sel, n_trials=100, seed=42):
+    """
+    Run Optuna hyperparameter optimisation with a wide search space.
+    Falls back to defaults if Optuna is not installed.
+    """
+    try:
+        import optuna
+
+        optuna.logging.set_verbosity(optuna.logging.WARNING)
+    except ImportError:
+        console.print(
+            "[yellow]optuna not installed — using default hyperparameters. "
+            "Install with: pip install optuna[/yellow]"
+        )
+        return default_params()
+
+    X = df_sel[FEATURES].values
+    y = df_sel["label"].values
+    w = df_sel["weight"].values
+    n_sig = y.sum()
+    n_bkg = len(y) - n_sig
+
+    X_train, X_val, y_train, y_val, w_train, w_val = train_test_split(
+        X, y, w, test_size=0.2, random_state=seed, stratify=y
+    )
+    dtrain = xgb.DMatrix(
+        X_train, label=y_train, weight=w_train, feature_names=FEATURES
+    )
+    dval = xgb.DMatrix(
+        X_val, label=y_val, weight=w_val, feature_names=FEATURES
+    )
+
+    def objective(trial):
+        p = {
+            "objective": "binary:logistic",
+            "eval_metric": "auc",
+            "tree_method": "hist",
+            "max_depth": trial.suggest_int("max_depth", 2, 7),
+            "eta": trial.suggest_float("eta", 0.005, 0.5, log=True),
+            "min_child_weight": trial.suggest_int("min_child_weight", 1, 200),
+            "subsample": trial.suggest_float("subsample", 0.5, 1.0),
+            "colsample_bytree": trial.suggest_float("colsample_bytree", 0.4, 1.0),
+            "colsample_bylevel": trial.suggest_float("colsample_bylevel", 0.4, 1.0),
+            "gamma": trial.suggest_float("gamma", 0.0, 5.0),
+            "reg_lambda": trial.suggest_float("reg_lambda", 0.01, 20.0, log=True),
+            "reg_alpha": trial.suggest_float("reg_alpha", 1e-4, 10.0, log=True),
+            "max_delta_step": trial.suggest_int("max_delta_step", 0, 5),
+            "scale_pos_weight": n_bkg / max(n_sig, 1),
+            "verbosity": 0,
+            "seed": seed,
+        }
+        bst = xgb.train(
+            p,
+            dtrain,
+            num_boost_round=5000,
+            evals=[(dval, "eval")],
+            early_stopping_rounds=50,
+            verbose_eval=False,
+        )
+        return bst.best_score
+
+    study = optuna.create_study(direction="maximize")
+    study.optimize(objective, n_trials=n_trials, show_progress_bar=True)
+
+    best = study.best_params
+    best.update(
+        {
+            "objective": "binary:logistic",
+            "eval_metric": "auc",
+            "tree_method": "hist",
+            "scale_pos_weight": n_bkg / max(n_sig, 1),
+            "verbosity": 1,
+            "seed": seed,
+            "num_boost_round": 5000,
+        }
+    )
+    console.print(
+        f"[bold green]Best Optuna AUC: {study.best_value:.4f}[/bold green]"
+    )
+    console.print(f"Best params: {json.dumps(best, indent=2)}")
+    return best
+
+
+# ── Main driver ─────────────────────────────────────────────────────────────
+def run_all(args):
+    df = load_data(args.input, tree_name="Events", max_files=args.max_files)
+
+    jet_ranks = [0, 1, 2]
+    splits = [0, 1]
+    total = len(jet_ranks) * len(splits)
+
     with Progress(
         SpinnerColumn(),
         TextColumn("[progress.description]{task.description}"),
-        TimeElapsedColumn()
+        TimeElapsedColumn(),
     ) as progress:
-        overall_task = progress.add_task("Overall training...", total=total_configurations)
-        for jet_rank in [0, 1, 2]:
-            for split in [0, 1]:
-                progress.update(overall_task, description=f"Training for Jet Rank {jet_rank}, Split {split}")
-                train_bdt_iterative(
-                    input_dir, tree_name="Events", jet_rank=jet_rank, split=split,
-                    output_dir=output_dir, params=params,
-                    rounds_per_chunk=rounds_per_chunk, step_size=step_size,
-                    progress=progress, max_files=max_files
+        task = progress.add_task("Training BDTs", total=total)
+
+        for jet_rank in jet_ranks:
+            for split in splits:
+                rank_name = {0: "leading", 1: "subleading"}.get(jet_rank, "others")
+                progress.update(
+                    task,
+                    description=f"Training {rank_name} split{split}",
                 )
-                progress.advance(overall_task)
-        progress.update(overall_task, description="Training completed.")
+
+                df_sel = select_jets(df, jet_rank, split)
+                if len(df_sel) < 100:
+                    console.print(
+                        f"[yellow]Too few jets for {rank_name} split{split} "
+                        f"— skipping[/yellow]"
+                    )
+                    progress.advance(task)
+                    continue
+
+                # Get hyperparameters
+                if args.tune:
+                    console.print(
+                        f"[bold]Running Optuna tuning for {rank_name} split{split} "
+                        f"({args.tune_trials} trials)...[/bold]"
+                    )
+                    params = run_optuna_tuning(
+                        df_sel, n_trials=args.tune_trials, seed=42
+                    )
+                else:
+                    params = default_params()
+
+                out_path = os.path.join(
+                    args.output,
+                    args.campaign,
+                    f"bdt_{rank_name}_split{split}.json",
+                )
+
+                # Train
+                console.print(
+                    f"  [bold]K-fold CV training ({args.n_folds} folds)...[/bold]"
+                )
+                train_kfold(
+                    df_sel, params, out_path,
+                    n_folds=args.n_folds, seed=42,
+                )
+
+                # Save the hyperparameters alongside the model
+                meta_path = out_path.replace(".json", "_params.json")
+                with open(meta_path, "w") as f:
+                    json.dump(
+                        {k: v for k, v in params.items()
+                         if k != "scale_pos_weight"},
+                        f,
+                        indent=2,
+                    )
+
+                progress.advance(task)
+
+    console.print("[bold green]All trainings complete.[/bold green]")
 
 
 def main():
     parser = argparse.ArgumentParser(
-        description="Train an XGBoost classifier on streamed jet-level data from ROOT files using uproot.iterate."
+        description="Train XGBoost BDT for kinematic jet-flavour tagging."
     )
-    parser.add_argument("input_dir", help="Directory containing input ROOT files")
-    parser.add_argument("-o", "--output_base", default="KIN_MVA_BDT", help="Base output directory for models")
-    parser.add_argument("--campaign_year", required=True, help="Year and campaign string (e.g. 'Summer22_2022')")
-    parser.add_argument("--rounds_per_chunk", type=int, default=10,
-                        help="Number of boosting rounds per data chunk")
-    parser.add_argument("--step_size", default="100 MB",
-                        help="Step size for iterating over data (e.g. '100 MB')")
-    parser.add_argument("--max_files", type=int, default=None,
-                        help="Optional: maximum number of ROOT files to process")
+    parser.add_argument(
+        "input",
+        help="Input ROOT file or directory containing ROOT files",
+    )
+    parser.add_argument(
+        "--campaign",
+        required=True,
+        help="Campaign name (e.g. Summer22, Summer23BPix, Prompt25)",
+    )
+    parser.add_argument(
+        "-o",
+        "--output",
+        default="output/bdt",
+        help="Base output directory for models (default: output/bdt)",
+    )
+    parser.add_argument(
+        "--max_files",
+        type=int,
+        default=None,
+        help="Limit number of input ROOT files (for quick tests)",
+    )
+    parser.add_argument(
+        "--n_folds",
+        type=int,
+        default=5,
+        help="Number of folds for K-fold CV (default: 5)",
+    )
+    parser.add_argument(
+        "--tune",
+        action="store_true",
+        help="Run Optuna hyperparameter tuning (requires: pip install optuna)",
+    )
+    parser.add_argument(
+        "--tune_trials",
+        type=int,
+        default=100,
+        help="Number of Optuna trials (default: 100)",
+    )
     args = parser.parse_args()
-
-    # XGBoost parameters.
-    params = {
-        "objective": "binary:logistic",
-        "eval_metric": "auc",
-        "max_depth": 5,
-        "eta": 0.1,
-        "subsample": 0.8,
-        "colsample_bytree": 0.8,
-        "verbosity": 1,
-    }
-
-    run_all_trainings_iterative(
-        args.input_dir, args.output_base, args.campaign_year,
-        params, rounds_per_chunk=args.rounds_per_chunk, step_size=args.step_size,
-        max_files=args.max_files
-    )
+    run_all(args)
 
 
 if __name__ == "__main__":

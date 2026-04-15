@@ -148,8 +148,8 @@ def checkTemplate(h, minVal=1e-5):
 
 def _classify_key(filename):
     if 'TTto2L2Nu' in filename:
-        if 'JESUp' in filename:   return 'mcjesup'
-        if 'JESDown' in filename: return 'mcjesdn'
+        if 'JESUp' in filename or 'JESTotalUp' in filename:   return 'mcjesup'
+        if 'JESDown' in filename or 'JESTotalDown' in filename: return 'mcjesdn'
         if 'JERUp' in filename:   return 'mcjerup'
         if 'JERDown' in filename: return 'mcjerdn'
         if 'MT-175p5' in filename:return 'mcmassup'

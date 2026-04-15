@@ -49,11 +49,13 @@ def plot_and_save_roc_curve(file, output_file="roc_curve.png"):
 def main():
     parser = ArgumentParser()
     parser.add_argument("campaign")
+    parser.add_argument("--basepath", default="output/bdt",
+                        help="Directory containing TMVA BDT ROOT files")
     args = parser.parse_args()
 
     ptordered_classifiers = ['leading', 'subleading', 'others']
     campaign = args.campaign
-    basepath = "output/bdt"
+    basepath = args.basepath
 
     for x in ptordered_classifiers:
         for split in range(2):
