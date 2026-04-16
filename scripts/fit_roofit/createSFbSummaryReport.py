@@ -85,7 +85,8 @@ def buildSFbSummary(inF,title,outDir):
 
 
     #iterate over the results
-    table,plotsToInclude=[],[]
+    table=[]
+    fitPlotsPerWP={}  # keyed by iop -> list of (caption, path) tuples
     for islice in effExpected[1]:
         tablePerOp={}
         print ('Fit information: ' , fitInfo)
@@ -209,6 +210,24 @@ def buildSFbSummary(inF,title,outDir):
                     
             #
 
+            # add pre-fit and post-fit plots for every WP and slice
+            prefitPlotPath = '%s/%s_%d_slice%d_prefit.pdf' % (os.path.dirname(inF), taggerName, iop, islice)
+            postfitPlotPath = '%s/%s_%d_slice%d.pdf' % (os.path.dirname(inF), taggerName, iop, islice)
+            sliceVarRangeTextPlot = '$%3.0f<%s<%3.0f$' % (sliceVarMin, fitInfo['slicevar'], sliceVarMax)
+            if iop not in fitPlotsPerWP:
+                fitPlotsPerWP[iop] = (OPtag, [])
+            if os.path.isfile(prefitPlotPath):
+                fitPlotsPerWP[iop][1].append((
+                    'Pre-fit distributions for the %s discriminator (WP %s) for events with %s.'
+                    % (title, OPtag, sliceVarRangeTextPlot),
+                    prefitPlotPath
+                ))
+            fitPlotsPerWP[iop][1].append((
+                'Post-fit result for the %s discriminator (WP %s) for events with %s. The left (right) panel shows the pass (fail) category defined for events with %s$>$%s.'
+                % (title, OPtag, sliceVarRangeTextPlot, taggerDef[0], taggerDef[iop+1]),
+                postfitPlotPath
+            ))
+
             # fix from now gkole
             # fill table rows
             tablePerOp[iop]=[( '$\\varepsilon_{\\rm b}^{\\rm MC}$' , '$%0.3f \, \pm \, %0.3f$ ' % (effExp,effExpUnc) ),
@@ -236,19 +255,13 @@ def buildSFbSummary(inF,title,outDir):
 
         sliceVarRangeText='$%3.0f<%s<%3.0f$'%(sliceVarMin,fitInfo['slicevar'],sliceVarMax)
         table.append( (sliceVarRangeText, tablePerOp) )
-        plotsToInclude.append( (
-                'Result of the fit to the %s disciminator for events with %s. The left (right) panel shows the pass (fail) category defined for events with %s$>$%s.'
-                % (title,sliceVarRangeText,taggerDef[0],taggerDef[iop+1]),
-                '%s/%s_%d_slice%d.pdf'
-                % (os.path.dirname(inF),taggerName,iop,islice)
-                ) )
 
     #dump to file
     if btvCalib:
         with open('%s/%s_calib.csv'%(outDir,title), 'w') as f : f.write(btvCalib.makeCSV())
         #with open('%s/CSVv2_Kin.csv'%(outDir,title), 'w') as f : f.write(btvCalib.makeCSV())
 
-    return sliceVarName,summaryGrs,table,plotsToInclude
+    return sliceVarName,summaryGrs,table,fitPlotsPerWP
 
 
 """
@@ -443,18 +456,23 @@ def createReport(tableCollection,plotsToInclude,output):
         out.write('\\subsubsection{Figures}\n')
         firstMethod=list(tableCollection[sliceVar].keys())[0]
         if sliceVar in plotsToInclude:
-            iplot=1
+            iplot=0
             print ('sliceVar: ', sliceVar)
             for caption,plot in plotsToInclude[sliceVar]:
-                if iplot%4==0 : out.write('\\clearpage\n')
+                if caption == '__wp_header__':
+                    out.write('\\clearpage\n')
+                    out.write('\\paragraph{%s}\n' % str(plot))
+                    iplot=0
+                    continue
                 out.write('\n')
                 out.write('\\begin{figure}[!htbp]')
                 out.write('\\centering\n')
-                out.write('\\includegraphics[width=0.99\\textwidth]{%s}\n' % str(plot))
-                out.write('\\caption{%s}\n'%str(caption))
+                out.write('\\includegraphics[width=0.85\\textwidth]{%s}\n' % str(plot))
+                out.write('\\caption{\\small %s}\n'%str(caption))
                 out.write('\\end{figure}\n')
                 out.write('\n')
                 iplot+=1
+                if iplot%2==0 : out.write('\\clearpage\n')
     out.write('\\end{document}\n')
 
     # Close TeX file
@@ -494,24 +512,34 @@ def main():
 
 
     allInputs=opt.input.split(',')
-    summaryTable,summaryGr,plotsToInclude={},{},{}
+    summaryTable,summaryGr,fitPlotsPerWP,plotsToInclude={},{},{},{}
     print ("allInputs: ", allInputs)
     for line in allInputs:
         print ("debug 1: ", line)
         title,inF=line.split(':')
         print ('Input file: ', inF)
         print ('title: ', title)
-        sliceVar, effGrs, tables,plots = buildSFbSummary(inF,title,opt.output)
+        sliceVar, effGrs, tables, wpPlots = buildSFbSummary(inF,title,opt.output)
         if not sliceVar in summaryGr:
             summaryGr[sliceVar]={}
             summaryTable[sliceVar]={}
+            fitPlotsPerWP[sliceVar]={}
             plotsToInclude[sliceVar]=[]
 
         summaryGr[sliceVar][title]=effGrs
         summaryTable[sliceVar][title]=tables
-        plotsToInclude[sliceVar]+=plots
+        for iop in wpPlots:
+            if iop not in fitPlotsPerWP[sliceVar]:
+                fitPlotsPerWP[sliceVar][iop] = wpPlots[iop]
+            else:
+                fitPlotsPerWP[sliceVar][iop][1].extend(wpPlots[iop][1])
 
+    # Build plotsToInclude sorted by WP
     for sliceVar in summaryGr:
+        for iop in sorted(fitPlotsPerWP.get(sliceVar, {})):
+            OPtag, plots = fitPlotsPerWP[sliceVar][iop]
+            plotsToInclude[sliceVar].append(('__wp_header__', 'Working point %d (%s)' % (iop, OPtag)))
+            plotsToInclude[sliceVar] += plots
         plotsToInclude[sliceVar] += produceSummaryFigures(sliceVar,summaryGr[sliceVar],opt.output, opt.lumi)
 
     createReport(summaryTable,plotsToInclude,opt.output)
