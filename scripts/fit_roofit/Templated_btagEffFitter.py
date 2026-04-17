@@ -649,6 +649,67 @@ def runSFFits(input_file, var, tagger, taggerDef, lumi, outDir):
                 data.clear()
                 pseudoData.clear()
 
+    # Post-processing: interpolate pathological systematic shifts
+    # A shift is considered pathological if it exceeds 10x the statistical
+    # uncertainty of the SF in that bin.  When detected, replace it with a
+    # linear interpolation from the nearest healthy neighbours (or nearest
+    # neighbour for edge bins).
+    for iop_idx in systUncs:
+        nslices = len(SLICEBINS[SLICEVAR])
+        stat_unc = {islice: sfMeasurements[iop_idx][islice][1] for islice in range(nslices)}
+        for syst in list(systUncs[iop_idx][0].keys()):
+            vals = {islice: systUncs[iop_idx][islice].get(syst, 0.) for islice in range(nslices)}
+            # Identify pathological bins: |shift| > 10 * stat_unc
+            bad = set()
+            for islice in range(nslices):
+                threshold = 10.0 * max(stat_unc[islice], 1e-6)
+                if abs(vals[islice]) > threshold:
+                    bad.add(islice)
+            if not bad:
+                continue
+            good = sorted(set(range(nslices)) - bad)
+            if len(good) < 2:
+                # Not enough healthy bins — fall back to zero (nominal)
+                for islice in bad:
+                    logger.warning(f'Syst {syst}, WP {iop_idx}, slice {islice}: '
+                                   f'pathological shift {vals[islice]:.4f} replaced with 0 '
+                                   f'(insufficient neighbours for interpolation)')
+                    systUncs[iop_idx][islice][syst] = 0.
+                    effUncs[iop_idx][islice][syst] = 0.
+                continue
+            # Build interpolator from healthy bins using pT bin centres
+            good_x = [0.5 * (SLICEBINS[SLICEVAR][i][0] + SLICEBINS[SLICEVAR][i][1]) for i in good]
+            good_y = [vals[i] for i in good]
+            for islice in sorted(bad):
+                x = 0.5 * (SLICEBINS[SLICEVAR][islice][0] + SLICEBINS[SLICEVAR][islice][1])
+                # Find bracketing good neighbours
+                below = [i for i in good if i < islice]
+                above = [i for i in good if i > islice]
+                if below and above:
+                    i_lo, i_hi = below[-1], above[0]
+                    x_lo = 0.5 * (SLICEBINS[SLICEVAR][i_lo][0] + SLICEBINS[SLICEVAR][i_lo][1])
+                    x_hi = 0.5 * (SLICEBINS[SLICEVAR][i_hi][0] + SLICEBINS[SLICEVAR][i_hi][1])
+                    frac = (x - x_lo) / (x_hi - x_lo)
+                    interp = vals[i_lo] + frac * (vals[i_hi] - vals[i_lo])
+                elif below:
+                    interp = vals[below[-1]]  # extrapolate from nearest below
+                else:
+                    interp = vals[above[0]]   # extrapolate from nearest above
+                logger.warning(f'Syst {syst}, WP {iop_idx}, slice {islice}: '
+                               f'pathological shift {vals[islice]:.4f} -> interpolated {interp:.4f} '
+                               f'(stat_unc={stat_unc[islice]:.4f})')
+                systUncs[iop_idx][islice][syst] = interp
+                # Apply same interpolation logic to efficiency uncertainties
+                eff_vals = {i: effUncs[iop_idx][i].get(syst, 0.) for i in range(nslices)}
+                if below and above:
+                    i_lo, i_hi = below[-1], above[0]
+                    eff_interp = eff_vals[i_lo] + frac * (eff_vals[i_hi] - eff_vals[i_lo])
+                elif below:
+                    eff_interp = eff_vals[below[-1]]
+                else:
+                    eff_interp = eff_vals[above[0]]
+                effUncs[iop_idx][islice][syst] = eff_interp
+
     # Save results
     cache = f'{outDir}/{var}_{tagger}_fits.pck'
     with open(cache, 'wb') as cachefile:
