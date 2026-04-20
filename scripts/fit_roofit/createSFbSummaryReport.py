@@ -168,7 +168,7 @@ def buildSFbSummary(inF,title,outDir):
                 # print (100*"=")
                 sfbUncUp = systUncs[iop][islice][syst+'up']
                 sfbUncDn = systUncs[iop][islice][syst+'dn']
-                sfbSystUnc = 0.5*(math.fabs(sfbUncUp)+math.fabs(sfbUncDn))
+                sfbSystUncSingle = 0.5*(math.fabs(sfbUncUp)+math.fabs(sfbUncDn))
                 #systTable.append( ('~~~{\\small \\it %s}'%syst,'${\\small %.1g / %.1g }$'%(sfbUncUp,sfbUncDn)) )
                 systTable.append( ('~~~{\\small %s}'%syst,'${ %.3f / %.3f }$'%(sfbUncUp,sfbUncDn)) )
                 # sfbSystUnc=math.sqrt(sfbSystUnc)
@@ -200,11 +200,11 @@ def buildSFbSummary(inF,title,outDir):
                     # btvCalib.addEntry(entry)
                     
                     btvCalibParams = ROOT.BTagEntry.Parameters(OPtag,'kinfit','up_'+syst,5,0,2.5,sliceVarMin,sliceVarMax,0,1) 
-                    entry = ROOT.BTagEntry(str(sfb+sfbSystUnc),btvCalibParams)
+                    entry = ROOT.BTagEntry(str(sfb+sfbSystUncSingle),btvCalibParams)
                     btvCalib.addEntry(entry)
                     
                     btvCalibParams = ROOT.BTagEntry.Parameters(OPtag,'kinfit','down_'+syst,5,0,2.5,sliceVarMin,sliceVarMax,0,1) 
-                    entry = ROOT.BTagEntry(str(sfb-sfbSystUnc),btvCalibParams)
+                    entry = ROOT.BTagEntry(str(sfb-sfbSystUncSingle),btvCalibParams)
                     btvCalib.addEntry(entry)
                     
                     
