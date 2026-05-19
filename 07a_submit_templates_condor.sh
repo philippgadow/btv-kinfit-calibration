@@ -69,8 +69,8 @@ def classify(fn):
     if "TTto2L2Nu" in fn:
         if "JESUp" in fn or "JESTotalUp" in fn:   return "mcjesup"
         if "JESDown" in fn or "JESTotalDown" in fn: return "mcjesdn"
-        if "JERUp" in fn:   return "mcjerup"
-        if "JERDown" in fn: return "mcjerdn"
+        if "JERUp" in fn or "JERTotalUp" in fn:   return "mcjerup"
+        if "JERDown" in fn or "JERTotalDown" in fn: return "mcjerdn"
         if "MT-175p5" in fn: return "mcmassup"
         if "MT-171p5" in fn: return "mcmassdn"
         if "TuneCP5Up" in fn:  return "mctuneup"

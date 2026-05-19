@@ -17,10 +17,23 @@ CAMPAIGN=Prompt25; YEAR=2025; CAMPAIGN_MC=Summer24; YEAR_MC=2024
 # CAMPAIGN=2017-UL; YEAR=2017; CAMPAIGN_MC=2017-UL; YEAR_MC=2017
 # CAMPAIGN=2018-UL; YEAR=2018; CAMPAIGN_MC=2018-UL; YEAR_MC=2018
 
-# Maximum number of concurrent jobs
+# Maximum number of concurrent local jobs (only used when USE_HTCONDOR=false)
 NJOBS=${NJOBS:-4}
 
+# Set to true to submit all jobs via HTCondor instead of running locally
+USE_HTCONDOR=${USE_HTCONDOR:-true}
+
 source 000_common.sh
+
+# ── HTCondor path ────────────────────────────────────────────────────────────
+if $USE_HTCONDOR; then
+  echo ">>> Using HTCondor for BDT application …"
+  export CAMPAIGN YEAR CAMPAIGN_MC YEAR_MC
+  bash 06a_submit_bdt_condor.sh
+  exit $?
+fi
+
+echo ">>> Running BDT application locally (NJOBS=${NJOBS}) …"
 
 # MC sample name differs between Run 2 (13 TeV) and Run 3 (13.6 TeV)
 if [[ "$CAMPAIGN" == *"-UL" ]]; then
@@ -122,7 +135,7 @@ apply_bdt "$BASEDIR_MC" "${TT_SAMPLE}_None_BDT.root"
 #   JERC_reduced → JESRegrouped_*  (added below)
 #   all          → same as JERC_reduced
 # We try both JESTotal and plain JES; only existing dirs are kept.
-SYSTEMATICS=("JERDown" "JERUp")
+SYSTEMATICS=("JERTotalDown" "JERTotalUp")
 for _JES_PREFIX in "JESTotal" "JES"; do
   for _DIR in "${_JES_PREFIX}Down" "${_JES_PREFIX}Up"; do
     if [[ -d "${BASEDIR_ARRAYS_MC}/${_DIR}/${TT_SAMPLE}" ]]; then

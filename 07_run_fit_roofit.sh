@@ -58,13 +58,14 @@
   BASEDIR_FIT="${BASEDIR_ARRAYS_BDT}/${CAMPAIGN}_${YEAR}_xgboost"
 
   OUTPUTDIR="output/fit_results/${CAMPAIGN}_${YEAR}"
-  mkdir -p "$BASEDIR_FIT" "$OUTPUTDIR"
+  SCALEFACTOR_DIR="output/scale_factors/${CAMPAIGN}_${YEAR}/${TAGGER_SHORT}_roofit"
+  mkdir -p "$BASEDIR_FIT" "$OUTPUTDIR" "$SCALEFACTOR_DIR"
 
   # Clean up compiled artefacts (ignore errors if globs don't match)
   rm -f scripts/fit_roofit/*.pcm scripts/fit_roofit/*.so scripts/fit_roofit/*.d 2>/dev/null || true
 
-  # Count event yields
-  # TODO: update paths in my_config.yaml
+  # # Count event yields
+  # # TODO: update paths in my_config.yaml
   "$PY" scripts/fit_roofit/getTotalEventWeigths.py \
     "${OUTPUTDIR}/eventyields_${CAMPAIGN}_${YEAR}.yaml" \
     --config my_config.yaml
@@ -82,8 +83,7 @@
   # to create them serially in-process.
   # RECYCLE_FLAG=""
   RECYCLE_FLAG="--recycleTemplates"
-  if ! $USE_HTCONDOR; then
-    TEMPLATE_FILE="$OUTPUTDIR/fit_templates_${TAGGER_KEY}.root"
+  if ! $USE_HTCONDOR; then    TEMPLATE_FILE="$OUTPUTDIR/fit_templates_${TAGGER_KEY}.root"
     if [[ ! -f "$TEMPLATE_FILE" ]]; then
       echo ">>> No existing templates found – will create them serially …"
       RECYCLE_FLAG=""
@@ -104,13 +104,13 @@
   # "$PY" scripts/fit_roofit/createSFbSummaryReport.py -i "kin":output/fit_results/${CAMPAIGN}_${YEAR}/kindisc_btagPNetB_fits.pck -o output/scale_factors/${CAMPAIGN}_${YEAR}/PNet --lumi "$LUMI"
   "$PY" scripts/fit_roofit/createSFbSummaryReport.py \
     -i "kin":output/fit_results/${CAMPAIGN}_${YEAR}/kindisc_${TAGGER_KEY}_fits.pck \
-    -o output/scale_factors/${CAMPAIGN}_${YEAR}/${TAGGER_SHORT} \
+    -o "$SCALEFACTOR_DIR" \
     --lumi "$LUMI"
 
   # Convert CSV to POG JSON
   "$PY" scripts/fit_roofit/csv2jsonpog.py \
-    output/scale_factors/${CAMPAIGN}_${YEAR}/${TAGGER_SHORT}/kin_calib.csv \
-    output/scale_factors/${CAMPAIGN}_${YEAR}/${TAGGER_SHORT}/${CORR_NAME}_v0.json \
+    "$SCALEFACTOR_DIR/kin_calib.csv" \
+    "$SCALEFACTOR_DIR/${CORR_NAME}_v0.json" \
     --tagger "${TAGGER_SHORT%%B}" \
     --era "${YEAR}_${CAMPAIGN}" \
     --corr-name "${CORR_NAME}" \
@@ -127,8 +127,8 @@
   # Plot SFs for several working points
   for wp in L M T XT XXT; do
     "$PY" scripts/fit_roofit/plot_sf_from_json.py \
-      output/scale_factors/${CAMPAIGN}_${YEAR}/${TAGGER_SHORT}/${CORR_NAME}_v0.json \
-      --out "output/scale_factors/${CAMPAIGN}_${YEAR}/${TAGGER_SHORT}/plot_sf_${wp}.png" \
+      "$SCALEFACTOR_DIR/${CORR_NAME}_v0.json" \
+      --out "$SCALEFACTOR_DIR/plot_sf_${wp}.png" \
       --corr-name-contains "kinfit" \
       --wp "$wp" \
       --flavor "5" \

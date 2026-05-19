@@ -107,8 +107,14 @@ def buildSFbSummary(inF,title,outDir):
                 if len(syst)==0 : continue
                 if syst.endswith('dn') : continue
                 syst=syst[:-2]
-                effUncUp = effsystUncs[iop][islice][syst+'up']
-                effUncDn = effsystUncs[iop][islice][syst+'dn']
+                effUncUp = effsystUncs[iop][islice].get(syst+'up', None)
+                effUncDn = effsystUncs[iop][islice].get(syst+'dn', None)
+                if effUncUp is None and effUncDn is None:
+                    continue
+                if effUncUp is None:
+                    effUncUp = effUncDn
+                if effUncDn is None:
+                    effUncDn = effUncUp
                 effSystUnc += (0.5*(math.fabs(effUncUp)+math.fabs(effUncDn)))**2
             effSystUnc = math.sqrt(effSystUnc)
             effTotalUnc=math.sqrt(effObsUnc**2+effSystUnc**2)
@@ -117,8 +123,14 @@ def buildSFbSummary(inF,title,outDir):
                 if len(syst)==0 : continue
                 if syst.endswith('dn') : continue
                 syst=syst[:-2]
-                sfbUncUp = systUncs[iop][islice][syst+'up']
-                sfbUncDn = systUncs[iop][islice][syst+'dn']
+                sfbUncUp = systUncs[iop][islice].get(syst+'up', None)
+                sfbUncDn = systUncs[iop][islice].get(syst+'dn', None)
+                if sfbUncUp is None and sfbUncDn is None:
+                    continue
+                if sfbUncUp is None:
+                    sfbUncUp = sfbUncDn
+                if sfbUncDn is None:
+                    sfbUncDn = sfbUncUp
                 sfbSystUnc += (0.5*(math.fabs(sfbUncUp)+math.fabs(sfbUncDn)))**2
             sfbSystUnc=math.sqrt(sfbSystUnc)
             sfbTotalUnc=math.sqrt(sfbStatUnc**2+sfbSystUnc**2)
@@ -166,8 +178,14 @@ def buildSFbSummary(inF,title,outDir):
                 # print (100*"=")
                 print ("syst_name: ", syst)
                 # print (100*"=")
-                sfbUncUp = systUncs[iop][islice][syst+'up']
-                sfbUncDn = systUncs[iop][islice][syst+'dn']
+                sfbUncUp = systUncs[iop][islice].get(syst+'up', None)
+                sfbUncDn = systUncs[iop][islice].get(syst+'dn', None)
+                if sfbUncUp is None and sfbUncDn is None:
+                    continue
+                if sfbUncUp is None:
+                    sfbUncUp = sfbUncDn
+                if sfbUncDn is None:
+                    sfbUncDn = sfbUncUp
                 sfbSystUncSingle = 0.5*(math.fabs(sfbUncUp)+math.fabs(sfbUncDn))
                 #systTable.append( ('~~~{\\small \\it %s}'%syst,'${\\small %.1g / %.1g }$'%(sfbUncUp,sfbUncDn)) )
                 systTable.append( ('~~~{\\small %s}'%syst,'${ %.3f / %.3f }$'%(sfbUncUp,sfbUncDn)) )
@@ -222,11 +240,12 @@ def buildSFbSummary(inF,title,outDir):
                     % (title, OPtag, sliceVarRangeTextPlot),
                     prefitPlotPath
                 ))
-            fitPlotsPerWP[iop][1].append((
-                'Post-fit result for the %s discriminator (WP %s) for events with %s. The left (right) panel shows the pass (fail) category defined for events with %s$>$%s.'
-                % (title, OPtag, sliceVarRangeTextPlot, taggerDef[0], taggerDef[iop+1]),
-                postfitPlotPath
-            ))
+            if os.path.isfile(postfitPlotPath):
+                fitPlotsPerWP[iop][1].append((
+                    'Post-fit result for the %s discriminator (WP %s) for events with %s. The left (right) panel shows the pass (fail) category defined for events with %s$>$%s.'
+                    % (title, OPtag, sliceVarRangeTextPlot, taggerDef[0], taggerDef[iop+1]),
+                    postfitPlotPath
+                ))
 
             # fix from now gkole
             # fill table rows

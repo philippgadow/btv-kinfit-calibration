@@ -22,6 +22,10 @@
 # CAMPAIGN=Summer24
 # YEAR=2024
 
+# 2022 preEE
+# CAMPAIGN=Summer22
+# YEAR=2022
+
 # 2025
 CAMPAIGN=Prompt25
 YEAR=2025
@@ -63,13 +67,14 @@ if [ $RUN_DATA -eq 1 ]; then
         --chunk=200000 --retries=25 --fsize=50 --index=0,0 --skipbadfiles --skip-structure-validation
 fi
 
-# MAIN MC + JES/JER variations
+# MAIN MC + JES/JER variations + ttbar systematics
 RUN_MC=0
 if [ $RUN_MC -eq 1 ]; then
     python runner.py --wf $WORKFLOW \
         --json metadata/${CAMPAIGN}/MC_${CAMPAIGN}_${YEAR}_sf_ttdilep_kin.json  --campaign ${CAMPAIGN} --year ${YEAR} \
-        --isSyst=JERC_total --voms=${GRID_PROXY} --skipbadfiles --executor=dask/condor \
-        --workers=1 --scaleout=${NJOBS} --memory=8.0 --disk=4 --isArray \
+        --isSyst=JEC_total --voms=${GRID_PROXY} --skipbadfiles --executor=dask/condor \
+        --workers=1 --scaleout=${NJOBS} --memory=16.0 --disk=4 --isArray \
+        --ttbar-reweights full \
         --chunk=200000 --retries=25 --fsize=50 --index=0,0 --skip-structure-validation
 fi
 
