@@ -143,6 +143,9 @@ echo ""
 echo ">>> Step 1: Creating Combine datacards ..."
 (
   unset PYTHONHOME PYTHONPATH LD_LIBRARY_PATH ROOTSYS
+  unset CMSSW_BASE CMSSW_VERSION SCRAM_ARCH CMS_PATH CMSSW_RELEASE_BASE
+  unset ROOT_INCLUDE_PATH BOOST_ROOT HEPMC_ROOT
+  export PATH=/usr/bin:/bin
   set +u; source "$LCG_SETUP"; set -u
   "$LCG_PY" scripts/fit_combine/create_datacards.py \
     -i "$TEMPLATE_FILE" \
@@ -172,6 +175,15 @@ python3 scripts/fit_combine/run_combine_fit.py \
   --pdf-mode "$PDF_MODE" \
   $DIAG_FLAG
 
+# Recompute syst impacts via pure-Python exclusive-impact method
+# (avoids profiling inflation when Combine NPs absorb Gaussian-penalty shifts)
+echo ""
+echo ">>> Step 2b: Recomputing systematic impacts (exclusive-impact method) ..."
+python3 scripts/fit_combine/compute_syst_impacts.py \
+  --dcdir "$DCDIR" \
+  --fitdir "$FITDIR" \
+  --nwp "$NWP"
+
 # ----------------------------------------------------------
 # Step 3: Harvest results into pickle (pure Python, no ROOT)
 # ----------------------------------------------------------
@@ -192,6 +204,9 @@ echo ""
 echo ">>> Step 4: Generating SF summary report ..."
 (
   unset PYTHONHOME PYTHONPATH LD_LIBRARY_PATH ROOTSYS
+  unset CMSSW_BASE CMSSW_VERSION SCRAM_ARCH CMS_PATH CMSSW_RELEASE_BASE
+  unset ROOT_INCLUDE_PATH BOOST_ROOT HEPMC_ROOT
+  export PATH=/usr/bin:/bin
   set +u; source "$LCG_SETUP"; set -u
   PY="$LCG_PY"
 

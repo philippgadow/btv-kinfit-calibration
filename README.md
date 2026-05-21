@@ -51,7 +51,7 @@ source 03_run_sf_ttbar_kin_runner.sh
 source 04_plot_sf_ttbar_kin.sh
 source 05_train_bdt_tmva.sh       # or: source 05_train_bdt_xgboost.sh
 source 06_apply_bdt_tmva.sh       # or: source 06_apply_bdt_xgboost.sh
-bash 07_run_fit.sh
+bash 07_run_fit_roofit.sh         # or: bash 07_run_fit_combine.sh
 ```
 
 **Run 2 vs Run 3 differences:** The scripts automatically handle era-dependent configuration such as the tagger (DeepJet for Run 2 UL, UParTAK4 for Run 3), the tt̄ sample name (`TTTo2L2Nu` at 13 TeV vs `TTto2L2Nu` at 13.6 TeV), and cross-sections.
@@ -78,6 +78,8 @@ source 01_run_sf_ttbar_kin_localtest.sh
 It copies a configuration file with few datasets of 2022 data and ttbar MC into the metadata directory, sets up a grid proxy, and defines the workflow to run.
 It then calls runner.py with parameters specifying the workflow, configuration, campaign, year, and grid credentials. The run uses four workers, processes up to ten events, enables all systematics, and overwrites previous outputs.
 
+The `TTBAR_REWEIGHTS` variable (default: `full`) controls which tt̄ reweighting corrections are applied. `full` enables all per-event reweights including the ML-based hdamp reweighting; use `partial` to skip the hdamp ML weights (e.g. when running without the ONNX model).
+
 ### 02. Get filelists for full workflow
 
 This command fetches the full filelists:
@@ -102,6 +104,8 @@ This script submits BTVNanoCommissioning production jobs for a chosen campaign a
 It first selects the target campaign (any of the supported campaigns listed above, including Run 2 UL eras), then copies the corresponding metadata into the package.
 You can control the cluster scale with `NJOBS`, and the script sets memory, disk, chunk size, retries, and file size limits for robust execution.
 Within `BTVNanoCommissioning`, it runs four blocks that you can toggle with `RUN_DATA`, `RUN_MC`, `RUN_MINOR_MC`, and `RUN_SYST_MC`. These launch data jobs, the main MC with full systematics, minor MC samples, and alternative systematic MC samples. All runs point to the correct JSONs under `metadata/<CAMPAIGN>`, pass the campaign and year, supply the proxy path, and use array execution with HTCondor scaling.
+
+The `RUN_MC` block passes `--ttbar-reweights full`, which enables all per-event tt̄ reweighting corrections on the nominal MC, including the ML-based hdamp weight (`hdampML_weight`) and its up/down variations. The `RUN_SYST_MC` block processes the dedicated alternative MC samples (tune, top mass, hdamp) without reweights (`--isSyst=False`).
 
 **Note:** The Summer24 array output of this task (as of 07.10.2025, without lepton corrections) has been replicated at
 
@@ -183,14 +187,21 @@ The alternative MC sample names differ between Run 2 and Run 3 and are automatic
 This command schedules the scale factor extraction with a template fit based on the BDT score as a discriminant:
 
 ```bash
-bash 07_run_fit.sh
+bash 07_run_fit_roofit.sh    # RooFit-based fitter (default)
+bash 07_run_fit_combine.sh   # Combine-based fitter (alternative)
 ```
+
+> **Note:** The Combine fitter requires a CMSSW area with `HiggsAnalysis/CombinedLimit` installed. The script auto-sets this up in `cmssw_combine/` on first run (not tracked by git).
 
 This script runs the full kinematic fit and scale factor production chain inside an LCG ROOT environment. It selects a campaign, year, and integrated luminosity, prepares output folders, removes stale compiled artifacts, then calls the templated fitter to build templates and perform the fits.
 
 The tagger configuration is automatically determined from the campaign:
 - **Run 2 UL:** DeepJet (`btagDeepFlavB`), correction name `DeepFlav_kinfit`
 - **Run 3:** UParTAK4 (`btagUParTAK4B`), correction name `UParTAK4_kinfit`
+
+Two important fitter options are configured at the top of the script:
+- **`--hdamp-source weight`** (default): uses the ML-predicted per-event hdamp reweighting factors (`weight_syst_hdampMLUp/Down`) from the nominal MC instead of running separate template jobs for the dedicated hdamp samples. Set to `sample` to fall back to the dedicated Hdamp-158/418 MC samples.
+- **`--pdf-mode combined`** (default): uses the combined PDF+αs uncertainty (`PDFaS`) as a single nuisance parameter. Set to `split` to treat PDF and αs variations independently.
 
 #### Template creation: serial vs HTCondor
 

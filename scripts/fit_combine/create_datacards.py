@@ -1,0 +1,347 @@
+#!/usr/bin/env python3
+"""
+Create CMS Combine datacards and shape files from the RooFit template ROOT file.
+
+For each (WP, pT-slice), produces:
+  - A shapes ROOT file with pass/fail histograms for b, nonb (=c+other), data_obs
+  - A text datacard referencing the shapes and defining the SF_b rate parameter
+
+The fit model mirrors the RooFit approach:
+  - Two categories: pass and fail
+  - Two processes: b (signal-like, index 0) and nonb (c+other, index 1)
+  - POI: SF_b implemented via rateParam with pass/fail linkage through MC efficiency
+  - Shape systematics from alternative templates
+"""
+import argparse
+import json
+import os
+import sys
+
+
+SLICEBINS = [(30, 50), (50, 70), (70, 100), (100, 140), (140, 200), (200, 300), (300, 600)]
+
+# Base systematics always included
+_SYST_PAIRS_BASE = [
+    ('pileup',          'pileupup',          'pileupdn'),
+    ('jes',             'jesup',             'jesdn'),
+    ('jer',             'jerup',             'jerdn'),
+    ('mass',            'massup',            'massdn'),
+    ('tune',            'tuneup',            'tunedn'),
+    ('isrDef',          'isrDefup',          'isrDefdn'),
+    ('fsrDef',          'fsrDefup',          'fsrDefdn'),
+    ('muR',             'muRup',             'muRdn'),
+    ('muF',             'muFup',             'muFdn'),
+    ('toppt',           'topptup',           'topptdn'),
+    ('bfragBL',         'bfragBLup',         'bfragBLdn'),
+    ('bfragPeterson',   'bfragPetersonup',   'bfragPetersondn'),
+    ('bdecay',          'bdecayup',          'bdecaydn'),
+    ('cfragBL',         'cfragBLup',         'cfragBLdn'),
+    ('cfragPeterson',   'cfragPetersonup',   'cfragPetersondn'),
+    ('cdecay',          'cdecayup',          'cdecaydn'),
+]
+
+# hdamp: sample-based (dedicated MC) or weight-based (hdampML)
+_SYST_HDAMP_SAMPLE = [('hdamp',    'hdampup',    'hdampdn')]
+_SYST_HDAMP_WEIGHT = [('hdamp',    'hdampup',    'hdampdn')]  # same names, templates from nominal MC
+
+# PDF: combined PDFaS envelope or split PDF + aS
+_SYST_PDF_COMBINED = [('PDFaS',    'PDFaSup',    'PDFaSdn')]
+_SYST_PDF_SPLIT    = [('PDF',      'PDFup',      'PDFdn'),
+                      ('aS',       'aSup',       'aSdn')]
+
+# Active list — overridden in main() based on CLI flags
+SYST_PAIRS = _SYST_PAIRS_BASE + _SYST_HDAMP_SAMPLE + _SYST_PDF_COMBINED
+
+
+
+def get_hist(f, name, lumi=1.0):
+    """Get histogram, optionally scale, return clone."""
+    h = f.Get(name)
+    if not h:
+        return None
+    h = h.Clone()
+    h.SetDirectory(0)
+    if lumi != 1.0:
+        h.Scale(lumi)
+    return h
+
+
+def merge_c_other(f, status, wp, islice, syst, lumi):
+    """Merge c and other flavours into a single 'nonb' template."""
+    c_name = f'c_{status}{wp}_slice{islice}{syst}'
+    o_name = f'other_{status}{wp}_slice{islice}{syst}'
+    hc = get_hist(f, c_name, lumi)
+    ho = get_hist(f, o_name, lumi)
+    if hc is None and ho is None:
+        return None
+    if hc is not None and ho is not None:
+        hc.Add(ho)
+        return hc
+    return hc if hc is not None else ho
+
+
+def normalise_shape(h_var, h_nom):
+    """Scale varied template to match nominal integral (shape-only normalisation)."""
+    if h_var is None or h_nom is None:
+        return h_var
+    nom_int = h_nom.Integral()
+    var_int = h_var.Integral()
+    if nom_int > 0 and var_int > 0:
+        h_var.Scale(nom_int / var_int)
+    return h_var
+
+
+def ensure_positive(h):
+    """Replace zero/negative bins with a tiny value to keep Combine happy."""
+    if h is None:
+        return h
+    for ib in range(0, h.GetNbinsX() + 2):
+        if h.GetBinContent(ib) <= 0:
+            h.SetBinContent(ib, 1e-6)
+            h.SetBinError(ib, 1e-6)
+    return h
+
+
+def create_datacard(template_file, tagger, wp, islice, lumi, outdir):
+    """
+    Create a Combine datacard + shapes file for one (WP, pT-slice).
+
+    The model:
+      - pass category: b rate = N_b_pass * SF_b,  nonb rate = N_nonb_pass (fixed or with SF_nonb)
+      - fail category: b rate = N_b_fail * (1 - SF_b * eff_b) / (1 - eff_b),
+                        nonb rate = N_nonb_fail (fixed)
+      where eff_b = N_b_pass / (N_b_pass + N_b_fail) from MC.
+
+    In Combine, we implement this with rateParam formulae.
+    """
+    f = ROOT.TFile.Open(template_file, 'READ')
+    if not f or f.IsZombie():
+        raise RuntimeError(f'Cannot open {template_file}')
+
+    pt_lo, pt_hi = SLICEBINS[islice]
+    tag = f'wp{wp}_slice{islice}'
+    os.makedirs(outdir, exist_ok=True)
+
+    # --- Collect nominal templates ---
+    templates = {}
+    for status in ['pass', 'fail']:
+        b_name = f'b_{status}{wp}_slice{islice}'
+        d_name = f'data_{status}{wp}_slice{islice}'
+
+        templates[f'{status}_b'] = get_hist(f, b_name, 1.0)
+        templates[f'{status}_nonb'] = merge_c_other(f, status, wp, islice, '', 1.0)
+        templates[f'{status}_data_obs'] = get_hist(f, d_name)
+
+        if templates[f'{status}_b'] is None:
+            raise RuntimeError(f'Missing histogram {b_name}')
+        if templates[f'{status}_data_obs'] is None:
+            raise RuntimeError(f'Missing histogram {d_name}')
+
+    # Compute MC b-efficiency for the pass/fail linkage
+    n_b_pass = templates['pass_b'].Integral()
+    n_b_fail = templates['fail_b'].Integral()
+    n_nonb_pass = templates['pass_nonb'].Integral() if templates['pass_nonb'] else 0
+    n_nonb_fail = templates['fail_nonb'].Integral() if templates['fail_nonb'] else 0
+    eff_b = n_b_pass / (n_b_pass + n_b_fail) if (n_b_pass + n_b_fail) > 0 else 0.5
+    n_data_pass = float(templates['pass_data_obs'].Integral())
+    n_data_fail = float(templates['fail_data_obs'].Integral())
+
+    # Normalise total MC to data with a single global factor applied to both pass and fail.
+    # Separate per-category normalisation would destroy the pass/fail ratio that constrains SF_b.
+    mc_total = n_b_pass + n_nonb_pass + n_b_fail + n_nonb_fail
+    data_total = n_data_pass + n_data_fail
+    global_sf = (data_total / mc_total) if mc_total > 0 else 1.0
+
+    for key in ['pass_b', 'pass_nonb', 'fail_b', 'fail_nonb']:
+        if templates.get(key):
+            templates[key].Scale(global_sf)
+
+    # --- Collect systematic templates ---
+    syst_templates = {}
+    for syst_name, syst_up, syst_dn in SYST_PAIRS:
+        for status in ['pass', 'fail']:
+            # b templates
+            for var_label, var_suff in [('Up', syst_up), ('Down', syst_dn)]:
+                b_var = get_hist(f, f'b_{status}{wp}_slice{islice}{var_suff}', 1.0)
+                b_nom = templates[f'{status}_b']
+                b_var = normalise_shape(b_var, b_nom)
+                b_var = ensure_positive(b_var)
+                key = f'{status}_b_{syst_name}{var_label}'
+                syst_templates[key] = b_var
+
+                # nonb templates
+                nonb_var = merge_c_other(f, status, wp, islice, var_suff, 1.0)
+                nonb_nom = templates[f'{status}_nonb']
+                nonb_var = normalise_shape(nonb_var, nonb_nom)
+                nonb_var = ensure_positive(nonb_var)
+                syst_templates[f'{status}_nonb_{syst_name}{var_label}'] = nonb_var
+
+    # Recompute normalisations after scaling
+    n_b_pass = templates['pass_b'].Integral()
+    n_b_fail = templates['fail_b'].Integral()
+    n_nonb_pass = templates['pass_nonb'].Integral() if templates['pass_nonb'] else 0
+    n_nonb_fail = templates['fail_nonb'].Integral() if templates['fail_nonb'] else 0
+
+    f.Close()
+
+    # Ensure positive nominal templates
+    for key in templates:
+        if 'data_obs' not in key:
+            templates[key] = ensure_positive(templates[key])
+
+    # --- Write shapes ROOT file ---
+    shapes_path = os.path.join(outdir, f'shapes_{tag}.root')
+    fout = ROOT.TFile.Open(shapes_path, 'RECREATE')
+
+    for status in ['pass', 'fail']:
+        fout.mkdir(status)
+        fout.cd(status)
+
+        # data_obs
+        h = templates[f'{status}_data_obs'].Clone('data_obs')
+        h.Write()
+
+        # nominal b and nonb
+        for proc in ['b', 'nonb']:
+            h = templates[f'{status}_{proc}']
+            if h:
+                hout = h.Clone(proc)
+                hout.Write()
+
+        # systematic variations
+        for syst_name, _, _ in SYST_PAIRS:
+            for proc in ['b', 'nonb']:
+                for var_label in ['Up', 'Down']:
+                    key = f'{status}_{proc}_{syst_name}{var_label}'
+                    h = syst_templates.get(key)
+                    if h:
+                        hout = h.Clone(f'{proc}_{syst_name}{var_label}')
+                        hout.Write()
+
+    fout.Close()
+
+    # --- Write text datacard ---
+    dc_path = os.path.join(outdir, f'datacard_{tag}.txt')
+    shapes_basename = os.path.basename(shapes_path)
+
+    with open(dc_path, 'w') as dc:
+        dc.write(f'# Datacard for {tagger} WP{wp} pT=[{pt_lo},{pt_hi}] GeV\n')
+        dc.write(f'# MC b-efficiency: {eff_b:.6f}\n')
+        dc.write('imax 2\n')
+        dc.write('jmax 1\n')
+        dc.write('kmax *\n')
+        dc.write('-' * 60 + '\n')
+
+        # Shapes
+        for status in ['pass', 'fail']:
+            dc.write(f'shapes * {status} {shapes_basename} {status}/$PROCESS {status}/$PROCESS_$SYSTEMATIC\n')
+
+        dc.write('-' * 60 + '\n')
+
+        # Observation
+        n_data_pass = int(templates['pass_data_obs'].Integral())
+        n_data_fail = int(templates['fail_data_obs'].Integral())
+        dc.write(f'bin          pass    fail\n')
+        dc.write(f'observation  {n_data_pass}  {n_data_fail}\n')
+
+        dc.write('-' * 60 + '\n')
+
+        # Processes
+        dc.write(f'bin          pass   pass   fail   fail\n')
+        dc.write(f'process      b      nonb   b      nonb\n')
+        dc.write(f'process      0      1      0      1\n')
+        dc.write(f'rate         {n_b_pass:.4f}  {n_nonb_pass:.4f}  {n_b_fail:.4f}  {n_nonb_fail:.4f}\n')
+
+        dc.write('-' * 60 + '\n')
+
+        # Shape systematics
+        for syst_name, _, _ in SYST_PAIRS:
+            # Check that at least one variation exists
+            has_any = False
+            entries = []
+            for status in ['pass', 'fail']:
+                for proc in ['b', 'nonb']:
+                    key_up = f'{status}_{proc}_{syst_name}Up'
+                    key_dn = f'{status}_{proc}_{syst_name}Down'
+                    if syst_templates.get(key_up) is not None and syst_templates.get(key_dn) is not None:
+                        entries.append('1')
+                        has_any = True
+                    else:
+                        entries.append('-')
+            if has_any:
+                dc.write(f'{syst_name:20s} shape  {" ".join(entries)}\n')
+
+        dc.write('-' * 60 + '\n')
+        # Note: SF_b pass/fail scaling is handled by the SFbModel physics model.
+        # Use: text2workspace.py datacard.txt -P sfb_model:SFbModel --PO eff_b=<val>
+
+    # Save metadata for the harvester
+    meta = {
+        'wp': wp, 'islice': islice, 'pt_lo': pt_lo, 'pt_hi': pt_hi,
+        'eff_b_mc': eff_b,
+        'n_b_pass': n_b_pass, 'n_b_fail': n_b_fail,
+        'n_nonb_pass': n_nonb_pass, 'n_nonb_fail': n_nonb_fail,
+        'n_data_pass': n_data_pass, 'n_data_fail': n_data_fail,
+        'tagger': tagger,
+        'datacard': dc_path, 'shapes': shapes_path,
+    }
+    meta_path = os.path.join(outdir, f'meta_{tag}.json')
+    with open(meta_path, 'w') as mf:
+        json.dump(meta, mf, indent=2)
+
+    print(f'  Created {dc_path}  (eff_b={eff_b:.4f})')
+    return dc_path, meta
+
+
+def main():
+    import ROOT  # defer import so constants can be imported without ROOT
+    globals()['ROOT'] = ROOT  # make ROOT available in module-level functions
+    ROOT.gROOT.SetBatch(True)
+    ROOT.TH1.AddDirectory(False)
+
+    parser = argparse.ArgumentParser(description='Create Combine datacards from template ROOT file')
+    parser.add_argument('-i', '--input', required=True, help='Input template ROOT file')
+    parser.add_argument('-t', '--tagger', required=True, help='Tagger name, e.g. btagUParTAK4B')
+    parser.add_argument('-n', '--nwp', type=int, default=5, help='Number of working points')
+    parser.add_argument('-l', '--lumi', type=float, required=True, help='Integrated luminosity (pb^-1)')
+    parser.add_argument('-o', '--outdir', required=True, help='Output directory for datacards')
+    parser.add_argument('--hdamp-source', dest='hdamp_source', default='weight',
+                        choices=['sample', 'weight', 'both'],
+                        help='Source of hdamp uncertainty: "sample" uses dedicated MC samples, '
+                             '"weight" uses the hdampML event weight from nominal MC, '
+                             '"both" applies both simultaneously. Default: weight.')
+    parser.add_argument('--pdf-mode', dest='pdf_mode', default='combined',
+                        choices=['combined', 'split'],
+                        help='Treatment of PDF+aS uncertainties: "combined" uses the single '
+                             'PDFaS envelope, "split" uses separate PDF and aS variations. '
+                             'Default: combined.')
+    args = parser.parse_args()
+
+    # Build active SYST_PAIRS from flags
+    global SYST_PAIRS
+    SYST_PAIRS = list(_SYST_PAIRS_BASE)
+    if args.hdamp_source in ('sample', 'both'):
+        SYST_PAIRS += _SYST_HDAMP_SAMPLE
+    if args.hdamp_source in ('weight', 'both'):
+        # Weight-based hdamp uses the same pair names ('hdampup'/'hdampdn') — templates
+        # are filled from the nominal MC file via the weight branches by the template step.
+        if _SYST_HDAMP_WEIGHT[0] not in SYST_PAIRS:
+            SYST_PAIRS += _SYST_HDAMP_WEIGHT
+    SYST_PAIRS += _SYST_PDF_SPLIT if args.pdf_mode == 'split' else _SYST_PDF_COMBINED
+
+    print(f'Creating datacards from {args.input}')
+    print(f'Tagger: {args.tagger}, NWP: {args.nwp}, Lumi: {args.lumi}')
+    print(f'hdamp source: {args.hdamp_source}, PDF mode: {args.pdf_mode}')
+    print(f'Active systematics: {[s[0] for s in SYST_PAIRS]}')
+
+    for wp in range(1, args.nwp + 1):
+        for islice in range(len(SLICEBINS)):
+            pt_lo, pt_hi = SLICEBINS[islice]
+            print(f'WP {wp}, pT [{pt_lo}, {pt_hi}] GeV ...')
+            create_datacard(args.input, args.tagger, wp, islice, args.lumi, args.outdir)
+
+    print(f'\nAll datacards written to {args.outdir}')
+
+
+if __name__ == '__main__':
+    main()
