@@ -1,9 +1,8 @@
 {
-    "MuonEGRun2022C": [
-        "root://cms-xrd-global.cern.ch//store/data/Run2022C/MuonEG/NANOAOD/NanoAODv15-v1/140000/f3e471e0-6548-4170-94a2-e7772d4e3d6d.root",
-        "root://cms-xrd-global.cern.ch//store/data/Run2022C/MuonEG/NANOAOD/NanoAODv15-v1/140000/bd4856c2-e121-4d98-bb58-0805f85e626e.root"
+    "MuonEGRun2025C": [
+        "root://cms-xrd-global.cern.ch//store/data/Run2025C/MuonEG/NANOAOD/PromptReco-v1/000/392/295/00000/07bef690-5e8c-4f73-8c9b-a8fbdad988a7.root"
     ],
     "TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8": [
-        "root://cms-xrd-global.cern.ch//store/mc/Run3Summer22NanoAODv15/TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8/NANOAODSIM/150X_mcRun3_2022_realistic_v1-v2/2810000/60ab63e3-c0c0-4d53-ac79-0fc96c2f2872.root"
+        "root://cmsdcache-kit-disk.gridka.de:1094//store/mc/RunIII2024Summer24NanoAODv15/TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8/NANOAODSIM/150X_mcRun3_2024_realistic_v2-v3/2810000/f60b4a6c-2801-43b0-b542-6d933a71a396.root"
     ]
 }

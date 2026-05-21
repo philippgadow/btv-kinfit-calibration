@@ -85,7 +85,8 @@ def buildSFbSummary(inF,title,outDir):
 
 
     #iterate over the results
-    table,plotsToInclude=[],[]
+    table=[]
+    fitPlotsPerWP={}  # keyed by iop -> list of (caption, path) tuples
     for islice in effExpected[1]:
         tablePerOp={}
         print ('Fit information: ' , fitInfo)
@@ -106,8 +107,14 @@ def buildSFbSummary(inF,title,outDir):
                 if len(syst)==0 : continue
                 if syst.endswith('dn') : continue
                 syst=syst[:-2]
-                effUncUp = effsystUncs[iop][islice][syst+'up']
-                effUncDn = effsystUncs[iop][islice][syst+'dn']
+                effUncUp = effsystUncs[iop][islice].get(syst+'up', None)
+                effUncDn = effsystUncs[iop][islice].get(syst+'dn', None)
+                if effUncUp is None and effUncDn is None:
+                    continue
+                if effUncUp is None:
+                    effUncUp = effUncDn
+                if effUncDn is None:
+                    effUncDn = effUncUp
                 effSystUnc += (0.5*(math.fabs(effUncUp)+math.fabs(effUncDn)))**2
             effSystUnc = math.sqrt(effSystUnc)
             effTotalUnc=math.sqrt(effObsUnc**2+effSystUnc**2)
@@ -116,8 +123,14 @@ def buildSFbSummary(inF,title,outDir):
                 if len(syst)==0 : continue
                 if syst.endswith('dn') : continue
                 syst=syst[:-2]
-                sfbUncUp = systUncs[iop][islice][syst+'up']
-                sfbUncDn = systUncs[iop][islice][syst+'dn']
+                sfbUncUp = systUncs[iop][islice].get(syst+'up', None)
+                sfbUncDn = systUncs[iop][islice].get(syst+'dn', None)
+                if sfbUncUp is None and sfbUncDn is None:
+                    continue
+                if sfbUncUp is None:
+                    sfbUncUp = sfbUncDn
+                if sfbUncDn is None:
+                    sfbUncDn = sfbUncUp
                 sfbSystUnc += (0.5*(math.fabs(sfbUncUp)+math.fabs(sfbUncDn)))**2
             sfbSystUnc=math.sqrt(sfbSystUnc)
             sfbTotalUnc=math.sqrt(sfbStatUnc**2+sfbSystUnc**2)
@@ -165,9 +178,15 @@ def buildSFbSummary(inF,title,outDir):
                 # print (100*"=")
                 print ("syst_name: ", syst)
                 # print (100*"=")
-                sfbUncUp = systUncs[iop][islice][syst+'up']
-                sfbUncDn = systUncs[iop][islice][syst+'dn']
-                sfbSystUnc = 0.5*(math.fabs(sfbUncUp)+math.fabs(sfbUncDn))
+                sfbUncUp = systUncs[iop][islice].get(syst+'up', None)
+                sfbUncDn = systUncs[iop][islice].get(syst+'dn', None)
+                if sfbUncUp is None and sfbUncDn is None:
+                    continue
+                if sfbUncUp is None:
+                    sfbUncUp = sfbUncDn
+                if sfbUncDn is None:
+                    sfbUncDn = sfbUncUp
+                sfbSystUncSingle = 0.5*(math.fabs(sfbUncUp)+math.fabs(sfbUncDn))
                 #systTable.append( ('~~~{\\small \\it %s}'%syst,'${\\small %.1g / %.1g }$'%(sfbUncUp,sfbUncDn)) )
                 systTable.append( ('~~~{\\small %s}'%syst,'${ %.3f / %.3f }$'%(sfbUncUp,sfbUncDn)) )
                 # sfbSystUnc=math.sqrt(sfbSystUnc)
@@ -199,15 +218,34 @@ def buildSFbSummary(inF,title,outDir):
                     # btvCalib.addEntry(entry)
                     
                     btvCalibParams = ROOT.BTagEntry.Parameters(OPtag,'kinfit','up_'+syst,5,0,2.5,sliceVarMin,sliceVarMax,0,1) 
-                    entry = ROOT.BTagEntry(str(sfb+sfbSystUnc),btvCalibParams)
+                    entry = ROOT.BTagEntry(str(sfb+sfbSystUncSingle),btvCalibParams)
                     btvCalib.addEntry(entry)
                     
                     btvCalibParams = ROOT.BTagEntry.Parameters(OPtag,'kinfit','down_'+syst,5,0,2.5,sliceVarMin,sliceVarMax,0,1) 
-                    entry = ROOT.BTagEntry(str(sfb-sfbSystUnc),btvCalibParams)
+                    entry = ROOT.BTagEntry(str(sfb-sfbSystUncSingle),btvCalibParams)
                     btvCalib.addEntry(entry)
                     
                     
             #
+
+            # add pre-fit and post-fit plots for every WP and slice
+            prefitPlotPath = '%s/%s_%d_slice%d_prefit.pdf' % (os.path.dirname(inF), taggerName, iop, islice)
+            postfitPlotPath = '%s/%s_%d_slice%d.pdf' % (os.path.dirname(inF), taggerName, iop, islice)
+            sliceVarRangeTextPlot = '$%3.0f<%s<%3.0f$' % (sliceVarMin, fitInfo['slicevar'], sliceVarMax)
+            if iop not in fitPlotsPerWP:
+                fitPlotsPerWP[iop] = (OPtag, [])
+            if os.path.isfile(prefitPlotPath):
+                fitPlotsPerWP[iop][1].append((
+                    'Pre-fit distributions for the %s discriminator (WP %s) for events with %s.'
+                    % (title, OPtag, sliceVarRangeTextPlot),
+                    prefitPlotPath
+                ))
+            if os.path.isfile(postfitPlotPath):
+                fitPlotsPerWP[iop][1].append((
+                    'Post-fit result for the %s discriminator (WP %s) for events with %s. The left (right) panel shows the pass (fail) category defined for events with %s$>$%s.'
+                    % (title, OPtag, sliceVarRangeTextPlot, taggerDef[0], taggerDef[iop+1]),
+                    postfitPlotPath
+                ))
 
             # fix from now gkole
             # fill table rows
@@ -236,19 +274,13 @@ def buildSFbSummary(inF,title,outDir):
 
         sliceVarRangeText='$%3.0f<%s<%3.0f$'%(sliceVarMin,fitInfo['slicevar'],sliceVarMax)
         table.append( (sliceVarRangeText, tablePerOp) )
-        plotsToInclude.append( (
-                'Result of the fit to the %s disciminator for events with %s. The left (right) panel shows the pass (fail) category defined for events with %s$>$%s.'
-                % (title,sliceVarRangeText,taggerDef[0],taggerDef[iop+1]),
-                '%s/%s_%d_slice%d.pdf'
-                % (os.path.dirname(inF),taggerName,iop,islice)
-                ) )
 
     #dump to file
     if btvCalib:
         with open('%s/%s_calib.csv'%(outDir,title), 'w') as f : f.write(btvCalib.makeCSV())
         #with open('%s/CSVv2_Kin.csv'%(outDir,title), 'w') as f : f.write(btvCalib.makeCSV())
 
-    return sliceVarName,summaryGrs,table,plotsToInclude
+    return sliceVarName,summaryGrs,table,fitPlotsPerWP
 
 
 """
@@ -443,18 +475,23 @@ def createReport(tableCollection,plotsToInclude,output):
         out.write('\\subsubsection{Figures}\n')
         firstMethod=list(tableCollection[sliceVar].keys())[0]
         if sliceVar in plotsToInclude:
-            iplot=1
+            iplot=0
             print ('sliceVar: ', sliceVar)
             for caption,plot in plotsToInclude[sliceVar]:
-                if iplot%4==0 : out.write('\\clearpage\n')
+                if caption == '__wp_header__':
+                    out.write('\\clearpage\n')
+                    out.write('\\paragraph{%s}\n' % str(plot))
+                    iplot=0
+                    continue
                 out.write('\n')
                 out.write('\\begin{figure}[!htbp]')
                 out.write('\\centering\n')
-                out.write('\\includegraphics[width=0.99\\textwidth]{%s}\n' % str(plot))
-                out.write('\\caption{%s}\n'%str(caption))
+                out.write('\\includegraphics[width=0.85\\textwidth]{%s}\n' % str(plot))
+                out.write('\\caption{\\small %s}\n'%str(caption))
                 out.write('\\end{figure}\n')
                 out.write('\n')
                 iplot+=1
+                if iplot%2==0 : out.write('\\clearpage\n')
     out.write('\\end{document}\n')
 
     # Close TeX file
@@ -494,24 +531,34 @@ def main():
 
 
     allInputs=opt.input.split(',')
-    summaryTable,summaryGr,plotsToInclude={},{},{}
+    summaryTable,summaryGr,fitPlotsPerWP,plotsToInclude={},{},{},{}
     print ("allInputs: ", allInputs)
     for line in allInputs:
         print ("debug 1: ", line)
         title,inF=line.split(':')
         print ('Input file: ', inF)
         print ('title: ', title)
-        sliceVar, effGrs, tables,plots = buildSFbSummary(inF,title,opt.output)
+        sliceVar, effGrs, tables, wpPlots = buildSFbSummary(inF,title,opt.output)
         if not sliceVar in summaryGr:
             summaryGr[sliceVar]={}
             summaryTable[sliceVar]={}
+            fitPlotsPerWP[sliceVar]={}
             plotsToInclude[sliceVar]=[]
 
         summaryGr[sliceVar][title]=effGrs
         summaryTable[sliceVar][title]=tables
-        plotsToInclude[sliceVar]+=plots
+        for iop in wpPlots:
+            if iop not in fitPlotsPerWP[sliceVar]:
+                fitPlotsPerWP[sliceVar][iop] = wpPlots[iop]
+            else:
+                fitPlotsPerWP[sliceVar][iop][1].extend(wpPlots[iop][1])
 
+    # Build plotsToInclude sorted by WP
     for sliceVar in summaryGr:
+        for iop in sorted(fitPlotsPerWP.get(sliceVar, {})):
+            OPtag, plots = fitPlotsPerWP[sliceVar][iop]
+            plotsToInclude[sliceVar].append(('__wp_header__', 'Working point %d (%s)' % (iop, OPtag)))
+            plotsToInclude[sliceVar] += plots
         plotsToInclude[sliceVar] += produceSummaryFigures(sliceVar,summaryGr[sliceVar],opt.output, opt.lumi)
 
     createReport(summaryTable,plotsToInclude,opt.output)

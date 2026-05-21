@@ -1,10 +1,12 @@
 # === CMSSW externals ===
 fit/CMSSW_*/src/HiggsAnalysis/CombinedLimit/
+cmssw_combine/
 BTVNanoCommissioning/
 
 # === Build output ===
 bin/
 build/
+condor_templates/
 fit_results/
 output/
 

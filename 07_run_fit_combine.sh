@@ -1,0 +1,255 @@
+#!/usr/bin/env bash
+#
+# 07_fit_combine.sh — Run b-tagging SF measurement using CMS Combine
+#
+# This script mirrors 07_run_fit.sh but replaces the custom RooFit fitter
+# with CMS Combine (HiggsAnalysis/CombinedLimit).
+#
+# Prerequisites:
+#   - Templates must already exist (run 07_run_fit.sh or 07a first)
+#   - CMSSW + Combine must be available (set up below)
+#
+# Steps:
+#   1. Create Combine datacards from the template ROOT file
+#   2. Run Combine fits for all WP × pT bins
+#   3. Harvest results into the same pickle format used by createSFbSummaryReport
+#   4. Generate the SF summary report + JSON + plots
+#
+set -euo pipefail
+
+# ============================================================
+# Configuration — must match 07_run_fit.sh
+# ============================================================
+
+# Campaign / year / lumi — uncomment the one you want
+# CAMPAIGN=Summer22; YEAR=2022; LUMI=7980
+# CAMPAIGN=Summer22EE; YEAR=2022; LUMI=26670
+# CAMPAIGN=Summer23; YEAR=2023; LUMI=17794
+# CAMPAIGN=Summer23BPix; YEAR=2023; LUMI=9451
+# CAMPAIGN=Summer24; YEAR=2024; LUMI=106188
+CAMPAIGN=Prompt25; YEAR=2025; LUMI=110717
+
+# Tagger config
+if [[ "$CAMPAIGN" == *"-UL" ]]; then
+  TAGGER_KEY="btagDeepFlavB"
+  TAGGER_SHORT="DeepFlavB"
+  CORR_NAME="DeepFlav_kinfit"
+else
+  TAGGER_KEY="btagUParTAK4B"
+  TAGGER_SHORT="UParTAK4B"
+  CORR_NAME="UParTAK4_kinfit"
+fi
+
+# Number of working points
+NWP=5
+
+# Run FitDiagnostics for pre/post-fit plots (slower but useful)
+RUN_DIAGNOSTICS=false
+
+# Use HTCondor for parallelisation (one job per WP×slice bin)
+USE_HTCONDOR=${USE_HTCONDOR:-true}
+
+# hdamp and PDF treatment (must match template creation)
+HDAMP_SOURCE=${HDAMP_SOURCE:-weight}
+PDF_MODE=${PDF_MODE:-combined}
+
+# ============================================================
+# Paths
+# ============================================================
+SCRIPTDIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+TEMPLATE_FILE="output/fit_results/${CAMPAIGN}_${YEAR}/fit_templates_${TAGGER_KEY}.root"
+DCDIR="output/combine_datacards/${CAMPAIGN}_${YEAR}"
+FITDIR="output/combine_fits/${CAMPAIGN}_${YEAR}"
+SFDIR="output/scale_factors/${CAMPAIGN}_${YEAR}/${TAGGER_SHORT}_combine"
+
+# ============================================================
+# Environment: CMSSW + Combine
+# ============================================================
+# Option A: Use existing CMSSW area with Combine installed
+# Option B: Set up a fresh CMSSW area (first-time only)
+
+CMSSW_AREA="${SCRIPTDIR}/cmssw_combine/CMSSW_14_1_0_pre4"
+
+setup_combine() {
+  if [[ -d "${CMSSW_AREA}/src/HiggsAnalysis/CombinedLimit" ]]; then
+    echo ">>> Using existing Combine installation in ${CMSSW_AREA}"
+  else
+    echo ">>> Setting up CMSSW + Combine in ${CMSSW_AREA} ..."
+    local BASE_DIR="$(dirname "${CMSSW_AREA}")"
+    mkdir -p "${BASE_DIR}"
+    cd "${BASE_DIR}"
+
+    # Use a recent CMSSW release compatible with el9
+    source /cvmfs/cms.cern.ch/cmsset_default.sh
+    scram project CMSSW CMSSW_14_1_0_pre4
+    cd CMSSW_14_1_0_pre4/src
+    eval "$(scramv1 runtime -sh)"
+
+    # Clone Combine
+    git clone https://github.com/cms-analysis/HiggsAnalysis-CombinedLimit.git \
+      HiggsAnalysis/CombinedLimit -b v10.0.2
+    # Clone CombineHarvester (optional, for PostFitShapes)
+    git clone https://github.com/cms-analysis/CombineHarvester.git \
+      CombineHarvester -b v3.0.0
+
+    scram b -j 4
+    cd "${SCRIPTDIR}"
+  fi
+
+  # Activate CMSSW environment (clear LCG remnants first)
+  unset PYTHONHOME PYTHONPATH LD_LIBRARY_PATH ROOTSYS
+  cd "${CMSSW_AREA}/src"
+  source /cvmfs/cms.cern.ch/cmsset_default.sh
+  eval "$(scramv1 runtime -sh)"
+  cd "${SCRIPTDIR}"
+  echo ">>> Combine version: $(combine --version 2>/dev/null || echo 'unknown')"
+}
+
+# ============================================================
+# Main
+# ============================================================
+
+echo "============================================"
+echo " b-tagging SF measurement with CMS Combine"
+echo " Campaign: ${CAMPAIGN}  Year: ${YEAR}"
+echo " Tagger:   ${TAGGER_KEY}"
+echo " Lumi:     ${LUMI} pb^-1"
+echo "============================================"
+
+# Check that templates exist
+if [[ ! -f "$TEMPLATE_FILE" ]]; then
+  echo "ERROR: Template file not found: $TEMPLATE_FILE"
+  echo "Run 07_run_fit.sh (or 07a) first to create templates."
+  exit 1
+fi
+
+# ── Delegate to HTCondor script ───────────────────────────────────────────
+if $USE_HTCONDOR; then
+  echo ">>> Using HTCondor for combine fits …"
+  export CAMPAIGN YEAR LUMI TAGGER_KEY TAGGER_SHORT CORR_NAME NWP \
+         HDAMP_SOURCE PDF_MODE RUN_DIAGNOSTICS
+  setup_combine  # ensure CMSSW is built before submitting
+  bash "${SCRIPTDIR}/07a_submit_combine_condor.sh"
+  exit $?
+fi
+
+LCG_SETUP=/cvmfs/sft.cern.ch/lcg/views/LCG_104/x86_64-el9-gcc13-opt/setup.sh
+LCG_PY=/cvmfs/sft.cern.ch/lcg/views/LCG_104/x86_64-el9-gcc13-opt/bin/python3
+
+# ----------------------------------------------------------
+# Step 1: Create datacards (needs ROOT → LCG env)
+# ----------------------------------------------------------
+echo ""
+echo ">>> Step 1: Creating Combine datacards ..."
+(
+  unset PYTHONHOME PYTHONPATH LD_LIBRARY_PATH ROOTSYS
+  unset CMSSW_BASE CMSSW_VERSION SCRAM_ARCH CMS_PATH CMSSW_RELEASE_BASE
+  unset ROOT_INCLUDE_PATH BOOST_ROOT HEPMC_ROOT
+  export PATH=/usr/bin:/bin
+  set +u; source "$LCG_SETUP"; set -u
+  "$LCG_PY" scripts/fit_combine/create_datacards.py \
+    -i "$TEMPLATE_FILE" \
+    -t "$TAGGER_KEY" \
+    -n "$NWP" \
+    -l "$LUMI" \
+    -o "$DCDIR" \
+    --hdamp-source "$HDAMP_SOURCE" \
+    --pdf-mode "$PDF_MODE"
+)
+
+# ----------------------------------------------------------
+# Step 2: Run Combine fits (needs CMSSW env)
+# ----------------------------------------------------------
+echo ""
+echo ">>> Step 2: Running Combine fits ..."
+setup_combine
+DIAG_FLAG=""
+if $RUN_DIAGNOSTICS; then
+  DIAG_FLAG="--diagnostics"
+fi
+python3 scripts/fit_combine/run_combine_fit.py \
+  -d "$DCDIR" \
+  -o "$FITDIR" \
+  --nwp "$NWP" \
+  --hdamp-source "$HDAMP_SOURCE" \
+  --pdf-mode "$PDF_MODE" \
+  $DIAG_FLAG
+
+# Recompute syst impacts via pure-Python exclusive-impact method
+# (avoids profiling inflation when Combine NPs absorb Gaussian-penalty shifts)
+echo ""
+echo ">>> Step 2b: Recomputing systematic impacts (exclusive-impact method) ..."
+python3 scripts/fit_combine/compute_syst_impacts.py \
+  --dcdir "$DCDIR" \
+  --fitdir "$FITDIR" \
+  --nwp "$NWP"
+
+# ----------------------------------------------------------
+# Step 3: Harvest results into pickle (pure Python, no ROOT)
+# ----------------------------------------------------------
+echo ""
+echo ">>> Step 3: Harvesting results ..."
+PICKLE_FILE="${FITDIR}/kindisc_${TAGGER_KEY}_fits.pck"
+python3 scripts/fit_combine/harvest_results.py \
+  -i "${FITDIR}/combine_results.json" \
+  -t "metadata/taggers_${CAMPAIGN}.json" \
+  -k "$TAGGER_KEY" \
+  -o "$PICKLE_FILE" \
+  --interpolate
+
+# ----------------------------------------------------------
+# Step 4: Generate report (needs ROOT → LCG env)
+# ----------------------------------------------------------
+echo ""
+echo ">>> Step 4: Generating SF summary report ..."
+(
+  unset PYTHONHOME PYTHONPATH LD_LIBRARY_PATH ROOTSYS
+  unset CMSSW_BASE CMSSW_VERSION SCRAM_ARCH CMS_PATH CMSSW_RELEASE_BASE
+  unset ROOT_INCLUDE_PATH BOOST_ROOT HEPMC_ROOT
+  export PATH=/usr/bin:/bin
+  set +u; source "$LCG_SETUP"; set -u
+  PY="$LCG_PY"
+
+  mkdir -p "$SFDIR"
+
+  "$PY" scripts/fit_roofit/createSFbSummaryReport.py \
+    -i "combine:${PICKLE_FILE}" \
+    -o "$SFDIR" \
+    --lumi "$LUMI"
+
+  # Convert CSV to POG JSON
+  "$PY" scripts/fit_roofit/csv2jsonpog.py \
+    "${SFDIR}/combine_calib.csv" \
+    "${SFDIR}/${CORR_NAME}_combine_v0.json" \
+    --tagger "${TAGGER_SHORT%%B}" \
+    --era "${YEAR}_${CAMPAIGN}" \
+    --corr-name "${CORR_NAME}" \
+    --version 1 \
+    --eta-flow error \
+    --pt-flow clamp \
+    --meta-file "metadata/taggers_${CAMPAIGN}.json" \
+    --meta-key "${TAGGER_KEY}" \
+    --fill-20-30-from-30 \
+    --unc-factor 2.0 \
+    --nominal-syst central
+
+  # Plot SFs
+  for wp in L M T XT XXT; do
+    "$PY" scripts/fit_roofit/plot_sf_from_json.py \
+      "${SFDIR}/${CORR_NAME}_combine_v0.json" \
+      --out "${SFDIR}/plot_sf_${wp}.png" \
+      --corr-name-contains "kinfit" \
+      --wp "$wp" \
+      --flavor "5" \
+      --eta "1.2" \
+      --exclude "statistic"
+  done
+)
+
+echo ""
+echo "============================================"
+echo " Done! Results in:"
+echo "   Datacards:  ${DCDIR}/"
+echo "   Fit output: ${FITDIR}/"
+echo "   SF report:  ${SFDIR}/"
+echo "============================================"

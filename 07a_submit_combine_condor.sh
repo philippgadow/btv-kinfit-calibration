@@ -1,0 +1,272 @@
+#!/usr/bin/env bash
+# ─────────────────────────────────────────────────────────────────────────
+# 07a_submit_combine_condor.sh
+#
+# Parallelises the CMS Combine fit step via HTCondor — one job per
+# (WP, pT-slice) bin (35 bins total for NWP=5, 7 slices).
+#
+# Steps:
+#   1. Create Combine datacards from the template ROOT file (LCG ROOT, fast)
+#   2. Submit one condor job per bin (each runs text2workspace + combine fits)
+#   3. Wait for all jobs to finish
+#   4. Collect per-bin results → combine_results.json
+#   5. Harvest results → pickle
+#   6. Generate SF report + JSON + plots
+# ─────────────────────────────────────────────────────────────────────────
+
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
+# ── Config (inherited from 07_fit_combine.sh or set defaults) ─────────────
+CAMPAIGN=${CAMPAIGN:-Prompt25}
+YEAR=${YEAR:-2025}
+LUMI=${LUMI:-110717}
+TAGGER_KEY=${TAGGER_KEY:-btagUParTAK4B}
+TAGGER_SHORT=${TAGGER_SHORT:-UParTAK4B}
+CORR_NAME=${CORR_NAME:-UParTAK4_kinfit}
+NWP=${NWP:-5}
+HDAMP_SOURCE=${HDAMP_SOURCE:-weight}
+PDF_MODE=${PDF_MODE:-combined}
+RUN_DIAGNOSTICS=${RUN_DIAGNOSTICS:-false}
+
+TEMPLATE_FILE="${SCRIPT_DIR}/output/fit_results/${CAMPAIGN}_${YEAR}/fit_templates_${TAGGER_KEY}.root"
+DCDIR="${SCRIPT_DIR}/output/combine_datacards/${CAMPAIGN}_${YEAR}"
+FITDIR="${SCRIPT_DIR}/output/combine_fits/${CAMPAIGN}_${YEAR}"
+SFDIR="${SCRIPT_DIR}/output/scale_factors/${CAMPAIGN}_${YEAR}/${TAGGER_SHORT}_combine"
+CONDOR_DIR="${SCRIPT_DIR}/output/condor_combine/${CAMPAIGN}_${YEAR}"
+
+CMSSW_AREA="${SCRIPT_DIR}/cmssw_combine/CMSSW_14_1_0_pre4"
+LCG_SETUP=/cvmfs/sft.cern.ch/lcg/views/LCG_104/x86_64-el9-gcc13-opt/setup.sh
+LCG_PY=/cvmfs/sft.cern.ch/lcg/views/LCG_104/x86_64-el9-gcc13-opt/bin/python3
+
+mkdir -p "$DCDIR" "$FITDIR" "$SFDIR" "$CONDOR_DIR"/{logs,jobs}
+
+# ── Step 1: Create datacards ──────────────────────────────────────────────
+echo ""
+echo "══════════════════════════════════════════════════════════════"
+echo " Step 1 – Create Combine datacards"
+echo "══════════════════════════════════════════════════════════════"
+
+# Check if all datacards already exist
+N_EXPECTED=$(( NWP * 7 ))  # 7 pT slices
+N_EXISTING=$(ls "$DCDIR"/datacard_wp*.txt 2>/dev/null | wc -l)
+if [[ "$N_EXISTING" -ge "$N_EXPECTED" ]]; then
+  echo "  [SKIP] All $N_EXISTING datacards already exist in $DCDIR"
+else
+  (
+    set +u; source "$LCG_SETUP"; set -u
+    "$LCG_PY" "$SCRIPT_DIR/scripts/fit_combine/create_datacards.py" \
+      -i "$TEMPLATE_FILE" \
+      -t "$TAGGER_KEY" \
+      -n "$NWP" \
+      -l "$LUMI" \
+      -o "$DCDIR" \
+      --hdamp-source "$HDAMP_SOURCE" \
+      --pdf-mode "$PDF_MODE"
+  )
+fi
+
+# ── Step 2: Check CMSSW setup ─────────────────────────────────────────────
+echo ""
+echo "══════════════════════════════════════════════════════════════"
+echo " Step 2 – Verify CMSSW + Combine setup"
+echo "══════════════════════════════════════════════════════════════"
+if [[ ! -d "${CMSSW_AREA}/src/HiggsAnalysis/CombinedLimit" ]]; then
+  echo "ERROR: Combine not found in ${CMSSW_AREA}"
+  echo "Run setup_combine() from 07_fit_combine.sh first."
+  exit 1
+fi
+echo "  ✓ CMSSW area: ${CMSSW_AREA}"
+
+# ── Step 3: Build condor jobs ─────────────────────────────────────────────
+echo ""
+echo "══════════════════════════════════════════════════════════════"
+echo " Step 3 – Prepare condor jobs"
+echo "══════════════════════════════════════════════════════════════"
+
+DIAG_FLAG=""
+if [[ "$RUN_DIAGNOSTICS" == "true" ]]; then
+  DIAG_FLAG="--diagnostics"
+fi
+
+QUEUE_FILE="$CONDOR_DIR/jobs/queue.txt"
+> "$QUEUE_FILE"
+N_JOBS=0
+N_SKIP=0
+
+for wp in $(seq 1 $NWP); do
+  for islice in $(seq 0 6); do
+    tag="wp${wp}_slice${islice}"
+    result_file="$FITDIR/${tag}/result_${tag}.json"
+    if [[ -f "$result_file" ]]; then
+      (( N_SKIP++ )) || true
+      continue
+    fi
+    JOB_FILE="$CONDOR_DIR/jobs/job_${tag}.sh"
+    cat > "$JOB_FILE" <<JOBEOF
+#!/bin/bash
+export HOME=/afs/desy.de/user/p/pgadow
+# Activate CMSSW
+unset PYTHONHOME PYTHONPATH LD_LIBRARY_PATH ROOTSYS
+source /cvmfs/cms.cern.ch/cmsset_default.sh
+cd "${CMSSW_AREA}/src"
+eval "\$(scramv1 runtime -sh)"
+cd "${SCRIPT_DIR}"
+echo "[\$(date)] \$(hostname): fitting $tag"
+python3 scripts/fit_combine/run_combine_fit.py \\
+  --wp $wp --islice $islice \\
+  -d "$DCDIR" -o "$FITDIR" \\
+  --nwp $NWP \\
+  --hdamp-source "$HDAMP_SOURCE" \\
+  --pdf-mode "$PDF_MODE" \\
+  $DIAG_FLAG
+EXIT=\$?
+echo "[\$(date)] exit \$EXIT"
+exit \$EXIT
+JOBEOF
+    chmod +x "$JOB_FILE"
+    echo "$JOB_FILE" >> "$QUEUE_FILE"
+    (( N_JOBS++ )) || true
+  done
+done
+
+echo "  New jobs : $N_JOBS"
+echo "  Skipped  : $N_SKIP (results already exist)"
+
+if [[ "$N_JOBS" -gt 0 ]]; then
+
+# ── Step 4: Write submit file and submit ──────────────────────────────────
+echo ""
+echo "══════════════════════════════════════════════════════════════"
+echo " Step 4 – Submit to HTCondor"
+echo "══════════════════════════════════════════════════════════════"
+
+cat > "$CONDOR_DIR/submit.sub" <<SUBEOF
+universe      = vanilla
+executable    = \$(job_script)
+
+output        = ${CONDOR_DIR}/logs/\$(Cluster).\$(Process).out
+error         = ${CONDOR_DIR}/logs/\$(Cluster).\$(Process).err
+log           = ${CONDOR_DIR}/logs/condor.log
+
++RequestRuntime = 7200
+RequestMemory   = 4000
+RequestCpus     = 1
+
+queue job_script from ${QUEUE_FILE}
+SUBEOF
+
+rm -f "$CONDOR_DIR"/logs/*.out "$CONDOR_DIR"/logs/*.err \
+      "$CONDOR_DIR"/logs/condor.log 2>/dev/null || true
+
+SUBMIT_OUT=$(condor_submit "$CONDOR_DIR/submit.sub")
+echo "$SUBMIT_OUT"
+CLUSTER_ID=$(echo "$SUBMIT_OUT" | grep -oP 'cluster \K[0-9]+')
+echo "  Cluster $CLUSTER_ID – waiting for $N_JOBS jobs …"
+
+# ── Step 5: Wait ──────────────────────────────────────────────────────────
+echo ""
+echo "══════════════════════════════════════════════════════════════"
+echo " Step 5 – Wait for jobs"
+echo "══════════════════════════════════════════════════════════════"
+condor_wait "$CONDOR_DIR/logs/condor.log"
+echo "  All jobs finished."
+
+# Check for failures
+NFAIL=0
+for errfile in "$CONDOR_DIR"/logs/*.err; do
+  if [[ -s "$errfile" ]] && grep -q "Traceback\|Error:\|Exception" "$errfile" 2>/dev/null; then
+    echo "  ⚠ $(basename "$errfile"):"; tail -3 "$errfile" | sed 's/^/    /'
+    (( NFAIL++ )) || true
+  fi
+done
+[[ $NFAIL -gt 0 ]] && echo "  ⚠ WARNING: $NFAIL job(s) had errors"
+
+fi  # end N_JOBS > 0
+
+# ── Step 6: Collect per-bin results ──────────────────────────────────────
+echo ""
+echo "══════════════════════════════════════════════════════════════"
+echo " Step 6 – Collect per-bin results"
+echo "══════════════════════════════════════════════════════════════"
+
+# Check that CMSSW env is active (needed for ROOT import in run_combine_fit.py)
+if ! command -v combine &>/dev/null; then
+  unset PYTHONHOME PYTHONPATH LD_LIBRARY_PATH ROOTSYS 2>/dev/null || true
+  source /cvmfs/cms.cern.ch/cmsset_default.sh
+  cd "${CMSSW_AREA}/src"
+  eval "$(scramv1 runtime -sh)"
+  cd "${SCRIPT_DIR}"
+fi
+
+python3 scripts/fit_combine/run_combine_fit.py \
+  --collect \
+  -d "$DCDIR" -o "$FITDIR" \
+  --nwp "$NWP"
+
+PICKLE_FILE="${FITDIR}/kindisc_${TAGGER_KEY}_fits.pck"
+
+# ── Step 7: Harvest results ───────────────────────────────────────────────
+echo ""
+echo "══════════════════════════════════════════════════════════════"
+echo " Step 7 – Harvest results + generate SF report"
+echo "══════════════════════════════════════════════════════════════"
+
+# Harvest (pure Python, no ROOT needed)
+python3 scripts/fit_combine/harvest_results.py \
+  -i "${FITDIR}/combine_results.json" \
+  -t "metadata/taggers_${CAMPAIGN}.json" \
+  -k "$TAGGER_KEY" \
+  -o "$PICKLE_FILE" \
+  --interpolate
+
+# Report + JSON + plots (needs LCG ROOT)
+# Unset CMSSW env vars that were injected by setup_combine to avoid
+# library conflicts (e.g. CMSSW's libz vs LCG's libpng16).
+# PATH must also be reset so ROOT doesn't spawn CMSSW's gnuplot binary.
+(
+  unset PYTHONHOME PYTHONPATH LD_LIBRARY_PATH ROOTSYS
+  unset CMSSW_BASE CMSSW_VERSION SCRAM_ARCH CMS_PATH CMSSW_RELEASE_BASE
+  unset ROOT_INCLUDE_PATH BOOST_ROOT HEPMC_ROOT
+  export PATH=/usr/bin:/bin
+  set +u; source "$LCG_SETUP"; set -u
+  PY="$LCG_PY"
+  mkdir -p "$SFDIR"
+
+  "$PY" scripts/fit_roofit/createSFbSummaryReport.py \
+    -i "combine:${PICKLE_FILE}" \
+    -o "$SFDIR" \
+    --lumi "$LUMI"
+
+  "$PY" scripts/fit_roofit/csv2jsonpog.py \
+    "${SFDIR}/combine_calib.csv" \
+    "${SFDIR}/${CORR_NAME}_combine_v0.json" \
+    --tagger "${TAGGER_SHORT%%B}" \
+    --era "${YEAR}_${CAMPAIGN}" \
+    --corr-name "${CORR_NAME}" \
+    --version 1 \
+    --eta-flow error \
+    --pt-flow clamp \
+    --meta-file "metadata/taggers_${CAMPAIGN}.json" \
+    --meta-key "${TAGGER_KEY}" \
+    --fill-20-30-from-30 \
+    --unc-factor 2.0 \
+    --nominal-syst central
+
+  for wp in L M T XT XXT; do
+    "$PY" scripts/fit_roofit/plot_sf_from_json.py \
+      "${SFDIR}/${CORR_NAME}_combine_v0.json" \
+      --out "${SFDIR}/plot_sf_${wp}.png" \
+      --corr-name-contains "kinfit" \
+      --wp "$wp" --flavor "5" --eta "1.2" --exclude "statistic"
+  done
+)
+
+echo ""
+echo "══════════════════════════════════════════════════════════════"
+echo " ✓ Combine fit complete"
+echo "══════════════════════════════════════════════════════════════"
+echo "  Datacards : ${DCDIR}/"
+echo "  Fit output: ${FITDIR}/"
+echo "  SF report : ${SFDIR}/"

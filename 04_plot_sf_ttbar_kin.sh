@@ -37,9 +37,8 @@
 # LUMI=106188
 
 # 2025
-# INPUT_FILES="hists_sf_ttdilep_kin_data_Winter25_2025_sf_ttdilep_ki/hists_sf_ttdilep_kin_data_Winter25_2025_sf_ttdilep_ki.coffea,hists_sf_ttdilep_kin_MC_Summer24_2024_sf_ttdilep_ki/hists_sf_ttdilep_kin_MC_Summer24_2024_sf_ttdilep_ki.coffea"
-# LUMI=52989
-
+INPUT_FILES="hists_sf_ttdilep_kin_data_Prompt25_2025_sf_ttdilep_ki/hists_sf_ttdilep_kin_data_Prompt25_2025_sf_ttdilep_ki.coffea,hists_sf_ttdilep_kin_MC_Prompt25_2025_sf_ttdilep_ki/hists_sf_ttdilep_kin_MC_Prompt25_2025_sf_ttdilep_ki.coffea"
+LUMI=110717
 
 # --- Run 2 UL ---
 # 2016preVFP

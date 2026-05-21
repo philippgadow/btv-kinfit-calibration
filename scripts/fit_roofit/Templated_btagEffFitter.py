@@ -92,14 +92,40 @@ SYSTVARS = [
     'isrDefdn', 'isrDefup',
     'fsrDefdn', 'fsrDefup',
     'PDFaSdn', 'PDFaSup',
+    'PDFdn', 'PDFup',
+    'aSdn', 'aSup',
     'muRdn', 'muRup',
-    'muFdn', 'muFup'
+    'muFdn', 'muFup',
+    'topptdn', 'topptup',
+    'bfragBLdn', 'bfragBLup',
+    'bfragPetersondn', 'bfragPetersonup',
+    'bdecaydn', 'bdecayup',
+    'cfragBLdn', 'cfragBLup',
+    'cfragPetersondn', 'cfragPetersonup',
+    'cdecaydn', 'cdecayup',
 ]
 
 # Only run the relevant syst per key
+# Note: hdamp entries for 'mc' key are added dynamically based on --hdamp-source
+# All PDF-related syst names (subsets selected at runtime via --pdf-mode)
+_PDF_COMBINED = ['PDFaSdn', 'PDFaSup']           # combined PDF+aS envelope
+_PDF_SPLIT    = ['PDFdn', 'PDFup', 'aSdn', 'aSup']  # separate PDF and aS
+
+_MC_WEIGHT_SYSTS_BASE = [
+    '', 'pileupup', 'pileupdn',
+    'isrDefup', 'isrDefdn', 'fsrDefup', 'fsrDefdn',
+    'muRdn', 'muRup', 'muFdn', 'muFup',
+    'topptdn', 'topptup',
+    'bfragBLdn', 'bfragBLup', 'bfragPetersondn', 'bfragPetersonup',
+    'bdecaydn', 'bdecayup',
+    'cfragBLdn', 'cfragBLup', 'cfragPetersondn', 'cfragPetersonup',
+    'cdecaydn', 'cdecayup',
+]
+# Start with combined PDF mode; adjusted at runtime by --pdf-mode
+_MC_WEIGHT_SYSTS = _MC_WEIGHT_SYSTS_BASE + _PDF_COMBINED
 SYSTS_PER_KEY = {
     'data': [''],
-    'mc': ['', 'pileupup', 'pileupdn', 'isrDefup', 'isrDefdn', 'fsrDefup', 'fsrDefdn', 'PDFaSdn', 'PDFaSup', 'muRdn', 'muRup', 'muFdn', 'muFup'],
+    'mc': list(_MC_WEIGHT_SYSTS),
     'mcjesup': ['jesup'],  'mcjesdn': ['jesdn'],
     'mcjerup': ['jerup'],  'mcjerdn': ['jerdn'],
     'mcmassup': ['massup'], 'mcmassdn': ['massdn'],
@@ -148,10 +174,10 @@ def checkTemplate(h, minVal=1e-5):
 
 def _classify_key(filename):
     if 'TTto2L2Nu' in filename:
-        if 'JESUp' in filename:   return 'mcjesup'
-        if 'JESDown' in filename: return 'mcjesdn'
-        if 'JERUp' in filename:   return 'mcjerup'
-        if 'JERDown' in filename: return 'mcjerdn'
+        if 'JESUp' in filename or 'JESTotalUp' in filename:   return 'mcjesup'
+        if 'JESDown' in filename or 'JESTotalDown' in filename: return 'mcjesdn'
+        if 'JERTotalUp' in filename:   return 'mcjerup'
+        if 'JERTotalDown' in filename: return 'mcjerdn'
         if 'MT-175p5' in filename:return 'mcmassup'
         if 'MT-171p5' in filename:return 'mcmassdn'
         if 'TuneCP5Up' in filename:  return 'mctuneup'
@@ -170,19 +196,42 @@ def _files_by_key(inDir):
     return by_key
 
 def _weight_name_for_syst(systVar):
-    if systVar == 'pileupup': return "weight_syst_puweightUp"
-    if systVar == 'pileupdn': return "weight_syst_puweightDown"
-    if systVar == 'isrDefdn': return "weight_syst_UEPS_ISRDown"
-    if systVar == 'isrDefup': return "weight_syst_UEPS_ISRUp"
-    if systVar == 'fsrDefdn': return "weight_syst_UEPS_FSRDown"
-    if systVar == 'fsrDefup': return "weight_syst_UEPS_FSRUp"
-    if systVar == 'PDFaSdn': return "weight_syst_PDFaS_weightDown"
-    if systVar == 'PDFaSup': return "weight_syst_PDFaS_weightUp"
-    if systVar == 'muRdn': return "weight_syst_scalevar_muRDown"
-    if systVar == 'muRup': return "weight_syst_scalevar_muRUp"
-    if systVar == 'muFdn': return "weight_syst_scalevar_muFDown"
-    if systVar == 'muFup': return "weight_syst_scalevar_muFUp"
-    return "weight"
+    _MAP = {
+        'pileupup':          'weight_syst_puweightUp',
+        'pileupdn':          'weight_syst_puweightDown',
+        'isrDefup':          'weight_syst_UEPS_ISRUp',
+        'isrDefdn':          'weight_syst_UEPS_ISRDown',
+        'fsrDefup':          'weight_syst_UEPS_FSRUp',
+        'fsrDefdn':          'weight_syst_UEPS_FSRDown',
+        'PDFaSup':           'weight_syst_PDFaS_weightUp',
+        'PDFaSdn':           'weight_syst_PDFaS_weightDown',
+        'PDFup':             'weight_syst_PDF_weightUp',
+        'PDFdn':             'weight_syst_PDF_weightDown',
+        'aSup':              'weight_syst_aS_weightUp',
+        'aSdn':              'weight_syst_aS_weightDown',
+        'muRup':             'weight_syst_scalevar_muRUp',
+        'muRdn':             'weight_syst_scalevar_muRDown',
+        'muFup':             'weight_syst_scalevar_muFUp',
+        'muFdn':             'weight_syst_scalevar_muFDown',
+        'topptup':           'weight_syst_ttbar_weightUp',
+        'topptdn':           'weight_syst_ttbar_weightDown',
+        'bfragBLup':         'weight_syst_bfragBLUp',
+        'bfragBLdn':         'weight_syst_bfragBLDown',
+        'bfragPetersonup':   'weight_syst_bfragPetersonUp',
+        'bfragPetersondn':   'weight_syst_bfragPetersonDown',
+        'bdecayup':          'weight_syst_bdecayUp',
+        'bdecaydn':          'weight_syst_bdecayDown',
+        'cfragBLup':         'weight_syst_cfragBLUp',
+        'cfragBLdn':         'weight_syst_cfragBLDown',
+        'cfragPetersonup':   'weight_syst_cfragPetersonUp',
+        'cfragPetersondn':   'weight_syst_cfragPetersonDown',
+        'cdecayup':          'weight_syst_cdecayUp',
+        'cdecaydn':          'weight_syst_cdecayDown',
+        # hdamp ML weight (used when --hdamp-source=weight or both)
+        'hdampup':           'weight_syst_hdampMLUp',
+        'hdampdn':           'weight_syst_hdampMLDown',
+    }
+    return _MAP.get(systVar, 'weight')
 
 def _fill_key_chain(chain, key, tagger, taggerDef, var, varRange, histos, max_events=0, dbg_every=50000):
     nentries = chain.GetEntries()
@@ -516,7 +565,31 @@ def runSFFits(input_file, var, tagger, taggerDef, lumi, outDir):
     effMeasurements, effExpected, sfMeasurements, systUncs, effUncs = {}, {}, {}, {}, {}
     
     with root_file_context(input_file) as fIn:
-        total_fits = len(taggerDef[2:-1]) * len(SLICEBINS[SLICEVAR]) * len(SYSTVARS)
+        # Discover which SYSTVARS are actually present in the template file
+        # by probing across all WP / slice combinations (a syst must exist
+        # everywhere to be included, not just in slice0).
+        available_systvars = []
+        _probe_wps = list(range(1, len(taggerDef[2:-1]) + 1))
+        _probe_slices = list(range(len(SLICEBINS[SLICEVAR])))
+        for sv in SYSTVARS:
+            missing = False
+            for _wp in _probe_wps:
+                for _sl in _probe_slices:
+                    if not fIn.Get(f'b_pass{_wp}_slice{_sl}{sv}'):
+                        missing = True
+                        break
+                if missing:
+                    break
+            if not missing:
+                available_systvars.append(sv)
+            else:
+                if sv != '':
+                    logger.warning(f'Syst "{sv}" not found in all template slots – skipping')
+        if '' not in available_systvars:
+            available_systvars.insert(0, '')
+        logger.info(f'Active systs from template ({len(available_systvars)}): {available_systvars}')
+
+        total_fits = len(taggerDef[2:-1]) * len(SLICEBINS[SLICEVAR]) * len(available_systvars)
         fit_count = 0
         
         for iop_idx, _thr in enumerate(taggerDef[2:-1], start=1):
@@ -537,7 +610,7 @@ def runSFFits(input_file, var, tagger, taggerDef, lumi, outDir):
 
                 pseudoData = {}
 
-                for syst in SYSTVARS:
+                for syst in available_systvars:
                     fit_count += 1
                     print_progress(fit_count, total_fits, 'Running fits')
                     
@@ -649,6 +722,67 @@ def runSFFits(input_file, var, tagger, taggerDef, lumi, outDir):
                 data.clear()
                 pseudoData.clear()
 
+    # Post-processing: interpolate pathological systematic shifts
+    # A shift is considered pathological if it exceeds 10x the statistical
+    # uncertainty of the SF in that bin.  When detected, replace it with a
+    # linear interpolation from the nearest healthy neighbours (or nearest
+    # neighbour for edge bins).
+    for iop_idx in systUncs:
+        nslices = len(SLICEBINS[SLICEVAR])
+        stat_unc = {islice: sfMeasurements[iop_idx][islice][1] for islice in range(nslices)}
+        for syst in list(systUncs[iop_idx][0].keys()):
+            vals = {islice: systUncs[iop_idx][islice].get(syst, 0.) for islice in range(nslices)}
+            # Identify pathological bins: |shift| > 10 * stat_unc
+            bad = set()
+            for islice in range(nslices):
+                threshold = 10.0 * max(stat_unc[islice], 1e-6)
+                if abs(vals[islice]) > threshold:
+                    bad.add(islice)
+            if not bad:
+                continue
+            good = sorted(set(range(nslices)) - bad)
+            if len(good) < 2:
+                # Not enough healthy bins — fall back to zero (nominal)
+                for islice in bad:
+                    logger.warning(f'Syst {syst}, WP {iop_idx}, slice {islice}: '
+                                   f'pathological shift {vals[islice]:.4f} replaced with 0 '
+                                   f'(insufficient neighbours for interpolation)')
+                    systUncs[iop_idx][islice][syst] = 0.
+                    effUncs[iop_idx][islice][syst] = 0.
+                continue
+            # Build interpolator from healthy bins using pT bin centres
+            good_x = [0.5 * (SLICEBINS[SLICEVAR][i][0] + SLICEBINS[SLICEVAR][i][1]) for i in good]
+            good_y = [vals[i] for i in good]
+            for islice in sorted(bad):
+                x = 0.5 * (SLICEBINS[SLICEVAR][islice][0] + SLICEBINS[SLICEVAR][islice][1])
+                # Find bracketing good neighbours
+                below = [i for i in good if i < islice]
+                above = [i for i in good if i > islice]
+                if below and above:
+                    i_lo, i_hi = below[-1], above[0]
+                    x_lo = 0.5 * (SLICEBINS[SLICEVAR][i_lo][0] + SLICEBINS[SLICEVAR][i_lo][1])
+                    x_hi = 0.5 * (SLICEBINS[SLICEVAR][i_hi][0] + SLICEBINS[SLICEVAR][i_hi][1])
+                    frac = (x - x_lo) / (x_hi - x_lo)
+                    interp = vals[i_lo] + frac * (vals[i_hi] - vals[i_lo])
+                elif below:
+                    interp = vals[below[-1]]  # extrapolate from nearest below
+                else:
+                    interp = vals[above[0]]   # extrapolate from nearest above
+                logger.warning(f'Syst {syst}, WP {iop_idx}, slice {islice}: '
+                               f'pathological shift {vals[islice]:.4f} -> interpolated {interp:.4f} '
+                               f'(stat_unc={stat_unc[islice]:.4f})')
+                systUncs[iop_idx][islice][syst] = interp
+                # Apply same interpolation logic to efficiency uncertainties
+                eff_vals = {i: effUncs[iop_idx][i].get(syst, 0.) for i in range(nslices)}
+                if below and above:
+                    i_lo, i_hi = below[-1], above[0]
+                    eff_interp = eff_vals[i_lo] + frac * (eff_vals[i_hi] - eff_vals[i_lo])
+                elif below:
+                    eff_interp = eff_vals[below[-1]]
+                else:
+                    eff_interp = eff_vals[above[0]]
+                effUncs[iop_idx][islice][syst] = eff_interp
+
     # Save results
     cache = f'{outDir}/{var}_{tagger}_fits.pck'
     with open(cache, 'wb') as cachefile:
@@ -693,12 +827,56 @@ def main():
     parser.add_argument('--verbose', action='store_true', help='Enable verbose logging')
     parser.add_argument('--max_events', type=int, default=0,
                     help='Process at most this many events per key, 0 means all')
+    parser.add_argument('--hdamp-source', dest='hdamp_source', default='weight',
+                    choices=['sample', 'weight', 'both'],
+                    help='Source of hdamp uncertainty: "sample" uses dedicated MC samples '
+                         '(mchdampup/dn), "weight" uses the hdampML event weight from the '
+                         'nominal MC sample, "both" applies both simultaneously. '
+                         'Default: sample.')
+    parser.add_argument('--pdf-mode', dest='pdf_mode', default='combined',
+                    choices=['combined', 'split'],
+                    help='Treatment of PDF+aS uncertainties: "combined" uses the single '
+                         'PDFaS envelope (PDFaSup/dn), "split" uses separate PDF (PDFup/dn) '
+                         'and aS (aSup/dn) variations. Default: combined.')
     opt = parser.parse_args()
 
     # Set logging level
     if opt.verbose:
         logger.setLevel(logging.DEBUG)
-    
+
+    # Configure PDF mode
+    if opt.pdf_mode == 'split':
+        # Replace combined PDFaS with separate PDF and aS
+        for s in _PDF_COMBINED:
+            if s in SYSTS_PER_KEY['mc']:
+                SYSTS_PER_KEY['mc'].remove(s)
+        SYSTS_PER_KEY['mc'] += _PDF_SPLIT
+        # Remove combined systs from the global SYSTVARS loop
+        for s in _PDF_COMBINED:
+            if s in SYSTVARS:
+                SYSTVARS.remove(s)
+    else:
+        # combined mode: remove split PDF systs from the global SYSTVARS loop
+        for s in _PDF_SPLIT:
+            if s in SYSTVARS:
+                SYSTVARS.remove(s)
+    # opt.pdf_mode == 'combined': already the default in _MC_WEIGHT_SYSTS
+    logger.info(f'PDF mode: {opt.pdf_mode} '
+                f'(pdf systs: {[s for s in SYSTS_PER_KEY["mc"] if "PDF" in s or "aS" in s]})')
+
+    # Configure hdamp source
+    if opt.hdamp_source in ('weight', 'both'):
+        # Add weight-based hdamp to the nominal MC systs
+        SYSTS_PER_KEY['mc'] += ['hdampup', 'hdampdn']
+    if opt.hdamp_source == 'weight':
+        # Disable the dedicated hdamp samples (keep keys but empty syst lists)
+        SYSTS_PER_KEY['mchdampup'] = []
+        SYSTS_PER_KEY['mchdampdn'] = []
+    # opt.hdamp_source == 'sample': default, no changes needed
+    # opt.hdamp_source == 'both':   mc gets weight systs AND sample keys remain active
+    logger.info(f'hdamp source: {opt.hdamp_source} '
+                f'(mc systs include hdamp: {"hdampup" in SYSTS_PER_KEY["mc"]})') 
+
     global SLICEVAR
     SLICEVAR = opt.sliceVar
 

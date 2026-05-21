@@ -36,7 +36,7 @@ static const char* rankName(Int_t r){
 }
 
 void flatten_and_clean_tree_reader(TTree* t_in, const TString& out_path) {
-  gSystem->Exec("mkdir -p output/bdt");
+  gSystem->Exec("mkdir -p " + gSystem->GetDirName(out_path));
   TFile* fout = TFile::Open(out_path, "RECREATE");
   TTree* out  = new TTree("Events", "Flattened with all variables");
 
@@ -152,12 +152,12 @@ void flatten_and_clean_tree_reader(TTree* t_in, const TString& out_path) {
     1. call the TTreeReader based flattener
     2. bind scalars when reading the flattened tree
 */
-void KIN_trainClassifier(TString inputFile="", TString campaign="", Int_t jetRank=LEAD, Int_t split=-1)
+void KIN_trainClassifier(TString inputFile="", TString campaign="", Int_t jetRank=LEAD, Int_t split=-1, TString outDir="output/bdt")
 {
   gSystem->ExpandPathName(inputFile);
-  TString wgtsDir_name = "$PWD/output/bdt/KIN_MVA_" + campaign + "_BDT";
-  TString wgtsDir(wgtsDir_name);
-  gSystem->ExpandPathName(wgtsDir);
+  gSystem->ExpandPathName(outDir);
+  gSystem->Exec("mkdir -p " + outDir);
+  TString wgtsDir = outDir + "/KIN_MVA_" + campaign + "_BDT";
   TMVA::gConfig().GetIONames().fWeightFileDir = wgtsDir;
   if(jetRank==LEAD)         TMVA::gConfig().GetIONames().fWeightFileDir += "/leading/";
   else if(jetRank==SUBLEAD) TMVA::gConfig().GetIONames().fWeightFileDir += "/subleading/";
@@ -174,8 +174,7 @@ void KIN_trainClassifier(TString inputFile="", TString campaign="", Int_t jetRan
   TMVA::Tools::Instance();
   cout << "\n==> Start TMVAClassification" << endl;
 
-  gSystem->Exec("mkdir -p output/bdt");
-  TString outfileName = "output/bdt/";
+  TString outfileName = outDir + "/";
   if(jetRank==LEAD)         outfileName += "TMVA_BDT_Summer" + campaign + "leading" + split_str + ".root";
   else if(jetRank==SUBLEAD) outfileName += "TMVA_BDT_Summer" + campaign + "subleading" + split_str + ".root";
   else if(jetRank==OTHER)   outfileName += "TMVA_BDT_Summer" + campaign + "others" + split_str + ".root";
@@ -195,8 +194,8 @@ void KIN_trainClassifier(TString inputFile="", TString campaign="", Int_t jetRan
   // pick a unique temp file per run, include era, rank, split, and PID
   TString rankStr  = rankName(jetRank);
   TString splitStr = split >= 0 ? Form("split%d", split) : "nosplit";
-  TString tmpFile  = Form("output/bdt/bdt_tmva_training_tree_%s_%s_%s_%d.root",
-                          campaign.Data(), rankStr.Data(), splitStr.Data(), gSystem->GetPid());
+  TString tmpFile  = Form("%s/bdt_tmva_training_tree_%s_%s_%s_%d.root",
+                          outDir.Data(), campaign.Data(), rankStr.Data(), splitStr.Data(), gSystem->GetPid());
 
   // flatten
   flatten_and_clean_tree_reader(t_unprocessed, tmpFile);

@@ -1,9 +1,9 @@
 #!/bin/bash
 
 # 2022 preEE
-CAMPAIGN=Summer22
+# CAMPAIGN=Summer22
 # only need C and D data campaigns in 2022 preEE
-YEAR=2022
+# YEAR=2022
 
 # 2022 postEE
 # CAMPAIGN=Summer22EE
@@ -22,9 +22,13 @@ YEAR=2022
 # CAMPAIGN=Summer24
 # YEAR=2024
 
+# 2022 preEE
+# CAMPAIGN=Summer22
+# YEAR=2022
+
 # 2025
-# CAMPAIGN=Winter25
-# YEAR=2025
+CAMPAIGN=Prompt25
+YEAR=2025
 
 # --- Run 2 UL NanoAODv15 reprocessing ---
 # 2016 preVFP (APV)
@@ -54,7 +58,7 @@ cp metadata/${CAMPAIGN}/* BTVNanoCommissioning/metadata/${CAMPAIGN}/
 cd BTVNanoCommissioning
 
 # DATA
-RUN_DATA=1
+RUN_DATA=0
 if [ $RUN_DATA -eq 1 ]; then
     python runner.py --wf $WORKFLOW \
         --json metadata/${CAMPAIGN}/data_${CAMPAIGN}_${YEAR}_sf_ttdilep_kin.json  --campaign ${CAMPAIGN} --year ${YEAR} \
@@ -63,13 +67,14 @@ if [ $RUN_DATA -eq 1 ]; then
         --chunk=200000 --retries=25 --fsize=50 --index=0,0 --skipbadfiles --skip-structure-validation
 fi
 
-# MAIN MC + JES/JER variations
-RUN_MC=1
+# MAIN MC + JES/JER variations + ttbar systematics
+RUN_MC=0
 if [ $RUN_MC -eq 1 ]; then
     python runner.py --wf $WORKFLOW \
         --json metadata/${CAMPAIGN}/MC_${CAMPAIGN}_${YEAR}_sf_ttdilep_kin.json  --campaign ${CAMPAIGN} --year ${YEAR} \
-        --isSyst=all --voms=${GRID_PROXY} --skipbadfiles --executor=dask/condor \
-        --workers=1 --scaleout=${NJOBS} --memory=8.0 --disk=4 --isArray \
+        --isSyst=JEC_total --voms=${GRID_PROXY} --skipbadfiles --executor=dask/condor \
+        --workers=1 --scaleout=${NJOBS} --memory=16.0 --disk=4 --isArray \
+        --ttbar-reweights full \
         --chunk=200000 --retries=25 --fsize=50 --index=0,0 --skip-structure-validation
 fi
 
