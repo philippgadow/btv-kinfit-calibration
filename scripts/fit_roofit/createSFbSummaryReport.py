@@ -5,7 +5,7 @@ import math
 #import rounding
 import getpass,socket
 import ROOT
-from Templated_btagEffFitter import SLICEVARTITLES
+from Templated_btagEffFitter import SLICEVARTITLES, _is_ctag, _n_ops
 #from rounding import toLatexRounded
 
 
@@ -50,7 +50,7 @@ def buildSFbSummary(inF,title,outDir):
 
     taggerDef=fitInfo['taggerDef']
     taggerName=fitInfo['tagger']
-    nOPs=len(taggerDef)-2
+    nOPs=_n_ops(taggerDef)
 
     # see https://twiki.cern.ch/twiki/bin/viewauth/CMS/BTagCalibration#Example_code_in_Python
     sliceVarName=fitInfo['slicevar']
@@ -94,7 +94,7 @@ def buildSFbSummary(inF,title,outDir):
         sliceVarMean = 0.5*(sliceVarMax+sliceVarMin)
         sliceVarDx   = 0.5*(sliceVarMax-sliceVarMin)
         #sliceVarMean = sliceVarMean+((SUMMARYCTR-1)%4-2)*sliceVarDx*0.1
-        for iop in range(1,len(taggerDef)-2):
+        for iop in range(1, nOPs):
             systTable=[]
             effExp,effExpUnc = effExpected[iop][islice]
             effObs,effObsUnc = effObserved[iop][islice][0],effObserved[iop][islice][1]
@@ -242,8 +242,8 @@ def buildSFbSummary(inF,title,outDir):
                 ))
             if os.path.isfile(postfitPlotPath):
                 fitPlotsPerWP[iop][1].append((
-                    'Post-fit result for the %s discriminator (WP %s) for events with %s. The left (right) panel shows the pass (fail) category defined for events with %s$>$%s.'
-                    % (title, OPtag, sliceVarRangeTextPlot, taggerDef[0], taggerDef[iop+1]),
+                    'Post-fit result for the %s discriminator (WP %s) for events with %s. The left (right) panel shows the pass (fail) category defined for the %s working point.'
+                    % (title, OPtag, sliceVarRangeTextPlot, OPtag),
                     postfitPlotPath
                 ))
 

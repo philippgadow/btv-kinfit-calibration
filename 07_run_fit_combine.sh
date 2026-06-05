@@ -29,19 +29,14 @@ set -euo pipefail
 # CAMPAIGN=Summer24; YEAR=2024; LUMI=106188
 CAMPAIGN=Prompt25; YEAR=2025; LUMI=110717
 
-# Tagger config
-if [[ "$CAMPAIGN" == *"-UL" ]]; then
-  TAGGER_KEY="btagDeepFlavB"
-  TAGGER_SHORT="DeepFlavB"
-  CORR_NAME="DeepFlav_kinfit"
-else
-  TAGGER_KEY="btagUParTAK4B"
-  TAGGER_SHORT="UParTAK4B"
-  CORR_NAME="UParTAK4_kinfit"
-fi
-
-# Number of working points
-NWP=5
+# ── Tagger — uncomment ONE line ───────────────────────────────────────────────
+# b-tagging SF  (Run 2 UL — DeepJet)
+# TAGGER_KEY="btagDeepFlavB";     TAGGER_SHORT="DeepFlavB";     TAGGER_BASE="DeepFlav";  CORR_NAME="DeepFlav_kinfit";          TAGGER_JSON="metadata/taggers_${CAMPAIGN}.json";       NWP=5; TAGGER_WPS=(L M T XT XXT)
+# b-tagging SF  (Run 3 — UParT)
+# TAGGER_KEY="btagUParTAK4B";     TAGGER_SHORT="UParTAK4B";     TAGGER_BASE="UParTAK4";  CORR_NAME="UParTAK4_kinfit";          TAGGER_JSON="metadata/taggers_${CAMPAIGN}.json";       NWP=5; TAGGER_WPS=(L M T XT XXT)
+# c-tagging b-efficiency  (Run 3 — UParT CvL+CvB)
+TAGGER_KEY="btagUParTAK4CvL_CvB"; TAGGER_SHORT="UParTAK4CvL_CvB"; TAGGER_BASE="UParTAK4";  CORR_NAME="UParTAK4_ctag_beff_kinfit"; TAGGER_JSON="metadata/charm_taggers_${CAMPAIGN}.json"; NWP=4; TAGGER_WPS=(L M T XT)
+# ──────────────────────────────────────────────────────────────────────────────
 
 # Run FitDiagnostics for pre/post-fit plots (slower but useful)
 RUN_DIAGNOSTICS=false
@@ -58,8 +53,8 @@ PDF_MODE=${PDF_MODE:-combined}
 # ============================================================
 SCRIPTDIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 TEMPLATE_FILE="output/fit_results/${CAMPAIGN}_${YEAR}/fit_templates_${TAGGER_KEY}.root"
-DCDIR="output/combine_datacards/${CAMPAIGN}_${YEAR}"
-FITDIR="output/combine_fits/${CAMPAIGN}_${YEAR}"
+DCDIR="output/combine_datacards/${CAMPAIGN}_${YEAR}/${TAGGER_KEY}"
+FITDIR="output/combine_fits/${CAMPAIGN}_${YEAR}/${TAGGER_KEY}"
 SFDIR="output/scale_factors/${CAMPAIGN}_${YEAR}/${TAGGER_SHORT}_combine"
 
 # ============================================================
@@ -192,7 +187,7 @@ echo ">>> Step 3: Harvesting results ..."
 PICKLE_FILE="${FITDIR}/kindisc_${TAGGER_KEY}_fits.pck"
 python3 scripts/fit_combine/harvest_results.py \
   -i "${FITDIR}/combine_results.json" \
-  -t "metadata/taggers_${CAMPAIGN}.json" \
+  -t "${TAGGER_JSON}" \
   -k "$TAGGER_KEY" \
   -o "$PICKLE_FILE" \
   --interpolate
@@ -221,7 +216,7 @@ echo ">>> Step 4: Generating SF summary report ..."
   "$PY" scripts/fit_roofit/csv2jsonpog.py \
     "${SFDIR}/combine_calib.csv" \
     "${SFDIR}/${CORR_NAME}_combine_v0.json" \
-    --tagger "${TAGGER_SHORT%%B}" \
+    --tagger "${TAGGER_BASE}" \
     --era "${YEAR}_${CAMPAIGN}" \
     --corr-name "${CORR_NAME}" \
     --version 1 \
@@ -234,7 +229,7 @@ echo ">>> Step 4: Generating SF summary report ..."
     --nominal-syst central
 
   # Plot SFs
-  for wp in L M T XT XXT; do
+  for wp in "${TAGGER_WPS[@]}"; do
     "$PY" scripts/fit_roofit/plot_sf_from_json.py \
       "${SFDIR}/${CORR_NAME}_combine_v0.json" \
       --out "${SFDIR}/plot_sf_${wp}.png" \

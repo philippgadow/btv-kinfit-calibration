@@ -397,6 +397,14 @@ def load_wp_values_from_metadata(meta_path: Path, tagger_key: str) -> Dict[str, 
     if tagger_key not in payload:
         raise KeyError(f"Key {tagger_key} not found in {meta_path}")
     arr = payload[tagger_key]
+    # ctag dict format: {"mode": "ctag", "wps": {"Loose": {"CvL": x, "CvB": y}, ...}}
+    if isinstance(arr, dict) and arr.get("mode") == "ctag":
+        _short = {"Loose": "L", "Medium": "M", "Tight": "T", "ExtraTight": "XT"}
+        return {
+            _short.get(name, name): vals["CvL"]
+            for name, vals in arr["wps"].items()
+            if name in _short
+        }
     if not isinstance(arr, list) or len(arr) < 7:
         raise ValueError(
             f"Value for {tagger_key} must be a list with at least 7 elements, got {arr}"
