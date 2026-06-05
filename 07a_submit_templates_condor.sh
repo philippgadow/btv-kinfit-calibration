@@ -34,16 +34,25 @@ PY=/cvmfs/sft.cern.ch/lcg/views/LCG_104/x86_64-el9-gcc13-opt/bin/python3
 # CAMPAIGN=Summer24; YEAR=2024; LUMI=106188;
 CAMPAIGN=${CAMPAIGN:-Prompt25}; YEAR=${YEAR:-2025}; LUMI=${LUMI:-110717};
 
-if [[ "$CAMPAIGN" == *"-UL" ]]; then
+# Set TAGGER_MODE=ctag to run the charm-tagger b-efficiency measurement.
+# Default is btag (standard b-tagger scale factor derivation).
+TAGGER_MODE=${TAGGER_MODE:-btag}
+
+if [[ "$TAGGER_MODE" == "ctag" ]]; then
+  TAGGER_KEY="btagUParTAK4CvL_CvB"
+  TAGGER_JSON="metadata/charm_taggers_${CAMPAIGN}.json"
+elif [[ "$CAMPAIGN" == *"-UL" ]]; then
   TAGGER_KEY="btagDeepFlavB"
+  TAGGER_JSON="metadata/taggers_${CAMPAIGN}.json"
 else
   TAGGER_KEY="btagUParTAK4B"
+  TAGGER_JSON="metadata/taggers_${CAMPAIGN}.json"
 fi
 
 source 000_common.sh
-BASEDIR_FIT="${BASEDIR_ARRAYS_BDT}/${CAMPAIGN}_${YEAR}_xgboost"
+# Inherit BASEDIR_FIT from 07_run_fit_roofit.sh if exported, otherwise default to xgboost path
+BASEDIR_FIT="${BASEDIR_FIT:-${BASEDIR_ARRAYS_BDT}/${CAMPAIGN}_${YEAR}_xgboost}"
 OUTPUTDIR="output/fit_results/${CAMPAIGN}_${YEAR}"
-TAGGER_JSON="metadata/taggers_${CAMPAIGN}.json"
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 WORKER_SCRIPT="${SCRIPT_DIR}/scripts/fit_roofit/template_worker.py"

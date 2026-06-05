@@ -1,0 +1,14 @@
+{
+    "btagUParTAK4CvL_CvB": {
+        "label": "UParT CvL+CvB",
+        "mode": "ctag",
+        "CvL_branch": "btagUParTAK4CvL",
+        "CvB_branch": "btagUParTAK4CvB",
+        "wps": {
+            "Loose":      {"CvL": 0.086, "CvB": 0.233},
+            "Medium":     {"CvL": 0.291, "CvB": 0.457},
+            "Tight":      {"CvL": 0.650, "CvB": 0.421},
+            "ExtraTight": {"CvL": 0.810, "CvB": 0.736}
+        }
+    }
+}

@@ -17,24 +17,22 @@
   # CAMPAIGN=Summer22EE; YEAR=2022; LUMI=26670;
   # CAMPAIGN=Summer23; YEAR=2023; LUMI=17794;
   # CAMPAIGN=Summer23BPix; YEAR=2023; LUMI=9451;
-  # CAMPAIGN=Summer24; YEAR=2024; LUMI=106188;
-  CAMPAIGN=Prompt25; YEAR=2025; LUMI=110717;
+  CAMPAIGN=Summer24; YEAR=2024; LUMI=106188;
+  # CAMPAIGN=Prompt25; YEAR=2025; LUMI=110717;
   # --- Run 2 UL ---
   # CAMPAIGN=2016preVFP-UL; YEAR=2016; LUMI=19520;
   # CAMPAIGN=2016postVFP-UL; YEAR=2016; LUMI=16810;
   # CAMPAIGN=2017-UL; YEAR=2017; LUMI=41480;
   # CAMPAIGN=2018-UL; YEAR=2018; LUMI=59830;
 
-  # Tagger config: Run 2 uses DeepJet (btagDeepFlavB), Run 3 uses UParTAK4
-  if [[ "$CAMPAIGN" == *"-UL" ]]; then
-    TAGGER_KEY="btagDeepFlavB"
-    TAGGER_SHORT="DeepFlavB"
-    CORR_NAME="DeepFlav_kinfit"
-  else
-    TAGGER_KEY="btagUParTAK4B"
-    TAGGER_SHORT="UParTAK4B"
-    CORR_NAME="UParTAK4_kinfit"
-  fi
+  # ── Tagger — uncomment ONE line ─────────────────────────────────────────────
+  # b-tagging SF  (Run 2 UL — DeepJet)
+  # TAGGER_KEY="btagDeepFlavB";     TAGGER_SHORT="DeepFlavB";     TAGGER_BASE="DeepFlav";  CORR_NAME="DeepFlav_kinfit";          TAGGER_JSON="metadata/taggers_${CAMPAIGN}.json";       TAGGER_MODE=btag; NWP=5; TAGGER_WPS=(L M T XT XXT)
+  # b-tagging SF  (Run 3 — UParT)
+  # TAGGER_KEY="btagUParTAK4B";     TAGGER_SHORT="UParTAK4B";     TAGGER_BASE="UParTAK4";  CORR_NAME="UParTAK4_kinfit";          TAGGER_JSON="metadata/taggers_${CAMPAIGN}.json";       TAGGER_MODE=btag; NWP=5; TAGGER_WPS=(L M T XT XXT)
+  # c-tagging b-efficiency  (Run 3 — UParT CvL+CvB)
+  TAGGER_KEY="btagUParTAK4CvL_CvB"; TAGGER_SHORT="UParTAK4CvL_CvB"; TAGGER_BASE="UParTAK4";  CORR_NAME="UParTAK4_ctag_beff_kinfit"; TAGGER_JSON="metadata/charm_taggers_${CAMPAIGN}.json"; TAGGER_MODE=ctag; NWP=4; TAGGER_WPS=(L M T XT)
+  # ─────────────────────────────────────────────────────────────────────────────
 
   # ---------- Toggle: use HTCondor for template creation ----------
   # Set to true to parallelise template creation via HTCondor (DESY bird),
@@ -45,17 +43,10 @@
   # This will define BASEDIR_ARRAYS_BDT
   source 000_common.sh
 
-  # ---------- Toggle: test vs production ----------
-  # Comment/uncomment ONE of the three lines below.
-
-  ## -- Test mode --
-  # BASEDIR_FIT="${BASEDIR_ARRAYS_BDT}/${CAMPAIGN}_${YEAR}_test"
-
-  ## -- Production mode (TMVA BDT) --
-  # BASEDIR_FIT="${BASEDIR_ARRAYS_BDT}/${CAMPAIGN}_${YEAR}"
-
-  ## -- Production mode (XGBoost BDT) --
-  BASEDIR_FIT="${BASEDIR_ARRAYS_BDT}/${CAMPAIGN}_${YEAR}_xgboost"
+  # ---------- Toggle: BDT arrays path — uncomment ONE line ----------
+  # BASEDIR_FIT="${BASEDIR_ARRAYS_BDT}/${CAMPAIGN}_${YEAR}_test"         # test
+  BASEDIR_FIT="${BASEDIR_ARRAYS_BDT}/${CAMPAIGN}_${YEAR}"                # TMVA BDT
+  # BASEDIR_FIT="${BASEDIR_ARRAYS_BDT}/${CAMPAIGN}_${YEAR}_xgboost"      # XGBoost BDT
 
   OUTPUTDIR="output/fit_results/${CAMPAIGN}_${YEAR}"
   SCALEFACTOR_DIR="output/scale_factors/${CAMPAIGN}_${YEAR}/${TAGGER_SHORT}_roofit"
@@ -66,14 +57,14 @@
 
   # # Count event yields
   # # TODO: update paths in my_config.yaml
-  "$PY" scripts/fit_roofit/getTotalEventWeigths.py \
-    "${OUTPUTDIR}/eventyields_${CAMPAIGN}_${YEAR}.yaml" \
-    --config my_config.yaml
+  # "$PY" scripts/fit_roofit/getTotalEventWeigths.py \
+  #   "${OUTPUTDIR}/eventyields_${CAMPAIGN}_${YEAR}.yaml" \
+  #   --config my_config.yaml
 
   if $USE_HTCONDOR; then
     # ── HTCondor path: create templates in parallel, then merge ──
     echo ">>> Using HTCondor for template creation …"
-    export CAMPAIGN YEAR LUMI
+    export CAMPAIGN YEAR LUMI TAGGER_MODE BASEDIR_FIT
     bash 07a_submit_templates_condor.sh || { echo "ERROR: HTCondor template creation failed"; exit 1; }
   fi
 
@@ -92,7 +83,7 @@
 
   "$PY" scripts/fit_roofit/Templated_btagEffFitter.py \
     --threads 2 \
-    --taggers "metadata/taggers_${CAMPAIGN}.json" \
+    --taggers "${TAGGER_JSON}" \
     --inDir "$BASEDIR_FIT" \
     --outDir "$OUTPUTDIR" \
     --lumi "$LUMI" \
@@ -111,21 +102,21 @@
   "$PY" scripts/fit_roofit/csv2jsonpog.py \
     "$SCALEFACTOR_DIR/kin_calib.csv" \
     "$SCALEFACTOR_DIR/${CORR_NAME}_v0.json" \
-    --tagger "${TAGGER_SHORT%%B}" \
+    --tagger "${TAGGER_BASE}" \
     --era "${YEAR}_${CAMPAIGN}" \
     --corr-name "${CORR_NAME}" \
     --version 1 \
     --eta-flow error \
     --pt-flow clamp \
-    --meta-file "metadata/taggers_${CAMPAIGN}.json" \
+    --meta-file "${TAGGER_JSON}" \
     --meta-key "${TAGGER_KEY}" \
     --fill-20-30-from-30 \
     --unc-factor 2.0 \
     --nominal-syst central
 
 
-  # Plot SFs for several working points
-  for wp in L M T XT XXT; do
+  # Plot SFs for each working point defined by the active tagger
+  for wp in "${TAGGER_WPS[@]}"; do
     "$PY" scripts/fit_roofit/plot_sf_from_json.py \
       "$SCALEFACTOR_DIR/${CORR_NAME}_v0.json" \
       --out "$SCALEFACTOR_DIR/plot_sf_${wp}.png" \

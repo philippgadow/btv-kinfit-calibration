@@ -19,6 +19,8 @@ Extraction of b-tagging scale factors using the kinematic fit method in dilepton
 
 The tagger working points for each campaign are defined in `metadata/taggers_<CAMPAIGN>.json`.
 
+In addition to the standard b-tagging SFs, the pipeline supports deriving **b-jet efficiency scale factors for charm-tagger working points** (see [Charm-tagger b-efficiency](#charm-tagger-b-efficiency-mistag-rates) below). This measurement uses the same kinematic BDT discriminant but defines pass/fail with a 2D cut on the charm-tagger nodes CvL and CvB. It is currently available for `Summer24` and `Prompt25`, with working points defined in `metadata/charm_taggers_<CAMPAIGN>.json`.
+
 
 ## Getting started
 
@@ -195,9 +197,31 @@ bash 07_run_fit_combine.sh   # Combine-based fitter (alternative)
 
 This script runs the full kinematic fit and scale factor production chain inside an LCG ROOT environment. It selects a campaign, year, and integrated luminosity, prepares output folders, removes stale compiled artifacts, then calls the templated fitter to build templates and perform the fits.
 
-The tagger configuration is automatically determined from the campaign:
-- **Run 2 UL:** DeepJet (`btagDeepFlavB`), correction name `DeepFlav_kinfit`
-- **Run 3:** UParTAK4 (`btagUParTAK4B`), correction name `UParTAK4_kinfit`
+#### Tagger selection
+
+The tagger is selected by uncommenting one line in the tagger block near the top of `07_run_fit_roofit.sh` (and `07_run_fit_combine.sh`):
+
+```bash
+# b-tagging SF  (Run 2 UL — DeepJet)
+# TAGGER_KEY="btagDeepFlavB"; ...
+
+# b-tagging SF  (Run 3 — UParT)
+# TAGGER_KEY="btagUParTAK4B"; ...
+
+# c-tagging b-efficiency  (Run 3 — UParT CvL+CvB)
+TAGGER_KEY="btagUParTAK4CvL_CvB"; ...   ← active
+```
+
+#### BDT arrays path
+
+The BDT arrays path is selected by uncommenting one line in the path toggle block:
+
+```bash
+BASEDIR_FIT="${BASEDIR_ARRAYS_BDT}/${CAMPAIGN}_${YEAR}"           # TMVA BDT
+# BASEDIR_FIT="${BASEDIR_ARRAYS_BDT}/${CAMPAIGN}_${YEAR}_xgboost" # XGBoost BDT
+```
+
+This setting is automatically propagated to the HTCondor template creation script.
 
 Two important fitter options are configured at the top of the script:
 - **`--hdamp-source weight`** (default): uses the ML-predicted per-event hdamp reweighting factors (`weight_syst_hdampMLUp/Down`) from the nominal MC instead of running separate template jobs for the dedicated hdamp samples. Set to `sample` to fall back to the dedicated Hdamp-158/418 MC samples.
@@ -242,3 +266,64 @@ After the fits, the script:
 3. Produces quick validation plots for several working points (L, M, T, XT, XXT)
 
 Outputs are written under `output/fit_results/<CAMPAIGN>_<YEAR>` and `output/scale_factors/<CAMPAIGN>_<YEAR>/<TAGGER>`.
+
+---
+
+## Charm-tagger b-efficiency (mistag rates)
+
+### Working point definitions for charm tagging
+
+Charm-tagger working points are defined by a simultaneous cut on two discriminants:
+
+- **CvL** = P(c) / (P(c) + P(light)): separates charm from light jets
+- **CvB** = P(c) / (P(c) + P(b)): separates charm from b-jets
+
+A jet passes a charm WP if and only if `CvL > threshold_CvL` **and** `CvB > threshold_CvB`.
+
+Because b-jets have low CvB by construction, only a small fraction of b-jets pass the charm WP selection. The ratio of the fraction that does in data vs MC is the **b-jet efficiency scale factor** (SF_b) for the charm tagger. It is one of the three components needed to correctly apply charm-tagger SFs in an analysis (alongside SF_c and SF_udsg, which come from dedicated measurements).
+
+### Supported campaigns and working points
+
+Charm WP thresholds are available for **`Summer24`** and **`Prompt25`**. The thresholds are defined in `metadata/charm_taggers_<CAMPAIGN>.json` and match the BTVNanoCommissioning definitions:
+
+| WP | CvL threshold | CvB threshold |
+|---|---|---|
+| Loose | 0.086 | 0.233 |
+| Medium | 0.291 | 0.457 |
+| Tight | 0.650 | 0.421 |
+| ExtraTight | 0.810 | 0.736 |
+
+The working point definitions are provided here:
+
+- 2025: [`2025_Summer24/wp/wp_database_ctagging.yml`](https://gitlab.cern.ch/cms-btv/btv-scale-factors/-/blob/master/2025_Summer24/wp/wp_database_ctagging.yml?ref_type=heads)
+- 2024: [`2024_Summer24/wp/wp_database_ctagging.yml`](https://gitlab.cern.ch/cms-btv/btv-scale-factors/-/blob/master/2024_Summer24/wp/wp_database_ctagging.yml?ref_type=heads)
+
+
+### Method
+
+The measurement is identical to the standard b-tagging SF derivation: ttbar dilepton events, kinematic BDT discriminant as the fit variable, RooFit template fit. **No changes are needed to any step before step 07.** The BDT does not use any tagging discriminant, so the same trained model and BDT-augmented arrays are reused unchanged.
+
+The only difference is how pass/fail categories are defined:
+
+| | b-tag SF | c-tag b-efficiency |
+|---|---|---|
+| Pass | `BvsAll > threshold` | `CvL > th_CvL` **and** `CvB > th_CvB` |
+| Fail | otherwise | otherwise |
+
+Mixed regions (e.g. CvL pass but CvB fail) are subsumed into fail, giving two categories as in the b-tagging case.
+
+### Running the charm-tagger measurement
+
+No extra steps are needed before step 07. In `07_run_fit_roofit.sh`, activate the charm-tagger line and run:
+
+```bash
+bash 07_run_fit_roofit.sh
+```
+
+The `c-tagging b-efficiency` tagger line is selected by commenting/uncommenting the relevant line as described in [Tagger selection](#tagger-selection).
+
+The script automatically:
+- Uses `metadata/charm_taggers_${CAMPAIGN}.json` for WP thresholds
+- Creates templates with 2D pass/fail masks applied per jet
+- Fits for SF_b across 4 WPs × 7 pT bins
+- Writes results to `output/scale_factors/<CAMPAIGN>_<YEAR>/UParTAK4CvL_CvB_roofit/`

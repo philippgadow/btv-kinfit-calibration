@@ -47,6 +47,32 @@ def _get_seq(v, i):
         return v.at(i)
 
 
+# --- ctag helpers ---
+
+def _is_ctag(taggerDef):
+    return isinstance(taggerDef, dict) and taggerDef.get("mode") == "ctag"
+
+def _n_ops(taggerDef):
+    """Returns n such that range(1, n) covers all WP indices.
+    Matches btag convention: len(taggerDef)-2 where the sentinel 1.01 means
+    n = n_actual_WPs + 1. For ctag: len(wps) + 1 for the same reason."""
+    return (len(taggerDef["wps"]) + 1) if _is_ctag(taggerDef) else len(taggerDef) - 2
+
+def _wp_thresholds(taggerDef):
+    """Yield (iop_idx, threshold) pairs starting at iop_idx=1.
+    btag: threshold is a float.
+    ctag: threshold is a dict {"CvL": float, "CvB": float}.
+    """
+    if _is_ctag(taggerDef):
+        yield from enumerate(taggerDef["wps"].values(), start=1)
+    else:
+        yield from enumerate(taggerDef[2:-1], start=1)
+
+def _probe_branch(taggerDef, tagger):
+    """Return a branch name suitable for _probe_chain."""
+    return taggerDef["CvL_branch"] if _is_ctag(taggerDef) else tagger
+
+
 # --- sanity check if data makes sense ---
 def _probe_chain(chain, tagger, var, nmax=5):
     print("[probe] first events branch sizes and example values")
@@ -237,6 +263,14 @@ def _fill_key_chain(chain, key, tagger, taggerDef, var, varRange, histos, max_ev
     nentries = chain.GetEntries()
     logger.info(f'Processing {key} with {nentries} entries' + (f' (cap {max_events})' if max_events else ''))
 
+    # Determine tagger mode once before the event loop
+    is_ctag_mode = _is_ctag(taggerDef)
+    if is_ctag_mode:
+        _cvl_branch = taggerDef["CvL_branch"]
+        _cvb_branch = taggerDef["CvB_branch"]
+    # Precompute WP threshold list so we avoid re-iterating the dict in the hot loop
+    _wp_list = list(_wp_thresholds(taggerDef))
+
     batch_size = 10000
     processed = 0
     stop = False
@@ -264,15 +298,20 @@ def _fill_key_chain(chain, key, tagger, taggerDef, var, varRange, histos, max_ev
             if processed % 1000 == 0:
                 print_progress(processed, max_events or nentries, f'Processing {key}')
 
-            jetmult      = getattr(chain, 'jetmult')
-            jetpt        = getattr(chain, 'jetpt')
-            tagger_array = getattr(chain, tagger)
-            var_array    = getattr(chain, var)
+            jetmult   = getattr(chain, 'jetmult')
+            jetpt     = getattr(chain, 'jetpt')
+            var_array = getattr(chain, var)
+            if is_ctag_mode:
+                cvl_array = getattr(chain, _cvl_branch)
+                cvb_array = getattr(chain, _cvb_branch)
+                n_tag = _len_seq(cvl_array)
+            else:
+                tagger_array = getattr(chain, tagger)
+                n_tag = _len_seq(tagger_array)
 
-            n_mult   = _len_seq(jetmult)
-            n_pt     = _len_seq(jetpt)
-            n_tag    = _len_seq(tagger_array)
-            n_var    = _len_seq(var_array)
+            n_mult = _len_seq(jetmult)
+            n_pt   = _len_seq(jetpt)
+            n_var  = _len_seq(var_array)
 
             if min(n_mult, n_pt, n_tag, n_var) == 0:
                 continue
@@ -304,7 +343,13 @@ def _fill_key_chain(chain, key, tagger, taggerDef, var, varRange, histos, max_ev
 
                     sliceVarVal = float(_get_seq(jetpt, j))
                     varVal0     = float(_get_seq(var_array, j))
-                    taggerVal0  = float(_get_seq(tagger_array, j))
+
+                    # Tagger value(s) — read once per jet, used for all WPs
+                    if is_ctag_mode:
+                        cvlVal = float(_get_seq(cvl_array, j))
+                        cvbVal = float(_get_seq(cvb_array, j))
+                    else:
+                        taggerVal0 = float(_get_seq(tagger_array, j))
 
                     passed_any_slice = False
                     for islice, (lo, hi) in enumerate(SLICEBINS[SLICEVAR]):
@@ -319,7 +364,7 @@ def _fill_key_chain(chain, key, tagger, taggerDef, var, varRange, histos, max_ev
                                 fv = int(_get_seq(chain.flavour, j))
                                 if abs(fv) == 5: flav = 'b'
                                 elif abs(fv) == 4: flav = 'c'
-                        if key == 'data': 
+                        if key == 'data':
                             flav = 'data'
 
                         normVarVal = ROOT.TMath.Min(varRange[1], ROOT.TMath.Max(varVal0, varRange[0]))
@@ -336,10 +381,13 @@ def _fill_key_chain(chain, key, tagger, taggerDef, var, varRange, histos, max_ev
                             histos[hkey].Fill(normVarVal, w)
                             c_fills_pass0 += 1
 
-                        for iop in range(2, len(taggerDef) - 1):
-                            idx = iop - 1
-                            status = 'fail' if taggerVal0 < float(taggerDef[iop]) else 'pass'
-                            hkey = f'{flav}_{status}{idx}_slice{islice}{systVar}'
+                        for iop_idx, wp_def in _wp_list:
+                            if is_ctag_mode:
+                                passed = cvlVal >= wp_def["CvL"] and cvbVal >= wp_def["CvB"]
+                            else:
+                                passed = taggerVal0 >= float(wp_def)
+                            status = 'pass' if passed else 'fail'
+                            hkey = f'{flav}_{status}{iop_idx}_slice{islice}{systVar}'
                             if hkey in histos:
                                 histos[hkey].Fill(normVarValJetBins, w)
                                 c_fills_op += 1
@@ -371,7 +419,7 @@ def _process_key_worker(args):
     
     logger.info(f"Worker processing {key} with {len(files)} files")
 
-    nOPs = len(taggerDef) - 2
+    nOPs = _n_ops(taggerDef)
     histos = {}
 
     # inclusive per slice for njets == 2
@@ -469,7 +517,7 @@ def prepareTemplates(tagger, taggerDef, var, varRange, channelList, inDir, outDi
                         h = ROOT.TH1D(hkey, ';Discriminator;Jets', 50, varRange[0], varRange[1])
                         h.SetDirectory(0)
                         histos[hkey] = h
-                    for iop_idx, _thr in enumerate(taggerDef[2:-1], start=1):
+                    for iop_idx, _thr in _wp_thresholds(taggerDef):
                         for status in ['pass', 'fail']:
                             keyname = f'{flav}_{status}{iop_idx}_slice{islice}{systVar}'
                             if keyname not in histos:
@@ -494,7 +542,7 @@ def prepareTemplates(tagger, taggerDef, var, varRange, channelList, inDir, outDi
             for fp in files_by_key['data']:
                 logger.info(f"Processing data file: {os.path.basename(fp)}")
                 chain_data.Add(fp)
-            _probe_chain(chain_data, tagger, var, nmax=3)
+            _probe_chain(chain_data, _probe_branch(taggerDef, tagger), var, nmax=3)
             _fill_key_chain(chain_data, 'data', tagger, taggerDef, var, varRange, histos, max_events=max_events)
             chain_data.Reset()
             chain_data = None
@@ -569,7 +617,7 @@ def runSFFits(input_file, var, tagger, taggerDef, lumi, outDir):
         # by probing across all WP / slice combinations (a syst must exist
         # everywhere to be included, not just in slice0).
         available_systvars = []
-        _probe_wps = list(range(1, len(taggerDef[2:-1]) + 1))
+        _probe_wps = list(range(1, _n_ops(taggerDef)))
         _probe_slices = list(range(len(SLICEBINS[SLICEVAR])))
         for sv in SYSTVARS:
             missing = False
@@ -589,10 +637,10 @@ def runSFFits(input_file, var, tagger, taggerDef, lumi, outDir):
             available_systvars.insert(0, '')
         logger.info(f'Active systs from template ({len(available_systvars)}): {available_systvars}')
 
-        total_fits = len(taggerDef[2:-1]) * len(SLICEBINS[SLICEVAR]) * len(available_systvars)
+        total_fits = (_n_ops(taggerDef) - 1) * len(SLICEBINS[SLICEVAR]) * len(available_systvars)
         fit_count = 0
         
-        for iop_idx, _thr in enumerate(taggerDef[2:-1], start=1):
+        for iop_idx, _thr in _wp_thresholds(taggerDef):
             for islice in range(len(SLICEBINS[SLICEVAR])):
                 baseNameNominal = f'{iop_idx}_slice{islice}'
 
