@@ -1,21 +1,108 @@
 #!/bin/bash
+# Local test script for sf_ttdilep_kin workflow across all campaigns.
+#
+# Usage:
+#   ./01_run_sf_ttbar_kin_localtest.sh [CAMPAIGN]
+#
+# CAMPAIGN (default: Prompt25):
+#   Run-2 UL:  2016preVFP-UL  2016postVFP-UL  2017-UL  2018-UL
+#   Run-3:     Summer22  Summer22EE  Summer23  Summer23BPix  Summer24  Prompt25
+#   Shortcuts: run2 (loops all UL), run3 (loops all Run-3), all (loops everything)
 
-CONFIG=metadata/test_sfbttkinfit_run3.json
-# CONFIG=metadata/test_sfbttkinfit_run2.json
+CAMPAIGN="${1:-Prompt25}"
+WORKFLOW=sf_ttdilep_kin
 GRID_PROXY=$HOME/x509up_u`id -u`
-WORKFLOW=sf_ttdilep_kin # alternatively you can cross-check with ttdilep_sf
 TTBAR_REWEIGHTS=full
 
-cp $CONFIG BTVNanoCommissioning/metadata/
+# ---------- per-campaign JSON and year lookup ----------
+get_config() {
+    local camp="$1"
+    case "$camp" in
+        2016preVFP-UL)  JSON="metadata/test_sfbttkinfit_2016preVFP-UL.json";  YEAR=2016 ;;
+        2016postVFP-UL) JSON="metadata/test_sfbttkinfit_2016postVFP-UL.json"; YEAR=2016 ;;
+        2017-UL)        JSON="metadata/test_sfbttkinfit_run2.json";            YEAR=2017 ;;
+        2018-UL)        JSON="metadata/test_sfbttkinfit_2018-UL.json";         YEAR=2018 ;;
+        Summer22)       JSON="metadata/test_sfbttkinfit_Summer22.json";     YEAR=2022 ;;
+        Summer22EE)     JSON="metadata/test_sfbttkinfit_Summer22EE.json";   YEAR=2022 ;;
+        Summer23)       JSON="metadata/test_sfbttkinfit_Summer23.json";     YEAR=2023 ;;
+        Summer23BPix)   JSON="metadata/test_sfbttkinfit_Summer23BPix.json"; YEAR=2023 ;;
+        Summer24)       JSON="metadata/test_sfbttkinfit_Summer24.json";     YEAR=2024 ;;
+        Prompt25)       JSON="metadata/test_sfbttkinfit_run3.json";         YEAR=2025 ;;
+        *)
+            echo "ERROR: Unknown campaign '$camp'" >&2
+            echo "Valid: 2016preVFP-UL 2016postVFP-UL 2017-UL 2018-UL Summer22 Summer22EE Summer23 Summer23BPix Summer24 Prompt25" >&2
+            exit 1
+            ;;
+    esac
+}
+
+run_campaign() {
+    local camp="$1"
+    get_config "$camp"
+    echo ""
+    echo "=========================================================="
+    echo "  Testing campaign: $camp  (year=$YEAR)"
+    echo "  JSON: $JSON"
+    echo "=========================================================="
+    python runner.py \
+        --workflow  "$WORKFLOW" \
+        --json      "$JSON" \
+        --campaign  "$camp" \
+        --year      "$YEAR" \
+        --voms      "$GRID_PROXY" \
+        --overwrite \
+        --workers   4 \
+        --max       10 \
+        --isArray \
+        --isSyst=all \
+        --ttbar-reweights "$TTBAR_REWEIGHTS"
+    local rc=$?
+    if [[ $rc -ne 0 ]]; then
+        echo "FAILED: $camp (exit $rc)" >&2
+    else
+        echo "PASSED: $camp"
+    fi
+    return $rc
+}
+
+# ---------- expand shortcut aliases ----------
+ALL_UL_CAMPAIGNS=(2016preVFP-UL 2016postVFP-UL 2017-UL 2018-UL)
+ALL_RUN3_CAMPAIGNS=(Summer22 Summer22EE Summer23 Summer23BPix Summer24 Prompt25)
+ALL_CAMPAIGNS=("${ALL_UL_CAMPAIGNS[@]}" "${ALL_RUN3_CAMPAIGNS[@]}")
 
 cd BTVNanoCommissioning
-# Run 3 (Prompt25)
-python runner.py --workflow  $WORKFLOW --json $CONFIG --campaign Prompt25 --year 2025 --voms $GRID_PROXY --overwrite --workers 4 --max 10 --isArray --isSyst=all --ttbar-reweights $TTBAR_REWEIGHTS
 
-# # Run 3 (Summer22)
-# python runner.py --workflow  $WORKFLOW --json $CONFIG --campaign Summer22 --year 2022 --voms $GRID_PROXY --overwrite --workers 4 --max 10 --isArray --isSyst=all --ttbar-reweights $TTBAR_REWEIGHTS
+FAILED=()
 
-# # Run 2 UL (2017-UL)
-# python runner.py --workflow  $WORKFLOW --json $CONFIG --campaign 2017-UL --year 2017 --voms $GRID_PROXY --overwrite --workers 4 --max 10 --isArray --isSyst=all --ttbar-reweights $TTBAR_REWEIGHTS
+case "$CAMPAIGN" in
+    run2)
+        for camp in "${ALL_UL_CAMPAIGNS[@]}"; do
+            run_campaign "$camp" || FAILED+=("$camp")
+        done
+        ;;
+    run3)
+        for camp in "${ALL_RUN3_CAMPAIGNS[@]}"; do
+            run_campaign "$camp" || FAILED+=("$camp")
+        done
+        ;;
+    all)
+        for camp in "${ALL_CAMPAIGNS[@]}"; do
+            run_campaign "$camp" || FAILED+=("$camp")
+        done
+        ;;
+    *)
+        run_campaign "$CAMPAIGN" || FAILED+=("$CAMPAIGN")
+        ;;
+esac
 
 cd -
+
+# ---------- summary ----------
+if [[ ${#FAILED[@]} -gt 0 ]]; then
+    echo ""
+    echo "SUMMARY: ${#FAILED[@]} campaign(s) FAILED: ${FAILED[*]}"
+    exit 1
+else
+    echo ""
+    echo "SUMMARY: All campaigns PASSED."
+fi
