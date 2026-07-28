@@ -24,8 +24,8 @@ else
   TT_SAMPLE="TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8"
 fi
 
-INPUTFILE="${BASEDIR_ARRAYS}/arrays_sf_ttdilep_kin_MC_${CAMPAIGN}_${YEAR}_sf_ttdilep_ki/nominal/${TT_SAMPLE}/${TT_SAMPLE}_None.root"
-INPUTDIR_TO_HADD="${BASEDIR_ARRAYS}/arrays_sf_ttdilep_kin_MC_${CAMPAIGN}_${YEAR}_sf_ttdilep_ki/nominal/${TT_SAMPLE}/"
+INPUTFILE="${BASEDIR_ARRAYS}/arrays_sf_ttdilep_kin_MC_${CAMPAIGN}_${YEAR}_sf_ttdilep_kin/nominal/${TT_SAMPLE}/${TT_SAMPLE}_None.root"
+INPUTDIR_TO_HADD="${BASEDIR_ARRAYS}/arrays_sf_ttdilep_kin_MC_${CAMPAIGN}_${YEAR}_sf_ttdilep_kin/nominal/${TT_SAMPLE}/"
 OUTDIR_BDT="${BASEDIR_BDT}/${CAMPAIGN}"
 
 # Training grid

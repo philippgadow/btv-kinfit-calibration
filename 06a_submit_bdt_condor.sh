@@ -29,9 +29,9 @@ else
   TT_SAMPLE="TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8"
 fi
 
-BASEDIR_ARRAYS_DATA="${BASEDIR_ARRAYS}/arrays_sf_ttdilep_kin_data_${CAMPAIGN}_${YEAR}_sf_ttdilep_ki"
-BASEDIR_ARRAYS_MC="${BASEDIR_ARRAYS}/arrays_sf_ttdilep_kin_MC_${CAMPAIGN}_${YEAR}_sf_ttdilep_ki"
-BASEDIR_ARRAYS_SYST="${BASEDIR_ARRAYS}/arrays_sf_ttdilep_kin_syst_MC_${CAMPAIGN}_${YEAR}_sf_ttdilep_ki"
+BASEDIR_ARRAYS_DATA="${BASEDIR_ARRAYS}/arrays_sf_ttdilep_kin_data_${CAMPAIGN}_${YEAR}_sf_ttdilep_kin"
+BASEDIR_ARRAYS_MC="${BASEDIR_ARRAYS}/arrays_sf_ttdilep_kin_MC_${CAMPAIGN}_${YEAR}_sf_ttdilep_kin"
+BASEDIR_ARRAYS_SYST="${BASEDIR_ARRAYS}/arrays_sf_ttdilep_kin_syst_MC_${CAMPAIGN}_${YEAR}_sf_ttdilep_kin"
 MODEL_BASE="${BASEDIR_BDT}/${CAMPAIGN}_xgboost"
 BASEDIR_FIT="${BASEDIR_ARRAYS_BDT}/${CAMPAIGN}_${YEAR}_xgboost"
 CONDOR_DIR="${BASEDIR}/condor_bdt/${CAMPAIGN}_${YEAR}"
@@ -39,6 +39,7 @@ APPLY_SCRIPT="${SCRIPT_DIR}/scripts/bdt_xgboost/apply_kin_bdt.py"
 CONDA_ACTIVATE="/afs/desy.de/user/p/pgadow/miniforge3/bin/activate"
 CONDA_ENV="btv_coffea"
 FILES_PER_JOB=${FILES_PER_JOB:-10}   # ROOT files processed per condor job
+CONDOR_BATCH_JOBS=${CONDOR_BATCH_JOBS:-500}  # condor jobs per submit batch
 
 mkdir -p "$BASEDIR_FIT" "$CONDOR_DIR"/{configs,logs}
 
@@ -74,6 +75,30 @@ for _JES_PREFIX in "JESTotal" "JES"; do
     [[ -d "${BASEDIR_ARRAYS_MC}/${_DIR}/${TT_SAMPLE}" ]] && SYSTEMATICS+=("${_DIR}")
   done
 done
+
+# Regrouped JES sources
+SYSTEMATICS_REGROUPED=(
+  "JESRegrouped_AbsoluteDown"             "JESRegrouped_AbsoluteUp"
+  "JESRegrouped_Absolute_${YEAR}Down"  "JESRegrouped_Absolute_${YEAR}Up"
+  "JESRegrouped_BBEC1Down"                "JESRegrouped_BBEC1Up"
+  "JESRegrouped_BBEC1_${YEAR}Down"     "JESRegrouped_BBEC1_${YEAR}Up"
+  "JESRegrouped_EC2Down"                  "JESRegrouped_EC2Up"
+  "JESRegrouped_EC2_${YEAR}Down"       "JESRegrouped_EC2_${YEAR}Up"
+  "JESRegrouped_FlavorQCDDown"            "JESRegrouped_FlavorQCDUp"
+  "JESRegrouped_HFDown"                   "JESRegrouped_HFUp"
+  "JESRegrouped_HF_${YEAR}Down"        "JESRegrouped_HF_${YEAR}Up"
+  "JESRegrouped_RelativeBalDown"          "JESRegrouped_RelativeBalUp"
+  "JESRegrouped_RelativeSample_${YEAR}Down" "JESRegrouped_RelativeSample_${YEAR}Up"
+)
+
+for SYS in "${SYSTEMATICS_REGROUPED[@]}"; do
+  if [[ -d "${BASEDIR_ARRAYS_MC}/${SYS}/${TT_SAMPLE}" ]]; then
+    SYSTEMATICS+=("$SYS")
+  else
+    echo "Skipping ${SYS}: directory not found in ${BASEDIR_ARRAYS_MC}/"
+  fi
+done
+
 for SYS in "UESDown" "UESUp"; do
   [[ -d "${BASEDIR_ARRAYS_MC}/${SYS}/${TT_SAMPLE}" ]] && SYSTEMATICS+=("$SYS")
 done
@@ -208,6 +233,31 @@ NJOBS=$(wc -l < "$QUEUE_FILE")
 echo "  Jobs in queue: $NJOBS"
 
 if [[ "$NJOBS" -gt 0 ]]; then
+  BATCH_DIR="$CONDOR_DIR/batches"
+  mkdir -p "$BATCH_DIR"
+
+  python3 - "$QUEUE_FILE" "$BATCH_DIR" "$CONDOR_BATCH_JOBS" <<'PYEOF'
+import os
+import sys
+
+queue_file, batch_dir, batch_size = sys.argv[1], sys.argv[2], int(sys.argv[3])
+with open(queue_file) as fh:
+    queue_paths = [line.strip() for line in fh if line.strip()]
+
+if not queue_paths:
+    sys.exit(0)
+
+for batch_index in range(0, len(queue_paths), batch_size):
+    batch_id = batch_index // batch_size
+    batch_path = os.path.join(batch_dir, f"queue_{batch_id:03d}.txt")
+    with open(batch_path, "w") as fh:
+        fh.write("\n".join(queue_paths[batch_index:batch_index + batch_size]) + "\n")
+PYEOF
+
+  mapfile -t BATCH_FILES < <(printf '%s\n' "$BATCH_DIR"/queue_*.txt)
+  if [[ ! -e "${BATCH_FILES[0]}" ]]; then
+    BATCH_FILES=()
+  fi
 
 # ── Step 2: wrapper + submit file ────────────────────────────────────────
 echo ""
@@ -247,26 +297,63 @@ RequestCpus     = 1
 queue config_path from ${QUEUE_FILE}
 SEOF
 
-echo "  Submit: $CONDOR_DIR/submit.sub  ($NJOBS jobs)"
+echo "  Submit: $CONDOR_DIR/submit.sub  ($NJOBS jobs total, ${CONDOR_BATCH_JOBS} per batch)"
 
 # ── Step 3: submit ────────────────────────────────────────────────────────
 echo ""
 echo "══════════════════════════════════════════════════════════════"
 echo " Step 3 – Submit to HTCondor"
 echo "══════════════════════════════════════════════════════════════"
-rm -f "$CONDOR_DIR"/logs/*.out "$CONDOR_DIR"/logs/*.err "$CONDOR_DIR"/logs/condor.log 2>/dev/null || true
+rm -f "$CONDOR_DIR"/logs/*.out "$CONDOR_DIR"/logs/*.err "$CONDOR_DIR"/logs/condor.log "$CONDOR_DIR"/logs/queue_*.log 2>/dev/null || true
 
-SUBMIT_OUTPUT=$(condor_submit "$CONDOR_DIR/submit.sub")
-echo "$SUBMIT_OUTPUT"
-CLUSTER_ID=$(echo "$SUBMIT_OUTPUT" | grep -oP 'cluster \K[0-9]+')
-echo "  Cluster $CLUSTER_ID — waiting for $NJOBS jobs …"
+if (( ${#BATCH_FILES[@]} == 0 )); then
+  echo "  No batch queue files created; skipping submission."
+else
+  for batch_queue in "${BATCH_FILES[@]}"; do
+    batch_name="$(basename "${batch_queue%.txt}")"
+    batch_submit="$CONDOR_DIR/${batch_name}.sub"
+    batch_log="$CONDOR_DIR/logs/${batch_name}.log"
+    batch_jobs=$(wc -l < "$batch_queue")
+
+    rm -f "$CONDOR_DIR"/logs/${batch_name}.* "$batch_log" 2>/dev/null || true
+    : > "$batch_log"
+
+    cat > "$batch_submit" <<SEOF
+universe       = vanilla
+executable     = ${CONDOR_DIR}/wrapper_bdt.sh
+arguments      = \$(config_path)
+
+output         = ${CONDOR_DIR}/logs/${batch_name}.\$(Cluster).\$(Process).out
+error          = ${CONDOR_DIR}/logs/${batch_name}.\$(Cluster).\$(Process).err
+log            = ${batch_log}
+
++RequestRuntime = 1800
+RequestMemory   = 4000
+RequestCpus     = 1
+
+queue config_path from ${batch_queue}
+SEOF
+
+    echo "  [BATCH] ${batch_name}: ${batch_jobs} jobs"
+
+    SUBMIT_OUTPUT=$(condor_submit "$batch_submit")
+    echo "$SUBMIT_OUTPUT"
+    CLUSTER_ID=$(echo "$SUBMIT_OUTPUT" | grep -oP 'cluster \K[0-9]+' || true)
+    if [[ -n "$CLUSTER_ID" ]]; then
+      echo "  Cluster $CLUSTER_ID — waiting for ${batch_jobs} jobs …"
+    else
+      echo "  Waiting for ${batch_jobs} jobs …"
+    fi
+
+    condor_wait "$batch_log"
+  done
+fi
 
 # ── Step 4: wait ──────────────────────────────────────────────────────────
 echo ""
 echo "══════════════════════════════════════════════════════════════"
 echo " Step 4 – Wait for jobs"
 echo "══════════════════════════════════════════════════════════════"
-condor_wait "$CONDOR_DIR/logs/condor.log"
 echo "  All jobs finished."
 
 NFAIL=0
