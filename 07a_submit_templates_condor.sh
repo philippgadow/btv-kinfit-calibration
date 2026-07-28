@@ -33,6 +33,11 @@ PY=/cvmfs/sft.cern.ch/lcg/views/LCG_104/x86_64-el9-gcc13-opt/bin/python3
 # CAMPAIGN=Summer23BPix; YEAR=2023; LUMI=9451;
 # CAMPAIGN=Summer24; YEAR=2024; LUMI=106188;
 CAMPAIGN=${CAMPAIGN:-Prompt25}; YEAR=${YEAR:-2025}; LUMI=${LUMI:-110717};
+JES_SCHEME=${JES_SCHEME:-reduced}
+PDF_MODE=${PDF_MODE:-split}
+
+echo "JES scheme: ${JES_SCHEME}"
+echo "PDF mode: ${PDF_MODE}"
 
 # Set TAGGER_MODE=ctag to run the charm-tagger b-efficiency measurement.
 # Default is btag (standard b-tagger scale factor derivation).
@@ -66,28 +71,82 @@ echo "════════════════════════�
 echo " Step 1 – Generate per-job configs"
 echo "══════════════════════════════════════════════════════════════"
 
-"$PY" - "$BASEDIR_FIT" "$TAGGER_JSON" "$CONDOR_DIR/configs" "$CONDOR_DIR/output" <<'PYEOF'
+"$PY" - "$BASEDIR_FIT" "$TAGGER_JSON" "$CONDOR_DIR/configs" "$CONDOR_DIR/output" "$JES_SCHEME" "$PDF_MODE" <<'PYEOF'
 import sys, os, json, math
+import re
 import ROOT
 ROOT.gROOT.SetBatch(True)
 
-indir, tagger_json, config_dir, output_dir = sys.argv[1:5]
+indir, tagger_json, config_dir, output_dir, jes_scheme, pdf_mode = sys.argv[1:7]
+
+if pdf_mode not in ("combined", "split"):
+    raise ValueError(f"Unsupported pdf_mode={pdf_mode}. Expected 'combined' or 'split'.")
+
+_re_jes_regrouped = re.compile(r"JESRegrouped_([A-Za-z0-9_]+?)(Up|Down)")
+
+
+def _sanitize_jes_source(src):
+    return re.sub(r"[^A-Za-z0-9_]", "_", src)
 
 # ---- classify files by key (must match Templated_btagEffFitter._classify_key) ----
 def classify(fn):
     if "TTto2L2Nu" in fn:
-        if "JESUp" in fn or "JESTotalUp" in fn:   return "mcjesup"
-        if "JESDown" in fn or "JESTotalDown" in fn: return "mcjesdn"
-        if "JERUp" in fn or "JERTotalUp" in fn:   return "mcjerup"
-        if "JERDown" in fn or "JERTotalDown" in fn: return "mcjerdn"
-        if "MT-175p5" in fn: return "mcmassup"
-        if "MT-171p5" in fn: return "mcmassdn"
-        if "TuneCP5Up" in fn:  return "mctuneup"
-        if "TuneCP5Down" in fn: return "mctunedn"
-        if "Hdamp-418" in fn:  return "mchdampup"
-        if "Hdamp-158" in fn:  return "mchdampdn"
-        return "mc"
-    return "data"
+        m = _re_jes_regrouped.search(fn)
+        if m:
+            src, direction = m.group(1), m.group(2)
+            if jes_scheme == "reduced":
+                src_tok = _sanitize_jes_source(src)
+                sv = f"jes_{src_tok}{'up' if direction == 'Up' else 'dn'}"
+                key = f"mcjes_{src_tok}_{'up' if direction == 'Up' else 'dn'}"
+                return key, [sv]
+            return ("mcjesup", ["jesup"]) if direction == "Up" else ("mcjesdn", ["jesdn"])
+        if "JESUp" in fn or "JESTotalUp" in fn:   return "mcjesup", None
+        if "JESDown" in fn or "JESTotalDown" in fn: return "mcjesdn", None
+        if "JERUp" in fn or "JERTotalUp" in fn:   return "mcjerup", None
+        if "JERDown" in fn or "JERTotalDown" in fn: return "mcjerdn", None
+        if "MT-175p5" in fn: return "mcmassup", None
+        if "MT-171p5" in fn: return "mcmassdn", None
+        if "TuneCP5Up" in fn:  return "mctuneup", None
+        if "TuneCP5Down" in fn: return "mctunedn", None
+        if "Hdamp-418" in fn:  return "mchdampup", None
+        if "Hdamp-158" in fn:  return "mchdampdn", None
+        return "mc", None
+    return "data", None
+
+
+default_systs = {
+    "data": [""],
+    "mc": [
+        "",
+        "pileupup", "pileupdn",
+        "isrDefup", "isrDefdn", "fsrDefup", "fsrDefdn",
+        "muRdn", "muRup", "muFdn", "muFup",
+        # ttbar reweighting (weight-based) — must match template_worker._WEIGHT_MAP
+        # and Templated_btagEffFitter._MC_WEIGHT_SYSTS_BASE.
+        "topptdn", "topptup",
+        "bfragBLdn", "bfragBLup", "bfragPetersondn", "bfragPetersonup",
+        "bdecaydn", "bdecayup",
+        "cfragBLdn", "cfragBLup", "cfragPetersondn", "cfragPetersonup",
+        "cdecaydn", "cdecayup",
+    ],
+    "mcjesup": ["jesup"],
+    "mcjesdn": ["jesdn"],
+    "mcjerup": ["jerup"],
+    "mcjerdn": ["jerdn"],
+    "mcmassup": ["massup"],
+    "mcmassdn": ["massdn"],
+    "mctuneup": ["tuneup"],
+    "mctunedn": ["tunedn"],
+    "mchdampup": ["hdampup"],
+    "mchdampdn": ["hdampdn"],
+}
+
+if pdf_mode == "split":
+    default_systs["mc"] += ["PDFdn", "PDFup", "aSdn", "aSup"]
+else:
+    default_systs["mc"] += ["PDFaSdn", "PDFaSup"]
+
+key_to_systs = dict(default_systs)
 
 with open(tagger_json) as fh:
     taggers = json.load(fh)
@@ -99,7 +158,9 @@ by_key = {}
 for fn in sorted(os.listdir(indir)):
     if not fn.endswith(".root"):
         continue
-    key = classify(fn)
+    key, systs = classify(fn)
+    if systs is not None:
+        key_to_systs[key] = list(systs)
     by_key.setdefault(key, []).append(os.path.join(indir, fn))
 
 # count events per key (combined TChain per key)
@@ -124,6 +185,7 @@ for key in sorted(by_key):
         cfg = dict(
             key=key, files=files, tagger=tagger_key, taggerDef=tagger_def,
             var="kindisc", varRange=[-1, 1],
+            systs_for_key=key_to_systs.get(key),
             outfile=os.path.join(output_dir, f"templates_{key}_{job_id:03d}.root"),
             skip_events=0, max_events=0,
         )
@@ -141,6 +203,7 @@ for key in sorted(by_key):
             cfg = dict(
                 key=key, files=files, tagger=tagger_key, taggerDef=tagger_def,
                 var="kindisc", varRange=[-1, 1],
+                systs_for_key=key_to_systs.get(key),
                 outfile=os.path.join(output_dir, f"templates_{key}_{job_id:03d}.root"),
                 skip_events=skip, max_events=per_chunk,
             )
@@ -173,6 +236,11 @@ MANIFEST="$CONDOR_DIR/configs/manifest.json"
 NJOBS=$(wc -l < "$QUEUE_LIST")
 echo ""
 echo "  Total jobs to submit: $NJOBS"
+
+if [[ "$NJOBS" -eq 0 ]]; then
+    echo "ERROR: No template jobs were generated. Check BASEDIR_FIT and input ROOT files."
+    exit 1
+fi
 
 # ── step 2 – write the condor wrapper + submit file ──────────────────────
 echo ""

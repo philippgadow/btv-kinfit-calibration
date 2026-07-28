@@ -2,11 +2,15 @@
 
 # Everything that needs LCG, ROOT, and the CVMFS Python runs in a subshell
 (
+  set -euo pipefail
+
   # prevent inherited Python vars from confusing the LCG Python
   unset PYTHONHOME PYTHONPATH
 
   echo "Activating LCG_104, x86_64 el9 gcc13 opt ..."
+  set +u
   source /cvmfs/sft.cern.ch/lcg/views/LCG_104/x86_64-el9-gcc13-opt/setup.sh
+  set -u
 
   PY=/cvmfs/sft.cern.ch/lcg/views/LCG_104/x86_64-el9-gcc13-opt/bin/python3
 
@@ -17,8 +21,8 @@
   # CAMPAIGN=Summer22EE; YEAR=2022; LUMI=26670;
   # CAMPAIGN=Summer23; YEAR=2023; LUMI=17794;
   # CAMPAIGN=Summer23BPix; YEAR=2023; LUMI=9451;
-  CAMPAIGN=Summer24; YEAR=2024; LUMI=106188;
-  # CAMPAIGN=Prompt25; YEAR=2025; LUMI=110717;
+  # CAMPAIGN=Summer24; YEAR=2024; LUMI=109634;
+  CAMPAIGN=Prompt25; YEAR=2025; LUMI=110026;
   # --- Run 2 UL ---
   # CAMPAIGN=2016preVFP-UL; YEAR=2016; LUMI=19520;
   # CAMPAIGN=2016postVFP-UL; YEAR=2016; LUMI=16810;
@@ -39,14 +43,39 @@
   # or false to run everything serially in a single process.
   USE_HTCONDOR=true
 
+  # ---------- Toggle: JES uncertainty scheme ----------
+  #   total   -> single JES nuisance (jesup/jesdn)
+  #   reduced -> split nuisances from JESRegrouped_* inputs
+  JES_SCHEME="reduced"
+
+  # ---------- Toggle: PDF uncertainty scheme ----------
+  #   split    -> separate PDF and alphaS nuisances (PDFup/dn, aSup/dn)
+  #   combined -> single PDFaS envelope (PDFaSup/dn)
+  PDF_MODE="split"
+
+  # ---------- Toggle: BDT backend ----------
+  #   tmva    -> input arrays in ${BASEDIR_ARRAYS_BDT}/${CAMPAIGN}_${YEAR}
+  #   xgboost -> input arrays in ${BASEDIR_ARRAYS_BDT}/${CAMPAIGN}_${YEAR}_xgboost
+  BDT_BACKEND="xgboost"
+
   # TODO: change path in 000_common.sh
   # This will define BASEDIR_ARRAYS_BDT
   source 000_common.sh
 
-  # ---------- Toggle: BDT arrays path — uncomment ONE line ----------
-  # BASEDIR_FIT="${BASEDIR_ARRAYS_BDT}/${CAMPAIGN}_${YEAR}_test"         # test
-  BASEDIR_FIT="${BASEDIR_ARRAYS_BDT}/${CAMPAIGN}_${YEAR}"                # TMVA BDT
-  # BASEDIR_FIT="${BASEDIR_ARRAYS_BDT}/${CAMPAIGN}_${YEAR}_xgboost"      # XGBoost BDT
+  # ---------- BDT input path selection ----------
+  case "$BDT_BACKEND" in
+    tmva)
+      BASEDIR_FIT="${BASEDIR_ARRAYS_BDT}/${CAMPAIGN}_${YEAR}"
+      ;;
+    xgboost)
+      BASEDIR_FIT="${BASEDIR_ARRAYS_BDT}/${CAMPAIGN}_${YEAR}_xgboost"
+      ;;
+    *)
+      echo "ERROR: Unsupported BDT_BACKEND='${BDT_BACKEND}'. Use 'tmva' or 'xgboost'." >&2
+      exit 1
+      ;;
+  esac
+  echo ">>> Using BDT backend: ${BDT_BACKEND}"
 
   OUTPUTDIR="output/fit_results/${CAMPAIGN}_${YEAR}"
   SCALEFACTOR_DIR="output/scale_factors/${CAMPAIGN}_${YEAR}/${TAGGER_SHORT}_roofit"
@@ -57,14 +86,15 @@
 
   # # Count event yields
   # # TODO: update paths in my_config.yaml
-  # "$PY" scripts/fit_roofit/getTotalEventWeigths.py \
-  #   "${OUTPUTDIR}/eventyields_${CAMPAIGN}_${YEAR}.yaml" \
-  #   --config my_config.yaml
+  "$PY" scripts/fit_roofit/getTotalEventWeigths.py \
+    "${OUTPUTDIR}/eventyields_${CAMPAIGN}_${YEAR}.yaml" \
+    --config my_config.yaml \
+    --jes-scheme "$JES_SCHEME"
 
   if $USE_HTCONDOR; then
     # ── HTCondor path: create templates in parallel, then merge ──
     echo ">>> Using HTCondor for template creation …"
-    export CAMPAIGN YEAR LUMI TAGGER_MODE BASEDIR_FIT
+    export CAMPAIGN YEAR LUMI TAGGER_MODE BASEDIR_FIT JES_SCHEME PDF_MODE
     bash 07a_submit_templates_condor.sh || { echo "ERROR: HTCondor template creation failed"; exit 1; }
   fi
 
@@ -87,6 +117,8 @@
     --inDir "$BASEDIR_FIT" \
     --outDir "$OUTPUTDIR" \
     --lumi "$LUMI" \
+    --pdf-mode "$PDF_MODE" \
+    --jes-scheme "$JES_SCHEME" \
     --evtyield_yaml "${OUTPUTDIR}/eventyields_${CAMPAIGN}_${YEAR}.yaml" $RECYCLE_FLAG
     # add --max_events 10000 to run over a subset of events for development or tutorial
 

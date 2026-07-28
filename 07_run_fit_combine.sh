@@ -15,7 +15,6 @@
 #   3. Harvest results into the same pickle format used by createSFbSummaryReport
 #   4. Generate the SF summary report + JSON + plots
 #
-set -euo pipefail
 
 # ============================================================
 # Configuration — must match 07_run_fit.sh
@@ -26,8 +25,8 @@ set -euo pipefail
 # CAMPAIGN=Summer22EE; YEAR=2022; LUMI=26670
 # CAMPAIGN=Summer23; YEAR=2023; LUMI=17794
 # CAMPAIGN=Summer23BPix; YEAR=2023; LUMI=9451
-# CAMPAIGN=Summer24; YEAR=2024; LUMI=106188
-CAMPAIGN=Prompt25; YEAR=2025; LUMI=110717
+CAMPAIGN=Summer24; YEAR=2024; LUMI=109634
+# CAMPAIGN=Prompt25; YEAR=2025; LUMI=110026
 
 # ── Tagger — uncomment ONE line ───────────────────────────────────────────────
 # b-tagging SF  (Run 2 UL — DeepJet)
@@ -46,7 +45,14 @@ USE_HTCONDOR=${USE_HTCONDOR:-true}
 
 # hdamp and PDF treatment (must match template creation)
 HDAMP_SOURCE=${HDAMP_SOURCE:-weight}
-PDF_MODE=${PDF_MODE:-combined}
+PDF_MODE=${PDF_MODE:-split}
+JES_SCHEME=${JES_SCHEME:-reduced}
+
+# Let the non-b (c+light) normalisation float in the fit (SF_nonb rateParam).
+# Off by default (non-b fixed to MC); set FLOAT_NONB=true to test its impact.
+FLOAT_NONB=${FLOAT_NONB:-false}
+NONB_FLAG=""
+[[ "$FLOAT_NONB" == "true" ]] && NONB_FLAG="--float-nonb"
 
 # ============================================================
 # Paths
@@ -97,7 +103,9 @@ setup_combine() {
   source /cvmfs/cms.cern.ch/cmsset_default.sh
   eval "$(scramv1 runtime -sh)"
   cd "${SCRIPTDIR}"
-  echo ">>> Combine version: $(combine --version 2>/dev/null || echo 'unknown')"
+  COMB_VER=$(combine -h 2>&1 | grep -m1 '<<< v' | sed -E 's/.*<<< (v[^> ]+).*/\1/' || true)
+  [[ -z "$COMB_VER" ]] && COMB_VER="unknown"
+  echo ">>> Combine version: ${COMB_VER}"
 }
 
 # ============================================================
@@ -121,8 +129,10 @@ fi
 # ── Delegate to HTCondor script ───────────────────────────────────────────
 if $USE_HTCONDOR; then
   echo ">>> Using HTCondor for combine fits …"
+  TAGGER_WPS_STR="${TAGGER_WPS[*]}"
   export CAMPAIGN YEAR LUMI TAGGER_KEY TAGGER_SHORT CORR_NAME NWP \
-         HDAMP_SOURCE PDF_MODE RUN_DIAGNOSTICS
+      TAGGER_BASE TAGGER_JSON TAGGER_WPS_STR \
+      HDAMP_SOURCE PDF_MODE JES_SCHEME RUN_DIAGNOSTICS FLOAT_NONB
   setup_combine  # ensure CMSSW is built before submitting
   bash "${SCRIPTDIR}/07a_submit_combine_condor.sh"
   exit $?
@@ -149,7 +159,9 @@ echo ">>> Step 1: Creating Combine datacards ..."
     -l "$LUMI" \
     -o "$DCDIR" \
     --hdamp-source "$HDAMP_SOURCE" \
-    --pdf-mode "$PDF_MODE"
+    --pdf-mode "$PDF_MODE" \
+    --jes-scheme "$JES_SCHEME" \
+    $NONB_FLAG
 )
 
 # ----------------------------------------------------------
@@ -168,6 +180,7 @@ python3 scripts/fit_combine/run_combine_fit.py \
   --nwp "$NWP" \
   --hdamp-source "$HDAMP_SOURCE" \
   --pdf-mode "$PDF_MODE" \
+  --jes-scheme "$JES_SCHEME" \
   $DIAG_FLAG
 
 # Recompute syst impacts via pure-Python exclusive-impact method

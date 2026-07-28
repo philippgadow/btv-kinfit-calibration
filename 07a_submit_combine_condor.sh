@@ -24,17 +24,24 @@ YEAR=${YEAR:-2025}
 LUMI=${LUMI:-110717}
 TAGGER_KEY=${TAGGER_KEY:-btagUParTAK4B}
 TAGGER_SHORT=${TAGGER_SHORT:-UParTAK4B}
+TAGGER_BASE=${TAGGER_BASE:-UParTAK4}
+TAGGER_JSON=${TAGGER_JSON:-metadata/taggers_${CAMPAIGN}.json}
 CORR_NAME=${CORR_NAME:-UParTAK4_kinfit}
 NWP=${NWP:-5}
+TAGGER_WPS_STR=${TAGGER_WPS_STR:-}
 HDAMP_SOURCE=${HDAMP_SOURCE:-weight}
-PDF_MODE=${PDF_MODE:-combined}
+PDF_MODE=${PDF_MODE:-split}
+JES_SCHEME=${JES_SCHEME:-reduced}
 RUN_DIAGNOSTICS=${RUN_DIAGNOSTICS:-false}
+FLOAT_NONB=${FLOAT_NONB:-false}
+NONB_FLAG=""
+[[ "$FLOAT_NONB" == "true" ]] && NONB_FLAG="--float-nonb"
 
 TEMPLATE_FILE="${SCRIPT_DIR}/output/fit_results/${CAMPAIGN}_${YEAR}/fit_templates_${TAGGER_KEY}.root"
-DCDIR="${SCRIPT_DIR}/output/combine_datacards/${CAMPAIGN}_${YEAR}"
-FITDIR="${SCRIPT_DIR}/output/combine_fits/${CAMPAIGN}_${YEAR}"
+DCDIR="${SCRIPT_DIR}/output/combine_datacards/${CAMPAIGN}_${YEAR}/${TAGGER_KEY}"
+FITDIR="${SCRIPT_DIR}/output/combine_fits/${CAMPAIGN}_${YEAR}/${TAGGER_KEY}"
 SFDIR="${SCRIPT_DIR}/output/scale_factors/${CAMPAIGN}_${YEAR}/${TAGGER_SHORT}_combine"
-CONDOR_DIR="${SCRIPT_DIR}/output/condor_combine/${CAMPAIGN}_${YEAR}"
+CONDOR_DIR="${SCRIPT_DIR}/output/condor_combine/${CAMPAIGN}_${YEAR}/${TAGGER_KEY}"
 
 CMSSW_AREA="${SCRIPT_DIR}/cmssw_combine/CMSSW_14_1_0_pre4"
 LCG_SETUP=/cvmfs/sft.cern.ch/lcg/views/LCG_104/x86_64-el9-gcc13-opt/setup.sh
@@ -50,11 +57,15 @@ echo "════════════════════════�
 
 # Check if all datacards already exist
 N_EXPECTED=$(( NWP * 7 ))  # 7 pT slices
-N_EXISTING=$(ls "$DCDIR"/datacard_wp*.txt 2>/dev/null | wc -l)
+N_EXISTING=$(find "$DCDIR" -maxdepth 1 -type f -name 'datacard_wp*.txt' | wc -l)
 if [[ "$N_EXISTING" -ge "$N_EXPECTED" ]]; then
   echo "  [SKIP] All $N_EXISTING datacards already exist in $DCDIR"
 else
   (
+    unset PYTHONHOME PYTHONPATH LD_LIBRARY_PATH ROOTSYS
+    unset CMSSW_BASE CMSSW_VERSION SCRAM_ARCH CMS_PATH CMSSW_RELEASE_BASE
+    unset ROOT_INCLUDE_PATH BOOST_ROOT HEPMC_ROOT
+    export PATH=/usr/bin:/bin
     set +u; source "$LCG_SETUP"; set -u
     "$LCG_PY" "$SCRIPT_DIR/scripts/fit_combine/create_datacards.py" \
       -i "$TEMPLATE_FILE" \
@@ -63,7 +74,9 @@ else
       -l "$LUMI" \
       -o "$DCDIR" \
       --hdamp-source "$HDAMP_SOURCE" \
-      --pdf-mode "$PDF_MODE"
+      --pdf-mode "$PDF_MODE" \
+      --jes-scheme "$JES_SCHEME" \
+      $NONB_FLAG
   )
 fi
 
@@ -120,6 +133,7 @@ python3 scripts/fit_combine/run_combine_fit.py \\
   --nwp $NWP \\
   --hdamp-source "$HDAMP_SOURCE" \\
   --pdf-mode "$PDF_MODE" \\
+  --jes-scheme "$JES_SCHEME" \
   $DIAG_FLAG
 EXIT=\$?
 echo "[\$(date)] exit \$EXIT"
@@ -216,7 +230,7 @@ echo "════════════════════════�
 # Harvest (pure Python, no ROOT needed)
 python3 scripts/fit_combine/harvest_results.py \
   -i "${FITDIR}/combine_results.json" \
-  -t "metadata/taggers_${CAMPAIGN}.json" \
+  -t "${TAGGER_JSON}" \
   -k "$TAGGER_KEY" \
   -o "$PICKLE_FILE" \
   --interpolate
@@ -242,19 +256,27 @@ python3 scripts/fit_combine/harvest_results.py \
   "$PY" scripts/fit_roofit/csv2jsonpog.py \
     "${SFDIR}/combine_calib.csv" \
     "${SFDIR}/${CORR_NAME}_combine_v0.json" \
-    --tagger "${TAGGER_SHORT%%B}" \
+    --tagger "${TAGGER_BASE}" \
     --era "${YEAR}_${CAMPAIGN}" \
     --corr-name "${CORR_NAME}" \
     --version 1 \
     --eta-flow error \
     --pt-flow clamp \
-    --meta-file "metadata/taggers_${CAMPAIGN}.json" \
+    --meta-file "${TAGGER_JSON}" \
     --meta-key "${TAGGER_KEY}" \
     --fill-20-30-from-30 \
     --unc-factor 2.0 \
     --nominal-syst central
 
-  for wp in L M T XT XXT; do
+  if [[ -n "${TAGGER_WPS_STR}" ]]; then
+    read -r -a WP_LABELS <<< "${TAGGER_WPS_STR}"
+  elif [[ "$NWP" -eq 4 ]]; then
+    WP_LABELS=(L M T XT)
+  else
+    WP_LABELS=(L M T XT XXT)
+  fi
+
+  for wp in "${WP_LABELS[@]}"; do
     "$PY" scripts/fit_roofit/plot_sf_from_json.py \
       "${SFDIR}/${CORR_NAME}_combine_v0.json" \
       --out "${SFDIR}/plot_sf_${wp}.png" \

@@ -69,7 +69,7 @@ def main():
             sf_stat = r['sf_b_err_sym']
             eff_mc = r['eff_b_mc']
 
-            # MC efficiency uncertainty (approximate from template stats)
+            # MC efficiency uncertainty
             n_pass = r.get('n_b_pass', 0)
             n_fail = r.get('n_b_fail', 0)
             n_total = n_pass + n_fail
