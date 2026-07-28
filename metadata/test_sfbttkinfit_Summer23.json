@@ -1,0 +1,8 @@
+{
+    "MuonEGRun2023C": [
+        "root://cms-xrd-global.cern.ch//store/data/Run2023C/MuonEG/NANOAOD/22Sep2023_v4-v1/30000/0874994b-9d31-4c1f-bdbc-d0073f7c7c4a.root"
+    ],
+    "TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8": [
+        "root://cms-xrd-global.cern.ch//store/mc/Run3Summer23NanoAODv15/TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8/NANOAODSIM/150X_mcRun3_2023_realistic_v1-v2/2810000/83a9acbb-2c64-44d8-b2fd-6f9adfa9c50a.root"
+    ]
+}
