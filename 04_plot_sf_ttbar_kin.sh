@@ -4,7 +4,7 @@
 ### ------------------------------------------------
 # note: you can find out how much luminosity your processed data corresponds to with the following command:
 # ```
-# python BTVNanoCommissioning/scripts/dump_processed.py -t all -c BTVNanoCommissioning/hists_sf_ttdilep_kin_data_Summer24_2024_sf_ttdilep_ki/hists_sf_ttdilep_kin_data_Summer24_2024_sf_ttdilep_ki.coffea -n sfb -j metadata/Summer24/data_Summer24_2024_sf_ttdilep_kin.json -y 2024
+# python BTVNanoCommissioning/scripts/dump_processed.py -t all -c BTVNanoCommissioning/hists_sf_ttdilep_kin_data_Summer24_2024_sf_ttdilep_kin/hists_sf_ttdilep_kin_data_Summer24_2024_sf_ttdilep_kin.coffea -n sfb -j metadata/Summer24/data_Summer24_2024_sf_ttdilep_kin.json -y 2024
 # ```
 # 
 # In case that this crashes, you need to manually set up brilcal
@@ -33,12 +33,12 @@
 # LUMI=9451
 
 # 2024
-# INPUT_FILES="hists_sf_ttdilep_kin_data_Summer24_2024_sf_ttdilep_ki/hists_sf_ttdilep_kin_data_Summer24_2024_sf_ttdilep_ki.coffea,hists_sf_ttdilep_kin_MC_Summer24_2024_sf_ttdilep_ki/hists_sf_ttdilep_kin_MC_Summer24_2024_sf_ttdilep_ki.coffea"
-# LUMI=106188
+# INPUT_FILES="hists_sf_ttdilep_kin_data_Summer24_2024_sf_ttdilep_kin/hists_sf_ttdilep_kin_data_Summer24_2024_sf_ttdilep_kin.coffea,hists_sf_ttdilep_kin_MC_Summer24_2024_sf_ttdilep_kin/hists_sf_ttdilep_kin_MC_Summer24_2024_sf_ttdilep_kin.coffea"
+# LUMI=109634
 
 # 2025
 INPUT_FILES="hists_sf_ttdilep_kin_data_Prompt25_2025_sf_ttdilep_ki/hists_sf_ttdilep_kin_data_Prompt25_2025_sf_ttdilep_ki.coffea,hists_sf_ttdilep_kin_MC_Prompt25_2025_sf_ttdilep_ki/hists_sf_ttdilep_kin_MC_Prompt25_2025_sf_ttdilep_ki.coffea"
-LUMI=110717
+LUMI=110026
 
 # --- Run 2 UL ---
 # 2016preVFP
