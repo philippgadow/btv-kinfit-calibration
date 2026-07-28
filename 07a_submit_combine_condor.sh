@@ -35,13 +35,20 @@ JES_SCHEME=${JES_SCHEME:-reduced}
 RUN_DIAGNOSTICS=${RUN_DIAGNOSTICS:-false}
 FLOAT_NONB=${FLOAT_NONB:-false}
 NONB_FLAG=""
-[[ "$FLOAT_NONB" == "true" ]] && NONB_FLAG="--float-nonb"
+VARIANT=""
+if [[ "$FLOAT_NONB" == "true" ]]; then
+  NONB_FLAG="--float-nonb"
+  VARIANT="_floatnonb"   # keep floating-non-b outputs in a separate tree
+fi
 
+# Templates are method-independent and shared with the RooFit flow.
 TEMPLATE_FILE="${SCRIPT_DIR}/output/fit_results/${CAMPAIGN}_${YEAR}/fit_templates_${TAGGER_KEY}.root"
-DCDIR="${SCRIPT_DIR}/output/combine_datacards/${CAMPAIGN}_${YEAR}/${TAGGER_KEY}"
-FITDIR="${SCRIPT_DIR}/output/combine_fits/${CAMPAIGN}_${YEAR}/${TAGGER_KEY}"
-SFDIR="${SCRIPT_DIR}/output/scale_factors/${CAMPAIGN}_${YEAR}/${TAGGER_SHORT}_combine"
-CONDOR_DIR="${SCRIPT_DIR}/output/condor_combine/${CAMPAIGN}_${YEAR}/${TAGGER_KEY}"
+# The remaining outputs are Combine-specific and carry the fit VARIANT so that
+# e.g. fixed vs floating non-b runs never overwrite each other.
+DCDIR="${SCRIPT_DIR}/output/combine_datacards/${CAMPAIGN}_${YEAR}/${TAGGER_KEY}${VARIANT}"
+FITDIR="${SCRIPT_DIR}/output/combine_fits/${CAMPAIGN}_${YEAR}/${TAGGER_KEY}${VARIANT}"
+SFDIR="${SCRIPT_DIR}/output/scale_factors/${CAMPAIGN}_${YEAR}/${TAGGER_SHORT}_combine${VARIANT}"
+CONDOR_DIR="${SCRIPT_DIR}/output/condor_combine/${CAMPAIGN}_${YEAR}/${TAGGER_KEY}${VARIANT}"
 
 CMSSW_AREA="${SCRIPT_DIR}/cmssw_combine/CMSSW_14_1_0_pre4"
 LCG_SETUP=/cvmfs/sft.cern.ch/lcg/views/LCG_104/x86_64-el9-gcc13-opt/setup.sh

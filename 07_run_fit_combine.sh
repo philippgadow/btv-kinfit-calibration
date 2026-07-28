@@ -17,7 +17,7 @@
 #
 
 # ============================================================
-# Configuration — must match 07_run_fit.sh
+# Configuration
 # ============================================================
 
 # Campaign / year / lumi — uncomment the one you want
@@ -32,9 +32,9 @@ CAMPAIGN=Prompt25; YEAR=2025; LUMI=110026
 # b-tagging SF  (Run 2 UL — DeepJet)
 # TAGGER_KEY="btagDeepFlavB";     TAGGER_SHORT="DeepFlavB";     TAGGER_BASE="DeepFlav";  CORR_NAME="DeepFlav_kinfit";          TAGGER_JSON="metadata/taggers_${CAMPAIGN}.json";       NWP=5; TAGGER_WPS=(L M T XT XXT)
 # b-tagging SF  (Run 3 — UParT)
-# TAGGER_KEY="btagUParTAK4B";     TAGGER_SHORT="UParTAK4B";     TAGGER_BASE="UParTAK4";  CORR_NAME="UParTAK4_kinfit";          TAGGER_JSON="metadata/taggers_${CAMPAIGN}.json";       NWP=5; TAGGER_WPS=(L M T XT XXT)
+TAGGER_KEY="btagUParTAK4B";     TAGGER_SHORT="UParTAK4B";     TAGGER_BASE="UParTAK4";  CORR_NAME="UParTAK4_kinfit";          TAGGER_JSON="metadata/taggers_${CAMPAIGN}.json";       NWP=5; TAGGER_WPS=(L M T XT XXT)
 # c-tagging b-efficiency  (Run 3 — UParT CvL+CvB)
-TAGGER_KEY="btagUParTAK4CvL_CvB"; TAGGER_SHORT="UParTAK4CvL_CvB"; TAGGER_BASE="UParTAK4";  CORR_NAME="UParTAK4_ctag_beff_kinfit"; TAGGER_JSON="metadata/charm_taggers_${CAMPAIGN}.json"; NWP=4; TAGGER_WPS=(L M T XT)
+# TAGGER_KEY="btagUParTAK4CvL_CvB"; TAGGER_SHORT="UParTAK4CvL_CvB"; TAGGER_BASE="UParTAK4";  CORR_NAME="UParTAK4_ctag_beff_kinfit"; TAGGER_JSON="metadata/charm_taggers_${CAMPAIGN}.json"; NWP=4; TAGGER_WPS=(L M T XT)
 # ──────────────────────────────────────────────────────────────────────────────
 
 # Run FitDiagnostics for pre/post-fit plots (slower but useful)
@@ -52,16 +52,23 @@ JES_SCHEME=${JES_SCHEME:-reduced}
 # Off by default (non-b fixed to MC); set FLOAT_NONB=true to test its impact.
 FLOAT_NONB=${FLOAT_NONB:-false}
 NONB_FLAG=""
-[[ "$FLOAT_NONB" == "true" ]] && NONB_FLAG="--float-nonb"
+VARIANT=""
+if [[ "$FLOAT_NONB" == "true" ]]; then
+  NONB_FLAG="--float-nonb"
+  VARIANT="_floatnonb"   # keep floating-non-b outputs in a separate tree
+fi
 
 # ============================================================
 # Paths
 # ============================================================
 SCRIPTDIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# Templates are method-independent and shared with the RooFit flow.
 TEMPLATE_FILE="output/fit_results/${CAMPAIGN}_${YEAR}/fit_templates_${TAGGER_KEY}.root"
-DCDIR="output/combine_datacards/${CAMPAIGN}_${YEAR}/${TAGGER_KEY}"
-FITDIR="output/combine_fits/${CAMPAIGN}_${YEAR}/${TAGGER_KEY}"
-SFDIR="output/scale_factors/${CAMPAIGN}_${YEAR}/${TAGGER_SHORT}_combine"
+# The remaining outputs are Combine-specific and carry the fit VARIANT so that
+# e.g. fixed vs floating non-b runs never overwrite each other.
+DCDIR="output/combine_datacards/${CAMPAIGN}_${YEAR}/${TAGGER_KEY}${VARIANT}"
+FITDIR="output/combine_fits/${CAMPAIGN}_${YEAR}/${TAGGER_KEY}${VARIANT}"
+SFDIR="output/scale_factors/${CAMPAIGN}_${YEAR}/${TAGGER_SHORT}_combine${VARIANT}"
 
 # ============================================================
 # Environment: CMSSW + Combine

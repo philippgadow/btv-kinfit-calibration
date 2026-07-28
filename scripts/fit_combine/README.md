@@ -70,10 +70,17 @@ Campaign, tagger and options (`HDAMP_SOURCE`, `PDF_MODE`, `JES_SCHEME`,
 script. By default `USE_HTCONDOR=true`, so the fit step is delegated to
 `07a_submit_combine_condor.sh` (one job per WP × pT bin).
 
+The Combine-specific outputs (datacards, fits, condor jobs and scale factors)
+are written under `output/.../<TAGGER>[_floatnonb]`, i.e. `FLOAT_NONB=true`
+runs land in a separate `_floatnonb` tree and never overwrite the default
+fixed-non-b outputs. The shared RooFit templates are read-only inputs.
+
 > **Note:** datacards and per-bin fit results are cached and skipped if they
-> already exist. After changing an option like `FLOAT_NONB`, clear the affected
-> `output/combine_datacards/...` and `output/combine_fits/...` directories (or
-> use a fresh output path) so they are regenerated.
+> already exist. `FLOAT_NONB` is encoded in the output path, but other options
+> (`HDAMP_SOURCE`, `PDF_MODE`, `JES_SCHEME`) are not — after changing one of
+> those, clear the affected `output/combine_datacards/...` and
+> `output/combine_fits/...` directories (or use a fresh output path) so they are
+> regenerated.
 
 This requires:
 1. Templates already created via the RooFit flow (`07_run_fit_roofit.sh` /
