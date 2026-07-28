@@ -22,10 +22,6 @@
 # CAMPAIGN=Summer24
 # YEAR=2024
 
-# 2022 preEE
-# CAMPAIGN=Summer22
-# YEAR=2022
-
 # 2025
 CAMPAIGN=Prompt25
 YEAR=2025
@@ -49,7 +45,31 @@ YEAR=2025
 
 WORKFLOW=sf_ttdilep_kin
 GRID_PROXY=$HOME/x509up_u`id -u`
-NJOBS=100
+
+# ---------------- Runtime stability profile ----------------
+# Set to "fast" for higher throughput, "stable" for fewer worker crashes.
+PROFILE=fast
+
+if [[ "$PROFILE" == "stable" ]]; then
+    NJOBS=40
+    CHUNK_DATA=100000
+    CHUNK_MC=80000
+    DASK_MEMORY=24.0
+    DASK_DISK=8
+    RETRIES=40
+    # Keep array jobs below DESY runtime reservation (1800 s)
+    FSIZE=12
+else
+    NJOBS=100
+    CHUNK_DATA=200000
+    CHUNK_MC=200000
+    DASK_MEMORY=16.0
+    DASK_DISK=4
+    RETRIES=25
+    FSIZE=50
+fi
+
+EXECUTOR=dask/condor
 
 # copy stuff
 mkdir -p BTVNanoCommissioning/metadata/${CAMPAIGN}/
@@ -58,24 +78,26 @@ cp metadata/${CAMPAIGN}/* BTVNanoCommissioning/metadata/${CAMPAIGN}/
 cd BTVNanoCommissioning
 
 # DATA
-RUN_DATA=0
+RUN_DATA=1
 if [ $RUN_DATA -eq 1 ]; then
     python runner.py --wf $WORKFLOW \
         --json metadata/${CAMPAIGN}/data_${CAMPAIGN}_${YEAR}_sf_ttdilep_kin.json  --campaign ${CAMPAIGN} --year ${YEAR} \
         --isSyst=False --voms=${GRID_PROXY} --isArray \
-        --executor=dask/condor --workers=1 --scaleout=${NJOBS} --memory=8.0 --disk=4 \
-        --chunk=200000 --retries=25 --fsize=50 --index=0,0 --skipbadfiles --skip-structure-validation
+        --executor=${EXECUTOR} --workers=1 --scaleout=${NJOBS} --memory=${DASK_MEMORY} --disk=${DASK_DISK} \
+    --chunk=${CHUNK_DATA} --retries=${RETRIES} --fsize=${FSIZE} --index=0,0 --skipbadfiles
 fi
 
 # MAIN MC + JES/JER variations + ttbar systematics
-RUN_MC=0
+# JEC setting: JEC_total (just the total JEC uncertainty), JEC_up, JEC_down, JER_up, JER_down
+# JEC setting: JEC_reduced (JEC split in reduced JEC uncertainty scheme), several sources of JEC, JER_up, JER_down
+RUN_MC=1
 if [ $RUN_MC -eq 1 ]; then
     python runner.py --wf $WORKFLOW \
         --json metadata/${CAMPAIGN}/MC_${CAMPAIGN}_${YEAR}_sf_ttdilep_kin.json  --campaign ${CAMPAIGN} --year ${YEAR} \
-        --isSyst=JEC_total --voms=${GRID_PROXY} --skipbadfiles --executor=dask/condor \
-        --workers=1 --scaleout=${NJOBS} --memory=16.0 --disk=4 --isArray \
+        --isSyst=JEC_reduced --voms=${GRID_PROXY} --skipbadfiles --executor=${EXECUTOR} \
+        --workers=1 --scaleout=${NJOBS} --memory=${DASK_MEMORY} --disk=${DASK_DISK} --isArray \
         --ttbar-reweights full \
-        --chunk=200000 --retries=25 --fsize=50 --index=0,0 --skip-structure-validation
+        --chunk=${CHUNK_MC} --retries=${RETRIES} --fsize=${FSIZE} --index=0,0 --skip-structure-validation
 fi
 
 # MINOR MC
@@ -83,8 +105,8 @@ RUN_MINOR_MC=0
 if [ $RUN_MINOR_MC -eq 1 ]; then
     python runner.py --wf $WORKFLOW \
         --json metadata/${CAMPAIGN}/minor_MC_${CAMPAIGN}_${YEAR}_sf_ttdilep_kin.json  --campaign ${CAMPAIGN} --year ${YEAR} \
-        --isSyst=False --voms=${GRID_PROXY} --workers=1 --isArray --executor=dask/condor --scaleout=${NJOBS} --memory=8.0 --disk=4 \
-        --chunk=200000 --retries=25 --fsize=50 --index=0,0 --skip-structure-validation --skipbadfiles
+        --isSyst=False --voms=${GRID_PROXY} --workers=1 --isArray --executor=${EXECUTOR} --scaleout=${NJOBS} --memory=${DASK_MEMORY} --disk=${DASK_DISK} \
+        --chunk=${CHUNK_MC} --retries=${RETRIES} --fsize=${FSIZE} --index=0,0 --skip-structure-validation --skipbadfiles
 fi
 
 # SYST MC (alternative samples)
@@ -92,8 +114,8 @@ RUN_SYST_MC=1
 if [ $RUN_SYST_MC -eq 1 ]; then 
     python runner.py --wf $WORKFLOW \
         --json metadata/${CAMPAIGN}/syst_MC_${CAMPAIGN}_${YEAR}_sf_ttdilep_kin.json  --campaign ${CAMPAIGN} --year ${YEAR} \
-        --isSyst=False --voms=${GRID_PROXY} --workers=1 --skipbadfiles --isArray --executor=dask/condor \
-        --scaleout=${NJOBS} --memory=8.0 --disk=4 --chunk=200000  --retries=25 --fsize=50 --index=0,0 --skip-structure-validation 
+        --isSyst=False --voms=${GRID_PROXY} --workers=1 --skipbadfiles --isArray --executor=${EXECUTOR} \
+        --scaleout=${NJOBS} --memory=${DASK_MEMORY} --disk=${DASK_DISK} --chunk=${CHUNK_MC} --retries=${RETRIES} --fsize=${FSIZE} --index=0,0 --skip-structure-validation 
 fi
 
 cd -
