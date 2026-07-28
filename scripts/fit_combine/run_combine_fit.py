@@ -23,6 +23,20 @@ SLICEBINS = [(30, 50), (50, 70), (70, 100), (100, 140), (140, 200), (200, 300), 
 FREEZE_ALL_NUISANCES = '--freezeParameters allConstrainedNuisances'
 
 
+def parse_shape_nuisances_from_datacard(dc_path):
+    """Return nuisance names from '<name> shape ...' lines in a datacard."""
+    nuis = []
+    with open(dc_path) as f:
+        for line in f:
+            s = line.strip()
+            if not s or s.startswith('#'):
+                continue
+            toks = s.split()
+            if len(toks) >= 2 and toks[1] == 'shape':
+                nuis.append(toks[0])
+    return nuis
+
+
 def run_cmd(cmd, cwd=None, check=True):
     """Run a shell command and return stdout."""
     print(f'  $ {cmd}')
@@ -49,7 +63,7 @@ def find_crossing(sf_arr, dnll_arr, center_idx, direction):
     return None
 
 
-def run_single_fit(dc_path, meta, outdir, do_diagnostics=False):
+def run_single_fit(dc_path, meta, outdir, do_diagnostics=False, active_syst_names=None):
     """
     Run Combine for one datacard.
 
@@ -77,6 +91,11 @@ def run_single_fit(dc_path, meta, outdir, do_diagnostics=False):
     sf_b_max = min(1.5, 0.999 / eff_b) if eff_b > 0 else 1.5
     sf_b_range = f'SF_b=0.0,{sf_b_max:.5f}'
 
+    # If the datacard floats the non-b normalisation (SF_nonb rateParam), track it
+    # so its best-fit value ends up in the output tree/result.
+    float_nonb = meta.get('float_nonb', False)
+    track_arg = '--trackParameters SF_nonb ' if float_nonb else ''
+
     # Step 1: text2workspace with custom physics model
     run_cmd(
         f'PYTHONPATH={model_dir}:$PYTHONPATH '
@@ -100,6 +119,7 @@ def run_single_fit(dc_path, meta, outdir, do_diagnostics=False):
         f'--setParameterRanges {sf_b_range} '
         f'--cminDefaultMinimizerStrategy 2 '
         f'--saveWorkspace '
+        f'{track_arg}'
         f'-n .{tag}_bestfit '
         f'-v 1'
     )
@@ -141,6 +161,8 @@ def run_single_fit(dc_path, meta, outdir, do_diagnostics=False):
         if tree and tree.GetEntries() > 0:
             tree.GetEntry(0)
             sf_b = float(tree.SF_b)
+            if float_nonb and tree.GetBranch('trackedParam_SF_nonb'):
+                result['sf_nonb'] = float(tree.trackedParam_SF_nonb)
         ff.Close()
 
     # Read grid NLL scan and find 68% CI (deltaNLL = 0.5 crossing)
@@ -196,8 +218,10 @@ def run_single_fit(dc_path, meta, outdir, do_diagnostics=False):
 
     # Step 4: Systematic impacts — exclusive-impact method:
     # freeze all NPs at nominal, vary only the target NP, fit SF_b.
+    if active_syst_names is None:
+        active_syst_names = parse_shape_nuisances_from_datacard(dc_path)
     syst_shifts = {}
-    for syst_name in _active_syst_names:
+    for syst_name in active_syst_names:
         for direction, val in [('up', 1.0), ('dn', -1.0)]:
             freeze_cmd = (
                 f'combine -M MultiDimFit {ws_name} '
@@ -250,9 +274,14 @@ def main():
     parser.add_argument('--hdamp-source', dest='hdamp_source', default='weight',
                         choices=['sample', 'weight', 'both'],
                         help='Source of hdamp uncertainty (must match what was used in create_datacards.py). Default: weight.')
-    parser.add_argument('--pdf-mode', dest='pdf_mode', default='combined',
+    parser.add_argument('--pdf-mode', dest='pdf_mode', default='split',
                         choices=['combined', 'split'],
-                        help='Treatment of PDF+aS uncertainties (must match create_datacards.py). Default: combined.')
+                        help='Treatment of PDF+aS uncertainties (must match create_datacards.py). Default: split.')
+    parser.add_argument('--jes-scheme', dest='jes_scheme', default='reduced',
+                        choices=['total', 'reduced'],
+                        help='JES nuisance scheme (must match create_datacards.py). '
+                             'Nuisance names are read from datacards, so this is informational. '
+                             'Default: reduced.')
     args = parser.parse_args()
 
     # Build the active syst name list to match what datacards were created with
@@ -269,7 +298,7 @@ def main():
             active_pairs += _SYST_HDAMP_WEIGHT
     active_pairs += _SYST_PDF_SPLIT if args.pdf_mode == 'split' else _SYST_PDF_COMBINED
     _active_syst_names = [s[0] for s in active_pairs]
-    print(f'hdamp source: {args.hdamp_source}, PDF mode: {args.pdf_mode}')
+    print(f'hdamp source: {args.hdamp_source}, PDF mode: {args.pdf_mode}, JES scheme: {args.jes_scheme}')
     print(f'Active systematics for impact scan: {_active_syst_names}')
 
     os.makedirs(args.outdir, exist_ok=True)
@@ -324,8 +353,11 @@ def main():
             meta = json.load(mf)
 
         print(f'\n=== WP {wp}, pT [{SLICEBINS[islice][0]}, {SLICEBINS[islice][1]}] GeV ===')
+        active_syst_names = parse_shape_nuisances_from_datacard(dc_path)
+        print(f'  Datacard nuisances ({len(active_syst_names)}): {active_syst_names}')
         result = run_single_fit(dc_path, meta, args.outdir,
-                                do_diagnostics=args.diagnostics)
+                    do_diagnostics=args.diagnostics,
+                    active_syst_names=active_syst_names)
         all_results.setdefault(wp, {})[islice] = result
 
     # Only write combined results if running all bins (not single-bin condor mode)

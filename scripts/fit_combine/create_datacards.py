@@ -23,7 +23,7 @@ SLICEBINS = [(30, 50), (50, 70), (70, 100), (100, 140), (140, 200), (200, 300), 
 # Base systematics always included
 _SYST_PAIRS_BASE = [
     ('pileup',          'pileupup',          'pileupdn'),
-    ('jes',             'jesup',             'jesdn'),
+    # JES is handled separately, either as a single total JES nuisance or as split JES sources discovered dynamically from the template histograms
     ('jer',             'jerup',             'jerdn'),
     ('mass',            'massup',            'massdn'),
     ('tune',            'tuneup',            'tunedn'),
@@ -49,8 +49,46 @@ _SYST_PDF_COMBINED = [('PDFaS',    'PDFaSup',    'PDFaSdn')]
 _SYST_PDF_SPLIT    = [('PDF',      'PDFup',      'PDFdn'),
                       ('aS',       'aSup',       'aSdn')]
 
+# JES: total (single nuisance) or reduced (discovered dynamically per source)
+_SYST_JES_TOTAL = [('jes', 'jesup', 'jesdn')]
+
 # Active list — overridden in main() based on CLI flags
 SYST_PAIRS = _SYST_PAIRS_BASE + _SYST_HDAMP_SAMPLE + _SYST_PDF_COMBINED
+
+
+def discover_jes_pairs(f, wp, islice, jes_scheme='reduced'):
+    """Discover available JES nuisance pairs in template histograms for one (wp,islice)."""
+    if jes_scheme == 'total':
+        return list(_SYST_JES_TOTAL)
+
+    # reduced mode: discover names like jes_Absolute_2024up/dn from keys
+    prefix_pass = f'b_pass{wp}_slice{islice}'
+    prefix_fail = f'b_fail{wp}_slice{islice}'
+    seen = {}
+
+    for key in f.GetListOfKeys():
+        name = key.GetName()
+        if name.startswith(prefix_pass):
+            suff = name[len(prefix_pass):]
+        elif name.startswith(prefix_fail):
+            suff = name[len(prefix_fail):]
+        else:
+            continue
+
+        if not suff.startswith('jes_'):
+            continue
+        if suff.endswith('up'):
+            base = suff[:-2]
+            seen.setdefault(base, set()).add('up')
+        elif suff.endswith('dn'):
+            base = suff[:-2]
+            seen.setdefault(base, set()).add('dn')
+
+    out = []
+    for base in sorted(seen.keys()):
+        if {'up', 'dn'}.issubset(seen[base]):
+            out.append((base, f'{base}up', f'{base}dn'))
+    return out
 
 
 
@@ -102,7 +140,8 @@ def ensure_positive(h):
     return h
 
 
-def create_datacard(template_file, tagger, wp, islice, lumi, outdir):
+def create_datacard(template_file, tagger, wp, islice, lumi, outdir, jes_scheme='reduced',
+                    float_nonb=False):
     """
     Create a Combine datacard + shapes file for one (WP, pT-slice).
 
@@ -112,7 +151,9 @@ def create_datacard(template_file, tagger, wp, islice, lumi, outdir):
                         nonb rate = N_nonb_fail (fixed)
       where eff_b = N_b_pass / (N_b_pass + N_b_fail) from MC.
 
-    In Combine, we implement this with rateParam formulae.
+    If float_nonb is True, a single shared 'SF_nonb' rateParam is added across the
+    pass and fail categories, letting the total non-b normalisation float freely
+    while keeping its MC pass/fail split.
     """
     f = ROOT.TFile.Open(template_file, 'READ')
     if not f or f.IsZombie():
@@ -156,9 +197,13 @@ def create_datacard(template_file, tagger, wp, islice, lumi, outdir):
         if templates.get(key):
             templates[key].Scale(global_sf)
 
+    # --- Build per-bin active systematics ---
+    jes_pairs = discover_jes_pairs(f, wp, islice, jes_scheme=jes_scheme)
+    active_syst_pairs = list(SYST_PAIRS) + jes_pairs
+
     # --- Collect systematic templates ---
     syst_templates = {}
-    for syst_name, syst_up, syst_dn in SYST_PAIRS:
+    for syst_name, syst_up, syst_dn in active_syst_pairs:
         for status in ['pass', 'fail']:
             # b templates
             for var_label, var_suff in [('Up', syst_up), ('Down', syst_dn)]:
@@ -209,7 +254,7 @@ def create_datacard(template_file, tagger, wp, islice, lumi, outdir):
                 hout.Write()
 
         # systematic variations
-        for syst_name, _, _ in SYST_PAIRS:
+        for syst_name, _, _ in active_syst_pairs:
             for proc in ['b', 'nonb']:
                 for var_label in ['Up', 'Down']:
                     key = f'{status}_{proc}_{syst_name}{var_label}'
@@ -255,7 +300,7 @@ def create_datacard(template_file, tagger, wp, islice, lumi, outdir):
         dc.write('-' * 60 + '\n')
 
         # Shape systematics
-        for syst_name, _, _ in SYST_PAIRS:
+        for syst_name, _, _ in active_syst_pairs:
             # Check that at least one variation exists
             has_any = False
             entries = []
@@ -272,6 +317,14 @@ def create_datacard(template_file, tagger, wp, islice, lumi, outdir):
                 dc.write(f'{syst_name:20s} shape  {" ".join(entries)}\n')
 
         dc.write('-' * 60 + '\n')
+
+        # Optional: let the non-b (c+light) normalisation float freely with a
+        # single shared rateParam across the pass and fail categories.
+        if float_nonb:
+            dc.write('SF_nonb rateParam pass nonb 1 [0.0,5.0]\n')
+            dc.write('SF_nonb rateParam fail nonb 1 [0.0,5.0]\n')
+            dc.write('-' * 60 + '\n')
+
         # Note: SF_b pass/fail scaling is handled by the SFbModel physics model.
         # Use: text2workspace.py datacard.txt -P sfb_model:SFbModel --PO eff_b=<val>
 
@@ -283,6 +336,7 @@ def create_datacard(template_file, tagger, wp, islice, lumi, outdir):
         'n_nonb_pass': n_nonb_pass, 'n_nonb_fail': n_nonb_fail,
         'n_data_pass': n_data_pass, 'n_data_fail': n_data_fail,
         'tagger': tagger,
+        'float_nonb': float_nonb,
         'datacard': dc_path, 'shapes': shapes_path,
     }
     meta_path = os.path.join(outdir, f'meta_{tag}.json')
@@ -310,11 +364,20 @@ def main():
                         help='Source of hdamp uncertainty: "sample" uses dedicated MC samples, '
                              '"weight" uses the hdampML event weight from nominal MC, '
                              '"both" applies both simultaneously. Default: weight.')
-    parser.add_argument('--pdf-mode', dest='pdf_mode', default='combined',
+    parser.add_argument('--pdf-mode', dest='pdf_mode', default='split',
                         choices=['combined', 'split'],
                         help='Treatment of PDF+aS uncertainties: "combined" uses the single '
                              'PDFaS envelope, "split" uses separate PDF and aS variations. '
-                             'Default: combined.')
+                             'Default: split.')
+    parser.add_argument('--jes-scheme', dest='jes_scheme', default='reduced',
+                        choices=['total', 'reduced'],
+                        help='JES nuisance scheme: "total" uses a single jes up/down pair, '
+                             '"reduced" discovers split jes_* nuisances from template histograms. '
+                             'Default: reduced.')
+    parser.add_argument('--float-nonb', dest='float_nonb', action='store_true',
+                        help='Let the non-b (c+light) normalisation float freely via a single '
+                             'shared SF_nonb rateParam across the pass and fail categories. '
+                             'Default: off (non-b normalisation fixed to MC).')
     args = parser.parse_args()
 
     # Build active SYST_PAIRS from flags
@@ -331,14 +394,16 @@ def main():
 
     print(f'Creating datacards from {args.input}')
     print(f'Tagger: {args.tagger}, NWP: {args.nwp}, Lumi: {args.lumi}')
-    print(f'hdamp source: {args.hdamp_source}, PDF mode: {args.pdf_mode}')
+    print(f'hdamp source: {args.hdamp_source}, PDF mode: {args.pdf_mode}, JES scheme: {args.jes_scheme}')
     print(f'Active systematics: {[s[0] for s in SYST_PAIRS]}')
+    print(f'Float non-b normalisation: {args.float_nonb}')
 
     for wp in range(1, args.nwp + 1):
         for islice in range(len(SLICEBINS)):
             pt_lo, pt_hi = SLICEBINS[islice]
             print(f'WP {wp}, pT [{pt_lo}, {pt_hi}] GeV ...')
-            create_datacard(args.input, args.tagger, wp, islice, args.lumi, args.outdir)
+            create_datacard(args.input, args.tagger, wp, islice, args.lumi, args.outdir,
+                            jes_scheme=args.jes_scheme, float_nonb=args.float_nonb)
 
     print(f'\nAll datacards written to {args.outdir}')
 
