@@ -2,33 +2,49 @@ import optparse
 import os,sys
 import pickle
 import math
-#import rounding
 import getpass,socket
 import ROOT
-from Templated_btagEffFitter import SLICEVARTITLES, _is_ctag, _n_ops
-#from rounding import toLatexRounded
+from Templated_btagEffFitter import SLICEVARTITLES, _n_ops
 
 
-# LUMI=5.10*1000#16810.0#59740.0#41530.00
 SUMMARYCTR=0
 COLORS=[1,ROOT.kAzure+9,ROOT.kGreen-5,ROOT.kOrange-1] #,ROOT.kMagenta+2]
 MARKERS=[20,24,22,25]
 
-def addToSummaryGr(summaryGrs,val,valUnc,xmin,xmax,taggerName,summaryType,uncType,sliceNb,iop):
-    sliceType='diff'
-    key='%s_%s_%s_%d_%s'%(taggerName,summaryType,uncType,iop,sliceType)
-    print ('Add to summary Gr: ', key)
-    xcen=0.5*(xmin+xmax)
-    dx=(xcen-xmin) if 'total' in uncType else 0.
-    np=summaryGrs[key].GetN()
-    if 'exp' in key and 'inc' in key:
-        summaryGrs[key].SetPoint(np,xmin,val)
-        summaryGrs[key].SetPointError(np,0,valUnc)
-        summaryGrs[key].SetPoint(np+1,xmax,val)
-        summaryGrs[key].SetPointError(np+1,0,valUnc)
-    else:
-        summaryGrs[key].SetPoint(np,xcen,val)
-        summaryGrs[key].SetPointError(np,dx,valUnc)
+# working point index -> short tag / long label used across tables, calibration and plots
+OP_TAGS={1:'L', 2:'M', 3:'T', 4:'XT', 5:'XXT'}
+OP_LABELS={1:'Loose', 2:'Medium', 3:'Tight', 4:'VeryTight', 5:'SuperTight'}
+
+
+def getUpDn(uncDict, syst):
+    """Return (up, dn) deviations for a systematic, filling a missing side from the
+    other. Returns None if both are absent."""
+    up = uncDict.get(syst+'up', None)
+    dn = uncDict.get(syst+'dn', None)
+    if up is None and dn is None:
+        return None
+    if up is None:
+        up = dn
+    if dn is None:
+        dn = up
+    return up, dn
+
+def escape_latex(text):
+    """Escape special LaTeX characters for safe use in text mode."""
+    text = str(text)
+    # Escape backslash first (must be done before other replacements)
+    text = text.replace('\\', '\\textbackslash{}')
+    # Escape other special characters
+    text = text.replace('_', '\\_')
+    text = text.replace('^', '\\^{}')
+    text = text.replace('{', '\\{')
+    text = text.replace('}', '\\}')
+    text = text.replace('$', '\\$')
+    text = text.replace('&', '\\&')
+    text = text.replace('%', '\\%')
+    text = text.replace('#', '\\#')
+    text = text.replace('~', '\\textasciitilde{}')
+    return text
 
 """
 Parse pickle file
@@ -101,20 +117,16 @@ def buildSFbSummary(inF,title,outDir):
             sfb,sfbStatUnc   = sfbMeasurement[iop][islice]
             sfbSystUnc       = 0#sfbStatUnc**2
             effSystUnc = 0
-            string_list = ['jes','jer','pileup','mass','tune','hdamp', 'fsrDef', 'isrDef', 'PDFaS', 'muR', 'muF']
+            base_systs = {'jes','jer','pileup','mass','tune','hdamp', 'fsrDef', 'isrDef', 'PDFaS', 'PDF', 'aS', 'muR', 'muF'}
             
             for syst in effsystUncs[iop][islice]:
                 if len(syst)==0 : continue
                 if syst.endswith('dn') : continue
                 syst=syst[:-2]
-                effUncUp = effsystUncs[iop][islice].get(syst+'up', None)
-                effUncDn = effsystUncs[iop][islice].get(syst+'dn', None)
-                if effUncUp is None and effUncDn is None:
+                updn = getUpDn(effsystUncs[iop][islice], syst)
+                if updn is None:
                     continue
-                if effUncUp is None:
-                    effUncUp = effUncDn
-                if effUncDn is None:
-                    effUncDn = effUncUp
+                effUncUp, effUncDn = updn
                 effSystUnc += (0.5*(math.fabs(effUncUp)+math.fabs(effUncDn)))**2
             effSystUnc = math.sqrt(effSystUnc)
             effTotalUnc=math.sqrt(effObsUnc**2+effSystUnc**2)
@@ -123,30 +135,17 @@ def buildSFbSummary(inF,title,outDir):
                 if len(syst)==0 : continue
                 if syst.endswith('dn') : continue
                 syst=syst[:-2]
-                sfbUncUp = systUncs[iop][islice].get(syst+'up', None)
-                sfbUncDn = systUncs[iop][islice].get(syst+'dn', None)
-                if sfbUncUp is None and sfbUncDn is None:
+                updn = getUpDn(systUncs[iop][islice], syst)
+                if updn is None:
                     continue
-                if sfbUncUp is None:
-                    sfbUncUp = sfbUncDn
-                if sfbUncDn is None:
-                    sfbUncDn = sfbUncUp
+                sfbUncUp, sfbUncDn = updn
                 sfbSystUnc += (0.5*(math.fabs(sfbUncUp)+math.fabs(sfbUncDn)))**2
             sfbSystUnc=math.sqrt(sfbSystUnc)
             sfbTotalUnc=math.sqrt(sfbStatUnc**2+sfbSystUnc**2)
 
-            # iop-1: Loose
-            if (iop == 1): 
-                OPtag = 'L'
-            elif (iop == 2): 
-                OPtag = 'M'
-            elif (iop == 3): 
-                OPtag = 'T'
-            elif (iop == 4): 
-                OPtag = 'XT'
-            elif (iop == 5): 
-                OPtag = 'XXT'
-            else: print ("no such iop")
+            OPtag = OP_TAGS.get(iop)
+            if OPtag is None:
+                print ("no such iop")
 
             # fill txt file for nominal an stat
             if sliceVarName=='jetpt':
@@ -174,49 +173,18 @@ def buildSFbSummary(inF,title,outDir):
                 if len(syst)==0 : continue
                 if syst.endswith('dn') : continue
                 syst=syst[:-2]
-                if not syst in string_list: continue
-                # print (100*"=")
-                print ("syst_name: ", syst)
-                # print (100*"=")
-                sfbUncUp = systUncs[iop][islice].get(syst+'up', None)
-                sfbUncDn = systUncs[iop][islice].get(syst+'dn', None)
-                if sfbUncUp is None and sfbUncDn is None:
+                if not (syst in base_systs or syst.startswith('jes_')):
                     continue
-                if sfbUncUp is None:
-                    sfbUncUp = sfbUncDn
-                if sfbUncDn is None:
-                    sfbUncDn = sfbUncUp
+                print ("syst_name: ", syst)
+                updn = getUpDn(systUncs[iop][islice], syst)
+                if updn is None:
+                    continue
+                sfbUncUp, sfbUncDn = updn
                 sfbSystUncSingle = 0.5*(math.fabs(sfbUncUp)+math.fabs(sfbUncDn))
-                #systTable.append( ('~~~{\\small \\it %s}'%syst,'${\\small %.1g / %.1g }$'%(sfbUncUp,sfbUncDn)) )
-                systTable.append( ('~~~{\\small %s}'%syst,'${ %.3f / %.3f }$'%(sfbUncUp,sfbUncDn)) )
-                # sfbSystUnc=math.sqrt(sfbSystUnc)
-                # sfbTotalUnc = math.sqrt(sfbStatUnc**2+sfbSystUnc**2)
-                # #additional_flat_ttbar_sfbsysunc = sfbSystUnc * 1.5
-                # #sfbTotalUnc=math.sqrt(sfbStatUnc**2+sfbSystUnc**2+additional_flat_ttbar_sfbsysunc**2)
-            
-                # for syst in effsystUncs[iop][islice]:
-                #     if len(syst)==0 : continue
-                #     if syst.endswith('dn') : continue
-                #     syst=syst[:-2]
-                #     effUncUp = effsystUncs[iop][islice][syst+'up']
-                #     effUncDn = effsystUncs[iop][islice][syst+'dn']
-                #     effSystUnc += (0.5*(math.fabs(effUncUp)+math.fabs(effUncDn)))**2
-                # effSystUnc = math.sqrt(effSystUnc)
-                # effTotalUnc=math.sqrt(effObsUnc**2+effSystUnc**2)
-                # #additional_flat_ttbar_effsysunc = effSystUnc * 1.5
-                # #effTotalUnc=math.sqrt(effObsUnc**2+effSystUnc**2+additional_flat_ttbar_effsysunc**2)
-            
-                
+                systTable.append( ('~~~{\\small %s}'%escape_latex(syst),'${ %.3f / %.3f }$'%(sfbUncUp,sfbUncDn)) )
 
                 # Report
                 if sliceVarName=='jetpt':
-                    # btvCalibParams = ROOT.BTagEntry.Parameters(OPtag,'kinfit','up',5,0,2.5,sliceVarMin,sliceVarMax,0,1)
-                    # entry = ROOT.BTagEntry(str(sfb+sfbTotalUnc),btvCalibParams)
-                    # btvCalib.addEntry(entry)
-                    # btvCalibParams = ROOT.BTagEntry.Parameters(OPtag,'kinfit','down',5,0,2.5,sliceVarMin,sliceVarMax,0,1)
-                    # entry = ROOT.BTagEntry(str(sfb-sfbTotalUnc),btvCalibParams)
-                    # btvCalib.addEntry(entry)
-                    
                     btvCalibParams = ROOT.BTagEntry.Parameters(OPtag,'kinfit','up_'+syst,5,0,2.5,sliceVarMin,sliceVarMax,0,1) 
                     entry = ROOT.BTagEntry(str(sfb+sfbSystUncSingle),btvCalibParams)
                     btvCalib.addEntry(entry)
@@ -231,19 +199,19 @@ def buildSFbSummary(inF,title,outDir):
             # add pre-fit and post-fit plots for every WP and slice
             prefitPlotPath = '%s/%s_%d_slice%d_prefit.pdf' % (os.path.dirname(inF), taggerName, iop, islice)
             postfitPlotPath = '%s/%s_%d_slice%d.pdf' % (os.path.dirname(inF), taggerName, iop, islice)
-            sliceVarRangeTextPlot = '$%3.0f<%s<%3.0f$' % (sliceVarMin, fitInfo['slicevar'], sliceVarMax)
+            sliceVarRangeText = '$%3.0f<%s<%3.0f$' % (sliceVarMin, fitInfo['slicevar'], sliceVarMax)
             if iop not in fitPlotsPerWP:
                 fitPlotsPerWP[iop] = (OPtag, [])
             if os.path.isfile(prefitPlotPath):
                 fitPlotsPerWP[iop][1].append((
                     'Pre-fit distributions for the %s discriminator (WP %s) for events with %s.'
-                    % (title, OPtag, sliceVarRangeTextPlot),
+                    % (title, OPtag, sliceVarRangeText),
                     prefitPlotPath
                 ))
             if os.path.isfile(postfitPlotPath):
                 fitPlotsPerWP[iop][1].append((
                     'Post-fit result for the %s discriminator (WP %s) for events with %s. The left (right) panel shows the pass (fail) category defined for the %s working point.'
-                    % (title, OPtag, sliceVarRangeTextPlot, OPtag),
+                    % (title, OPtag, sliceVarRangeText, OPtag),
                     postfitPlotPath
                 ))
 
@@ -370,17 +338,8 @@ def produceSummaryFigures(sliceVar,summaryGr,output, lumi):
         txt_1.SetTextAlign(12)
         print ('iop: ', iop)
 
-        if iop == 1:
-            workingPoint_label = tagger_name[0] + ': Loose'
-        if iop == 2:
-            workingPoint_label = tagger_name[0] + ': Medium'
-        if iop == 3:
-            workingPoint_label = tagger_name[0] + ': Tight'
-        if iop == 4:
-            workingPoint_label = tagger_name[0] + ': VeryTight'
-        if iop == 5:
-            workingPoint_label = tagger_name[0] + ': SuperTight'
-            
+        workingPoint_label = '%s: %s' % (tagger_name[0], OP_LABELS.get(iop, 'iop%d' % iop))
+
         txt_1.DrawLatex(0.18,0.85, workingPoint_label)
 
         p2.cd()
@@ -438,7 +397,6 @@ def createReport(tableCollection,plotsToInclude,output):
 
         #out.write('\\clearpage\n')
         out.write('\\subsubsection{Tables}\n')
-        firstMethod=list(tableCollection[sliceVar].keys())[0]
         for iop in tableCollection[sliceVar][firstMethod][0][1]:
             out.write('\\clearpage\n')
             for i in range(0,len(tableCollection[sliceVar][firstMethod])):
@@ -473,7 +431,6 @@ def createReport(tableCollection,plotsToInclude,output):
         #dump plots as well
         out.write('\\clearpage\n')
         out.write('\\subsubsection{Figures}\n')
-        firstMethod=list(tableCollection[sliceVar].keys())[0]
         if sliceVar in plotsToInclude:
             iplot=0
             print ('sliceVar: ', sliceVar)

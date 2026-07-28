@@ -3,7 +3,6 @@
 Apply pre-trained XGBoost BDT models to ROOT files, adding a 'kindisc'
 branch with the per-jet discriminant score.
 
-This is the XGBoost equivalent of the TMVA KIN_applyClassifier.C script.
 The output ROOT file is a copy of the input with the 'kindisc' branch
 replaced (or added) by XGBoost predictions.
 
@@ -14,14 +13,9 @@ Model selection per jet:
   - If K-fold models (*_fold*.json) exist alongside the main model,
     predictions are averaged over all fold models for lower variance.
 
-Processing is done in chunks to keep memory usage bounded (~0.3 GB per
-chunk) even for multi-GB input files with millions of events.
-
 **Multi-file / directory mode**: When the input is a directory (or
 multiple files), each file is processed independently and results are
-streamed into a single output ROOT file.  This bypasses ``hadd`` entirely
-and avoids the basket-corruption issue that hadd introduces on files
-with varying max-jet multiplicity.
+streamed into a single output ROOT file. 
 
 Usage:
   # single file
@@ -114,8 +108,7 @@ def predict_averaged(boosters, dmatrix):
 def _prescan_max_shapes(file_paths):
     """
     Quick pre-scan of all input files to determine the maximum inner shape
-    for each branch.  Only reads file/TTree metadata (no data baskets), so
-    it is fast even for hundreds of files.
+    for each branch. 
 
     Returns dict:  branch_name → max inner shape (tuple of ints).
     Variable-length (jagged) branches are excluded since they don't have a
@@ -242,9 +235,7 @@ def _resolve_input_files(input_path):
     Resolve a single file or directory into a list of ROOT file paths.
 
     If *input_path* is a directory, return only UUID-style individual ROOT
-    files (``<uuid>_<index>.root``).  This whitelist approach safely
-    excludes any hadd-merged outputs, previous BDT outputs, or other
-    non-individual files regardless of their naming convention.
+    files (``<uuid>_<index>.root``).
     """
     if os.path.isdir(input_path):
         all_roots = sorted(glob.glob(os.path.join(input_path, "*.root")))
@@ -268,8 +259,7 @@ def apply_bdt(input_path, output_path, models, cross_apply=True,
 
     *input_path* may be a single ROOT file **or** a directory containing
     individual (pre-hadd) ROOT files.  In directory mode every file is
-    processed one-by-one and streamed into a single output, avoiding the
-    basket corruption that ``hadd`` introduces.
+    processed one-by-one and streamed into a single output.
 
     Processing is chunked so that peak memory stays bounded even for files
     with millions of events.
@@ -414,8 +404,7 @@ def main():
     )
     parser.add_argument("input",
                         help="Input ROOT file OR directory of individual ROOT "
-                             "files.  Directory mode bypasses hadd and avoids "
-                             "basket-corruption issues.")
+                             "files.")
     parser.add_argument("output", help="Output ROOT file")
     parser.add_argument(
         "--model_base", required=True,

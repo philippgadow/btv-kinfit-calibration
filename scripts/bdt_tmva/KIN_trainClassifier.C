@@ -148,10 +148,6 @@ void flatten_and_clean_tree_reader(TTree* t_in, const TString& out_path) {
   fout->Close();
 }
 
-/** Your original KIN_trainClassifier, with two small changes
-    1. call the TTreeReader based flattener
-    2. bind scalars when reading the flattened tree
-*/
 void KIN_trainClassifier(TString inputFile="", TString campaign="", Int_t jetRank=LEAD, Int_t split=-1, TString outDir="output/bdt")
 {
   gSystem->ExpandPathName(inputFile);

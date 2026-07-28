@@ -88,8 +88,10 @@ SYSTS_PER_KEY = {
         "isrDefdn",
         "fsrDefup",
         "fsrDefdn",
-        "PDFaSdn",
-        "PDFaSup",
+        "PDFdn",
+        "PDFup",
+        "aSdn",
+        "aSup",
         "muRdn",
         "muRup",
         "muFdn",
@@ -114,12 +116,35 @@ _WEIGHT_MAP = {
     "isrDefup": "weight_syst_UEPS_ISRUp",
     "fsrDefdn": "weight_syst_UEPS_FSRDown",
     "fsrDefup": "weight_syst_UEPS_FSRUp",
+    "PDFdn": "weight_syst_PDF_weightDown",
+    "PDFup": "weight_syst_PDF_weightUp",
+    "aSdn": "weight_syst_aS_weightDown",
+    "aSup": "weight_syst_aS_weightUp",
     "PDFaSdn": "weight_syst_PDFaS_weightDown",
     "PDFaSup": "weight_syst_PDFaS_weightUp",
     "muRdn": "weight_syst_scalevar_muRDown",
     "muRup": "weight_syst_scalevar_muRUp",
     "muFdn": "weight_syst_scalevar_muFDown",
     "muFup": "weight_syst_scalevar_muFUp",
+    # ttbar reweighting (weight-based). Must stay in sync with
+    # Templated_btagEffFitter._weight_name_for_syst and the datacard systematics.
+    "topptup": "weight_syst_ttbar_weightUp",
+    "topptdn": "weight_syst_ttbar_weightDown",
+    "bfragBLup": "weight_syst_bfragBLUp",
+    "bfragBLdn": "weight_syst_bfragBLDown",
+    "bfragPetersonup": "weight_syst_bfragPetersonUp",
+    "bfragPetersondn": "weight_syst_bfragPetersonDown",
+    "bdecayup": "weight_syst_bdecayUp",
+    "bdecaydn": "weight_syst_bdecayDown",
+    "cfragBLup": "weight_syst_cfragBLUp",
+    "cfragBLdn": "weight_syst_cfragBLDown",
+    "cfragPetersonup": "weight_syst_cfragPetersonUp",
+    "cfragPetersondn": "weight_syst_cfragPetersonDown",
+    "cdecayup": "weight_syst_cdecayUp",
+    "cdecaydn": "weight_syst_cdecayDown",
+    # hdamp ML weight (used when --hdamp-source=weight or both)
+    "hdampup": "weight_syst_hdampMLUp",
+    "hdampdn": "weight_syst_hdampMLDown",
 }
 
 
@@ -134,11 +159,12 @@ def _is_ctag(taggerDef):
     return isinstance(taggerDef, dict) and taggerDef.get("mode") == "ctag"
 
 
-def create_histograms(key, taggerDef, var, varRange):
+def create_histograms(key, taggerDef, var, varRange, relevant_systs=None):
     """Create the empty histograms that this key will fill."""
     nOPs = (len(taggerDef["wps"]) + 1) if _is_ctag(taggerDef) else len(taggerDef) - 2
     histos = {}
-    relevant_systs = SYSTS_PER_KEY[key]
+    if relevant_systs is None:
+        relevant_systs = SYSTS_PER_KEY[key]
 
     # Only create histograms for flavours this key can fill
     flavors = ["data"] if key == "data" else ["b", "c", "other"]
@@ -188,7 +214,7 @@ def create_histograms(key, taggerDef, var, varRange):
 # ── filling logic (optimised: precomputed lookup tables, no f-strings in hot loop) ─
 
 
-def _build_lookup_tables(histos, key, taggerDef):
+def _build_lookup_tables(histos, key, taggerDef, relevant_systs=None):
     """Build integer-indexed lookup tables to avoid string formatting in the hot loop.
 
     Returns
@@ -202,7 +228,7 @@ def _build_lookup_tables(histos, key, taggerDef):
     h_pass0        : h_pass0[fi][si][islice] -> TH1D | None
     h_pf           : h_pf[fi][si][islice][opi][0=fail/1=pass] -> TH1D | None
     """
-    systs = SYSTS_PER_KEY[key]
+    systs = relevant_systs if relevant_systs is not None else SYSTS_PER_KEY[key]
     flav_list = ["data"] if key == "data" else ["b", "c", "other"]
     slice_bins = SLICEBINS[SLICEVAR]
     n_slices = len(slice_bins)
@@ -242,7 +268,16 @@ def _build_lookup_tables(histos, key, taggerDef):
 
 
 def fill_histograms(
-    chain, key, tagger, taggerDef, var, varRange, histos, skip_events=0, max_events=0
+    chain,
+    key,
+    tagger,
+    taggerDef,
+    var,
+    varRange,
+    histos,
+    skip_events=0,
+    max_events=0,
+    relevant_systs=None,
 ):
     """Fill histograms from *chain* for *key*, optionally for an event sub-range."""
     nentries = chain.GetEntries()
@@ -261,7 +296,7 @@ def fill_histograms(
     (
         flav_list, slice_bins, systs, weight_branches, thresholds,
         h_incl, h_pass0, h_pf,
-    ) = _build_lookup_tables(histos, key, taggerDef)
+    ) = _build_lookup_tables(histos, key, taggerDef, relevant_systs=relevant_systs)
 
     is_data = key == "data"
     is_ctag = _is_ctag(taggerDef)
@@ -437,12 +472,13 @@ def main():
     outfile = cfg["outfile"]
     skip_events = cfg.get("skip_events", 0)
     max_events = cfg.get("max_events", 0)
+    relevant_systs = cfg.get("systs_for_key", None)
 
     logger.info("Worker starting: key=%s, files=%d, skip=%d, max=%d", key, len(files), skip_events, max_events)
     logger.info("Output: %s", outfile)
 
     # Create histograms
-    histos = create_histograms(key, taggerDef, var, varRange)
+    histos = create_histograms(key, taggerDef, var, varRange, relevant_systs=relevant_systs)
     logger.info("Created %d histograms", len(histos))
 
     # Build TChain and fill
@@ -453,6 +489,7 @@ def main():
     fill_histograms(
         ch, key, tagger, taggerDef, var, varRange, histos,
         skip_events=skip_events, max_events=max_events,
+        relevant_systs=relevant_systs,
     )
 
     ch.Reset()

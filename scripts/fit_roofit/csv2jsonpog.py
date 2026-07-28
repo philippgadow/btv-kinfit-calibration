@@ -259,6 +259,7 @@ def build_sf_correction(
     flavors = sorted({r.flavor for r in rows})
 
     def wp_node_for_syst(syst: str) -> Dict[str, Any]:
+        # category over working_point, each containing a category over flavor
         wp_content = []
         for wp in wps:
             flav_content = []
@@ -275,40 +276,6 @@ def build_sf_correction(
                     "key": wp,
                     "value": {
                         "nodetype": "category",
-                        "input": "working_point",
-                        # This inner node actually needs "flavor", so wrap flavor here
-                        "content": [
-                            {
-                                "key": wp,
-                                "value": {
-                                    "nodetype": "category",
-                                    "input": "flavor",
-                                    "content": flav_content,
-                                },
-                            }
-                        ],
-                    },
-                }
-            )
-        # The above added an extra "working_point" level with a duplicate key, which is not ideal.
-        # Instead, construct correctly: category over working_point, each contains category over flavor.
-        # Rebuild correctly:
-        proper_wp_content = []
-        for wp in wps:
-            flav_content = []
-            for flav in flavors:
-                key = (wp, syst, flav)
-                if key not in grouped:
-                    continue
-                eta_node = build_eta_binning(grouped[key], eta_flow, pt_flow_mode, pt_flow_value)
-                flav_content.append({"key": flav, "value": eta_node})
-            if not flav_content:
-                continue
-            proper_wp_content.append(
-                {
-                    "key": wp,
-                    "value": {
-                        "nodetype": "category",
                         "input": "flavor",
                         "content": flav_content,
                     },
@@ -317,7 +284,7 @@ def build_sf_correction(
         return {
             "nodetype": "category",
             "input": "working_point",
-            "content": proper_wp_content,
+            "content": wp_content,
         }
 
     syst_content = []

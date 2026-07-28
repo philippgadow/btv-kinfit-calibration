@@ -6,6 +6,35 @@ import ROOT
 import yaml
 
 
+def _filter_systematics_by_jes_scheme(syst_dict, jes_scheme):
+    """Filter JES-related entries according to the chosen JES scheme.
+
+    - total:   keep JES/JESTotal, drop JESRegrouped_*
+    - reduced: keep JESRegrouped_*, drop JES/JESTotal
+    """
+    if not isinstance(syst_dict, dict):
+        return {}
+
+    if jes_scheme == "total":
+        keep = {}
+        for k, v in syst_dict.items():
+            if str(k).startswith("JESRegrouped_"):
+                continue
+            keep[k] = v
+        return keep
+
+    if jes_scheme == "reduced":
+        keep = {}
+        for k, v in syst_dict.items():
+            kstr = str(k)
+            if kstr.startswith("JESTotal") or kstr in ("JESUp", "JESDown"):
+                continue
+            keep[k] = v
+        return keep
+
+    return dict(syst_dict)
+
+
 def get_tree(root_file, tree_name):
     """Return a TTree object if it exists in the ROOT file, otherwise None."""
     obj = root_file.Get(tree_name)
@@ -81,7 +110,7 @@ def sum_weights_in_directory(directory):
     return total
 
 
-def main(config, output_yaml):
+def main(config, output_yaml, jes_scheme="total"):
     """
     Given a configuration dictionary mapping process names to
     'nominal' and 'systematics' directory paths, compute sums of weights
@@ -106,6 +135,7 @@ def main(config, output_yaml):
 
         # Systematics sub-dict
         syst_dict = dirs.get("systematics", {})
+        syst_dict = _filter_systematics_by_jes_scheme(syst_dict, jes_scheme)
         results[process]["systematics"] = {}
 
         if syst_dict is None: continue
@@ -136,6 +166,8 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Sum event weights from ROOT files using a config YAML.")
     parser.add_argument("output_yaml", type=str, help="Path to output YAML file.")
     parser.add_argument("--config", type=str, required=True, help="Path to config YAML file describing processes and directories.")
+    parser.add_argument("--jes-scheme", dest="jes_scheme", default="reduced", choices=["total", "reduced"],
+                        help="JES scheme for event-yield export: 'total' or 'reduced'. Default: reduced.")
     args = parser.parse_args()
 
     output_yaml = args.output_yaml
@@ -144,4 +176,4 @@ if __name__ == "__main__":
     with open(args.config, "r") as cf:
         config = yaml.safe_load(cf)
 
-    main(config, output_yaml)
+    main(config, output_yaml, jes_scheme=args.jes_scheme)

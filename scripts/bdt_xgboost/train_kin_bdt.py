@@ -76,44 +76,66 @@ def load_data(input_path, tree_name="Events", max_files=None):
     )
 
     all_dfs = []
+    skipped_files = 0
     for fpath in file_list:
-        with uproot.open(fpath) as f:
-            tree = f[tree_name]
-            data = {}
-            for name in REQUIRED_BRANCHES:
-                data[name] = tree[name].array(library="np")
+        try:
+            with uproot.open(fpath) as f:
+                # Check if file is empty or tree doesn't exist
+                if tree_name not in f:
+                    console.print(f"[yellow]Skipping empty/corrupted file: {fpath}[/yellow]")
+                    skipped_files += 1
+                    continue
+                
+                tree = f[tree_name]
+                data = {}
+                for name in REQUIRED_BRANCHES:
+                    data[name] = tree[name].array(library="np")
 
-            # Determine layout from a per-jet branch
-            sample = data[JET_BRANCHES[0]]
-            if sample.ndim == 2:
-                n_events, max_jets = sample.shape
-            else:
-                # Already flat (one jet per event) — just use as-is
-                all_dfs.append(pd.DataFrame(data))
-                continue
-
-            flat = {}
-            for name in JET_BRANCHES:
-                arr = data[name]
-                if arr.ndim == 2:
-                    flat[name] = arr.reshape(-1)
+                # Determine layout from a per-jet branch
+                sample = data[JET_BRANCHES[0]]
+                if sample.ndim == 2:
+                    n_events, max_jets = sample.shape
                 else:
-                    flat[name] = np.repeat(arr, max_jets)
+                    # Already flat (one jet per event) — just use as-is
+                    all_dfs.append(pd.DataFrame(data))
+                    continue
 
-            for name in EVENT_BRANCHES:
-                arr = data[name]
-                if arr.ndim == 1:
-                    flat[name] = np.repeat(arr, max_jets)
-                else:
-                    flat[name] = arr.reshape(-1)
+                flat = {}
+                for name in JET_BRANCHES:
+                    arr = data[name]
+                    if arr.ndim == 2:
+                        flat[name] = arr.reshape(-1)
+                    else:
+                        flat[name] = np.repeat(arr, max_jets)
 
-            df_file = pd.DataFrame(flat)
-            # Drop NaN-padded slots (jet doesn't exist)
-            df_file = df_file.dropna(subset=JET_BRANCHES[:1])
-            all_dfs.append(df_file)
+                for name in EVENT_BRANCHES:
+                    arr = data[name]
+                    if arr.ndim == 1:
+                        flat[name] = np.repeat(arr, max_jets)
+                    else:
+                        flat[name] = arr.reshape(-1)
 
+                df_file = pd.DataFrame(flat)
+                # Drop NaN-padded slots (jet doesn't exist)
+                df_file = df_file.dropna(subset=JET_BRANCHES[:1])
+                all_dfs.append(df_file)
+        except (uproot.exceptions.KeyInFileError, OSError, EOFError) as e:
+            console.print(f"[yellow]Skipping corrupted file {fpath}: {e}[/yellow]")
+            skipped_files += 1
+            continue
+    
+    if skipped_files > 0:
+        console.print(f"[yellow]Skipped {skipped_files} empty/corrupted files[/yellow]")
+
+    if not all_dfs:
+        raise RuntimeError(f"No valid jets found in any ROOT files at: {input_path}")
+    
     df = pd.concat(all_dfs, ignore_index=True)
     df = df.dropna(subset=["flavour"])
+    
+    if df.empty:
+        raise RuntimeError(f"All jets were filtered out (no valid flavour) from: {input_path}")
+    
     console.print(f"Loaded {len(df):,} jets ({len(FEATURES)} features)")
     return df
 
@@ -146,8 +168,7 @@ def select_jets(df, jet_rank, split):
 # ── Hyperparameters ─────────────────────────────────────────────────────────
 def default_params():
     """
-    Optimised XGBoost parameters, tuned to outperform the TMVA Gradient BDT
-    (NTrees=1000, MaxDepth=3, Shrinkage=1.0, MinNodeSize=5%).
+    Optimised XGBoost parameters.
     """
     return {
         "objective": "binary:logistic",
@@ -183,6 +204,10 @@ def train_kfold(df_sel, params, output_path, n_folds=5, seed=42):
     At evaluation time, the K fold models can be averaged for best performance,
     or the single final model can be used for simplicity.
     """
+    if df_sel is None or df_sel.empty:
+        console.print("[red]ERROR: empty DataFrame — skipping[/red]")
+        return None
+    
     X = df_sel[FEATURES].values
     y = df_sel["label"].values
     w = df_sel["weight"].values
@@ -370,9 +395,16 @@ def run_all(args):
                 )
 
                 df_sel = select_jets(df, jet_rank, split)
+                if df_sel is None or df_sel.empty:
+                    console.print(
+                        f"[yellow]No jets after selection for {rank_name} split{split} "
+                        f"— skipping[/yellow]"
+                    )
+                    progress.advance(task)
+                    continue
                 if len(df_sel) < 100:
                     console.print(
-                        f"[yellow]Too few jets for {rank_name} split{split} "
+                        f"[yellow]Too few jets ({len(df_sel)}) for {rank_name} split{split} "
                         f"— skipping[/yellow]"
                     )
                     progress.advance(task)

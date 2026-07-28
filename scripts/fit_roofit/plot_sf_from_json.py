@@ -179,12 +179,18 @@ def _color_for(idx: int) -> str:
     return _SYST_COLORS[idx % len(_SYST_COLORS)]
 
 
-def plot_breakdown(bins, cvals, paired, wp, flavor, eta, out_path: Path):
-    """Second plot: SF central with total band and individual syst as coloured lines."""
+def plot_breakdown(bins, cvals, paired, wp, flavor, eta, out_path: Path, group_jes: bool = True):
+    """Second plot: SF central with total band and individual syst as coloured lines.
+
+    When group_jes=True (default), all jes_* split sources are collapsed into a
+    single 'JES (reduced)' envelope band instead of being shown as individual lines.
+    Set group_jes=False to see each reduced JES source separately.
+    """
     import numpy as np
 
     xs = np.array(bin_centers(bins))
     cv = np.array(cvals)
+    n_bins = len(cv)
 
     fig, ax = plt.subplots(figsize=(8, 5.5), constrained_layout=True)
 
@@ -192,6 +198,21 @@ def plot_breakdown(bins, cvals, paired, wp, flavor, eta, out_path: Path):
 
     # Separate total from named systematics
     total_pair = paired.pop("total", None)
+
+    # Optionally group all jes_* sources into one combined JES band
+    if group_jes:
+        jes_up = np.zeros(n_bins)
+        jes_dn = np.zeros(n_bins)
+        jes_names = [n for n in list(paired.keys()) if n.startswith("jes_")]
+        for name in jes_names:
+            delta_up, delta_dn = paired.pop(name)
+            sym = np.array([max(abs(u), abs(d)) for u, d in zip(delta_up, delta_dn)])
+            jes_up = np.maximum(jes_up, sym)
+            jes_dn = np.maximum(jes_dn, sym)
+        if jes_names:
+            # Store the grouped JES as a single entry
+            paired["JES (reduced)"] = (list(jes_up), list(jes_dn))
+
     syst_names = sorted(paired.keys())
 
     # Total uncertainty band
@@ -222,6 +243,146 @@ def plot_breakdown(bins, cvals, paired, wp, flavor, eta, out_path: Path):
     plt.close(fig)
 
 
+# ---------- combined all-working-points plot (CMS style) ----------
+
+# Per-WP display style: colour + label, matching the DY light-mistag reference.
+_WP_STYLE = {
+    "L":   {"color": "#7e2f8e", "marker": "o", "label": "L WP"},   # purple
+    "M":   {"color": "#4c8bf5", "marker": "+", "label": "M WP"},   # blue
+    "T":   {"color": "#f5a623", "marker": "s", "label": "T WP"},   # orange
+    "XT":  {"color": "#e8000b", "marker": "+", "label": "XT WP"},  # red
+    "XXT": {"color": "#2ca02c", "marker": "s", "label": "XXT WP"}, # green
+}
+
+# Fallback palette for any unexpected WP key
+_WP_FALLBACK_COLORS = ["#7e2f8e", "#4c8bf5", "#f5a623", "#e8000b", "#2ca02c", "#17becf"]
+
+
+def detect_working_points(corr_data: Dict[str, Any],
+                          central_name: str = "central") -> List[str]:
+    """Return the list of working-point keys available in the correction."""
+    sys_node = pick_in_category(corr_data, "systematic", central_name)
+    assert sys_node["nodetype"] == "category" and sys_node["input"] == "working_point"
+    return [kv["key"] for kv in sys_node["content"]]
+
+
+def plot_all_working_points(
+    corr_data: Dict[str, Any],
+    wps: List[str],
+    flavor: int,
+    eta_probe: float,
+    out_path: Path,
+    central_name: str = "central",
+    exclude: List[str] = None,
+    flavor_label: str = "b",
+    campaign_label: str = "",
+    tagger_label: str = "UParTAK4",
+    sublabel: str = "",
+    y_range: Tuple[float, float] = (0.6, 2.0),
+) -> None:
+    """Overlay the total-uncertainty SF for every working point on one canvas.
+    """
+    import numpy as np
+
+    try:
+        import mplhep as hep
+        plt.style.use(hep.style.CMS)
+        _have_hep = True
+    except Exception:
+        _have_hep = False
+
+    fig, ax = plt.subplots(figsize=(9, 6), constrained_layout=True)
+    ax.axhline(1.0, color="gray", ls="--", lw=0.8, zorder=0)
+
+    n_wp = len(wps)
+    ref_bins = None  # shared pt bins (from first successful WP)
+    for iwp, wp in enumerate(wps):
+        try:
+            bins, cvals, low, high = build_envelope(
+                corr_data, wp=wp, flavor=flavor, eta_probe=eta_probe,
+                central_name=central_name, exclude=exclude,
+            )
+        except (KeyError, ValueError) as exc:
+            print(f"  [skip] WP={wp}: {exc}")
+            continue
+
+        if ref_bins is None:
+            ref_bins = bins
+
+        # Real pt positions: marker at the bin centre, horizontal bar spanning
+        # the full pt bin width.
+        centers = np.array(bin_centers(bins))
+        widths = np.array([hi - lo for lo, hi in bins])
+
+        cv = np.array(cvals)
+        yerr_lo = cv - np.array(low)
+        yerr_hi = np.array(high) - cv
+
+        style = _WP_STYLE.get(
+            wp,
+            {"color": _WP_FALLBACK_COLORS[iwp % len(_WP_FALLBACK_COLORS)],
+             "marker": "o", "label": f"{wp} WP"},
+        )
+
+        ax.errorbar(
+            centers, cv,
+            xerr=widths / 2.0,
+            yerr=[yerr_lo, yerr_hi],
+            fmt=style["marker"],
+            color=style["color"],
+            markersize=6,
+            elinewidth=1.2,
+            capsize=0,
+            label=f"{flavor_label} jet SF ({style['label']})",
+            zorder=3,
+        )
+
+    ax.set_xlabel(r"jet $p_{T}$ (GeV)")
+    ax.set_ylabel(r"SF$_{%s}$" % flavor_label)
+    ax.set_ylim(*y_range)
+
+    # Linear axis with true pt spacing; clip the (often wide) last bin so the
+    # plot is not dominated by the overflow bin.
+    if ref_bins is not None:
+        x_lo = ref_bins[0][0]
+        last_lo, last_hi = ref_bins[-1]
+        # Cap the visible upper edge at 2x the last bin's lower edge (or its true
+        # upper edge if that is smaller), matching the reference plot style.
+        x_hi = min(last_hi, 2.0 * last_lo)
+        ax.set_xlim(x_lo, x_hi)
+
+    # CMS-style header
+    if _have_hep:
+        import mplhep as hep
+        hep.cms.text("Internal", ax=ax, loc=0)
+        if campaign_label:
+            ax.text(1.0, 1.005, campaign_label, transform=ax.transAxes,
+                    ha="right", va="bottom", fontsize=15)
+    else:
+        ax.text(0.0, 1.01, "CMS", transform=ax.transAxes, ha="left", va="bottom",
+                fontsize=17, fontweight="bold")
+        ax.text(0.11, 1.01, "Internal", transform=ax.transAxes, ha="left",
+                va="bottom", fontsize=14, style="italic")
+        if campaign_label:
+            ax.text(1.0, 1.01, campaign_label, transform=ax.transAxes,
+                    ha="right", va="bottom", fontsize=14)
+
+    # In-plot title line (tagger + measurement description)
+    title_bits = [tagger_label]
+    if sublabel:
+        title_bits.append(f"({sublabel})")
+    ax.text(0.5, 0.95, " ".join(title_bits), transform=ax.transAxes,
+            ha="center", va="top", fontsize=13)
+
+    ax.legend(loc="upper left", ncol=2, fontsize=10, frameon=False,
+              bbox_to_anchor=(0.03, 0.90))
+    ax.grid(True, which="major", alpha=0.25)
+
+    fig.savefig(out_path, dpi=160)
+    print(f"Wrote {out_path}")
+    plt.close(fig)
+
+
 def main():
     ap = argparse.ArgumentParser(description="Plot SF with envelope uncertainty band from jsonpog file")
     ap.add_argument("json", type=Path, help="Path to json file")
@@ -232,12 +393,48 @@ def main():
     ap.add_argument("--central", default="central", help="Name of central systematic")
     ap.add_argument("--only", nargs="*", default=None, help="Include only systematics containing any of these substrings")
     ap.add_argument("--exclude", nargs="*", default=None, help="Exclude systematics containing any of these substrings, for example statistic")
+    ap.add_argument("--no-group-jes", dest="group_jes", action="store_false",
+                    help="Show each reduced JES source as a separate line in the breakdown plot "
+                         "instead of collapsing them into one 'JES (reduced)' band")
+    ap.set_defaults(group_jes=True)
     ap.add_argument("--out", type=Path, default=Path("sf_band.png"), help="Output image file")
+    ap.add_argument("--all-wps", action="store_true",
+                    help="Produce a single combined plot overlaying all working points "
+                         "(CMS-style, like the DY light-mistag summary)")
+    ap.add_argument("--wps", nargs="*", default=None,
+                    help="Explicit list of working points for --all-wps (default: auto-detect all)")
+    ap.add_argument("--flavor-label", default=None,
+                    help="Flavour label for axis/legend, e.g. 'b', 'c', 'light' (default: inferred from --flavor)")
+    ap.add_argument("--campaign-label", default="",
+                    help="Top-right header text, e.g. 'Summer24 cWP'")
+    ap.add_argument("--tagger-label", default="UParTAK4",
+                    help="In-plot tagger label")
+    ap.add_argument("--sublabel", default="",
+                    help="In-plot description, e.g. 'ttbar dilepton kinematic fit'")
+    ap.add_argument("--ymin", type=float, default=0.6, help="Y-axis lower limit for combined plot")
+    ap.add_argument("--ymax", type=float, default=2.0, help="Y-axis upper limit for combined plot")
     args = ap.parse_args()
 
     payload = load_json(args.json)
     corr = get_correction(payload, args.corr_name_contains)
     data = corr["data"]
+
+    # Infer a sensible flavour label if not given
+    _flavor_default = {5: "b", 4: "c", 0: "light"}
+    flavor_label = args.flavor_label or _flavor_default.get(args.flavor, str(args.flavor))
+
+    # ---------- combined all-working-points plot ----------
+    if args.all_wps:
+        wps = args.wps or detect_working_points(data, central_name=args.central)
+        print(f"Combined plot for working points: {wps}")
+        plot_all_working_points(
+            data, wps=wps, flavor=args.flavor, eta_probe=args.eta,
+            out_path=args.out, central_name=args.central, exclude=args.exclude,
+            flavor_label=flavor_label, campaign_label=args.campaign_label,
+            tagger_label=args.tagger_label, sublabel=args.sublabel,
+            y_range=(args.ymin, args.ymax),
+        )
+        return
 
     bins, cvals, low, high = build_envelope(
         data, wp=args.wp, flavor=args.flavor, eta_probe=args.eta,
@@ -266,7 +463,8 @@ def main():
         central_name=args.central, exclude=args.exclude,
     )
     out2 = args.out.with_name(args.out.stem + "_breakdown" + args.out.suffix)
-    plot_breakdown(bins2, cvals2, paired, args.wp, args.flavor, args.eta, out2)
+    plot_breakdown(bins2, cvals2, paired, args.wp, args.flavor, args.eta, out2,
+                   group_jes=args.group_jes)
 
 if __name__ == "__main__":
     main()

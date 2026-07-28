@@ -67,8 +67,7 @@ def load_data(input_path, tree_name="Events", max_files=None):
 
     The input files store per-jet quantities as fixed-size arrays of shape
     (N_events, max_jets), NaN-padded for events with fewer jets.  Scalar
-    per-event branches (e.g. weight) are broadcast to each jet.  Files are
-    read individually to avoid basket-size issues from hadd.
+    per-event branches (e.g. weight) are broadcast to each jet.
     """
     if os.path.isdir(input_path):
         file_list = sorted(
@@ -87,42 +86,72 @@ def load_data(input_path, tree_name="Events", max_files=None):
     console.print(f"[bold]Found {total} ROOT files, loading {len(file_list)}[/bold]")
 
     all_dfs = []
+    skipped_files = 0
     for fpath in file_list:
-        with uproot.open(fpath) as f:
-            tree = f[tree_name]
-            data = {}
-            for name in REQUIRED_BRANCHES:
-                data[name] = tree[name].array(library="np")
+        try:
+            with uproot.open(fpath) as f:
+                # Skip empty or corrupted files that do not contain the tree.
+                if tree_name not in f:
+                    console.print(
+                        f"[yellow]Skipping empty/corrupted file: {fpath}[/yellow]"
+                    )
+                    skipped_files += 1
+                    continue
 
-            # Determine layout from a per-jet branch
-            sample = data[JET_BRANCHES[0]]
-            if sample.ndim == 2:
-                n_events, max_jets = sample.shape
-            else:
-                all_dfs.append(pd.DataFrame(data))
-                continue
+                tree = f[tree_name]
+                data = {}
+                for name in REQUIRED_BRANCHES:
+                    data[name] = tree[name].array(library="np")
 
-            flat = {}
-            for name in JET_BRANCHES:
-                arr = data[name]
-                if arr.ndim == 2:
-                    flat[name] = arr.reshape(-1)
+                # Determine layout from a per-jet branch
+                sample = data[JET_BRANCHES[0]]
+                if sample.ndim == 2:
+                    n_events, max_jets = sample.shape
                 else:
-                    flat[name] = np.repeat(arr, max_jets)
+                    all_dfs.append(pd.DataFrame(data))
+                    continue
 
-            for name in EVENT_BRANCHES:
-                arr = data[name]
-                if arr.ndim == 1:
-                    flat[name] = np.repeat(arr, max_jets)
-                else:
-                    flat[name] = arr.reshape(-1)
+                flat = {}
+                for name in JET_BRANCHES:
+                    arr = data[name]
+                    if arr.ndim == 2:
+                        flat[name] = arr.reshape(-1)
+                    else:
+                        flat[name] = np.repeat(arr, max_jets)
 
-            df_file = pd.DataFrame(flat)
-            df_file = df_file.dropna(subset=JET_BRANCHES[:1])
-            all_dfs.append(df_file)
+                for name in EVENT_BRANCHES:
+                    arr = data[name]
+                    if arr.ndim == 1:
+                        flat[name] = np.repeat(arr, max_jets)
+                    else:
+                        flat[name] = arr.reshape(-1)
+
+                df_file = pd.DataFrame(flat)
+                df_file = df_file.dropna(subset=JET_BRANCHES[:1])
+                all_dfs.append(df_file)
+        except (uproot.exceptions.KeyInFileError, OSError, EOFError) as e:
+            console.print(f"[yellow]Skipping corrupted file {fpath}: {e}[/yellow]")
+            skipped_files += 1
+            continue
+
+    if skipped_files > 0:
+        console.print(
+            f"[yellow]Skipped {skipped_files} empty/corrupted files[/yellow]"
+        )
+
+    if not all_dfs:
+        raise RuntimeError(
+            f"No valid jets found in any ROOT files at: {input_path}"
+        )
 
     df = pd.concat(all_dfs, ignore_index=True)
     df = df.dropna(subset=["flavour"])
+
+    if df.empty:
+        raise RuntimeError(
+            f"All jets were filtered out (no valid flavour) from: {input_path}"
+        )
+
     console.print(f"Loaded {len(df):,} jets ({len(FEATURES)} features)")
     return df
 

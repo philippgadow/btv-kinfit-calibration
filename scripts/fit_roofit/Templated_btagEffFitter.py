@@ -12,6 +12,7 @@ from multiprocessing import Pool, get_start_method, set_start_method
 import tempfile
 import shutil
 import logging
+import re
 from contextlib import contextmanager
 from functools import wraps
 import time
@@ -108,21 +109,37 @@ SLICEVAR = 'jetpt'
 
 # Systematic uncertainties to consider
 SYSTVARS = [
+    # nominal
     '',
+     # pile-up reweighting
     'pileupup', 'pileupdn',
+    # total jet energy scale (there is also a set of alternative JES sources, see _register_reduced_jes_source)
     'jesup', 'jesdn',
+    # total jet energy resolution
     'jerup', 'jerdn',
+    # variation of the top quark mass in the MC simulation
     'massup', 'massdn',
+    # variation of the parton shower tune in the MC simulation
     'tuneup', 'tunedn',
+    # variation of the hdamp parameter (controls the matching of the matrix element and parton shower) in the MC simulation
     'hdampup', 'hdampdn',
+    # variation of the ISR in the parton shower of the MC simulation
     'isrDefdn', 'isrDefup',
+    # variation of the FSR in the parton shower of the MC simulation
     'fsrDefdn', 'fsrDefup',
+    # variation of combined PDF and alpha_s uncertainties in the MC simulation (choose either this or the following two lines for separate PDF and alpha_s variations)
     'PDFaSdn', 'PDFaSup',
+    # variation of PDF uncertainties in the MC simulation (separate variations)
     'PDFdn', 'PDFup',
+    # variation of alpha_s uncertainty in the MC simulation
     'aSdn', 'aSup',
+    # variation of the renormalization scale in the MC simulation
     'muRdn', 'muRup',
+    # variation of the factorization scale in the MC simulation
     'muFdn', 'muFup',
+    # uncertainty associated with top pt reweighting
     'topptdn', 'topptup',
+    # uncertainties associated with b/c fragmentation and decay modeling (experimental, requires improved NanoAOD with full truth content to not be approximate)
     'bfragBLdn', 'bfragBLup',
     'bfragPetersondn', 'bfragPetersonup',
     'bdecaydn', 'bdecayup',
@@ -147,8 +164,8 @@ _MC_WEIGHT_SYSTS_BASE = [
     'cfragBLdn', 'cfragBLup', 'cfragPetersondn', 'cfragPetersonup',
     'cdecaydn', 'cdecayup',
 ]
-# Start with combined PDF mode; adjusted at runtime by --pdf-mode
-_MC_WEIGHT_SYSTS = _MC_WEIGHT_SYSTS_BASE + _PDF_COMBINED
+# Start with split PDF mode; adjusted at runtime by --pdf-mode
+_MC_WEIGHT_SYSTS = _MC_WEIGHT_SYSTS_BASE + _PDF_SPLIT
 SYSTS_PER_KEY = {
     'data': [''],
     'mc': list(_MC_WEIGHT_SYSTS),
@@ -158,6 +175,36 @@ SYSTS_PER_KEY = {
     'mctuneup': ['tuneup'], 'mctunedn': ['tunedn'],
     'mchdampup': ['hdampup'], 'mchdampdn': ['hdampdn'],
 }
+
+# JES scheme:
+#   total   -> single jesup/jesdn nuisance (legacy behaviour)
+#   reduced -> split nuisances from JESRegrouped_* samples
+JES_SCHEME = 'reduced'
+_RE_JES_REGROUPED = re.compile(r'JESRegrouped_([A-Za-z0-9_]+?)(Up|Down)')
+
+
+def _sanitize_jes_source(src):
+    """Return a stable token safe for histogram/systematic names."""
+    return re.sub(r'[^A-Za-z0-9_]', '_', src)
+
+
+def _register_reduced_jes_source(src):
+    """Register split JES source keys/systematic names on demand."""
+    src_tok = _sanitize_jes_source(src)
+    sv_up = f'jes_{src_tok}up'
+    sv_dn = f'jes_{src_tok}dn'
+    k_up = f'mcjes_{src_tok}_up'
+    k_dn = f'mcjes_{src_tok}_dn'
+
+    SYSTS_PER_KEY.setdefault(k_up, [sv_up])
+    SYSTS_PER_KEY.setdefault(k_dn, [sv_dn])
+
+    if sv_up not in SYSTVARS:
+        SYSTVARS.append(sv_up)
+    if sv_dn not in SYSTVARS:
+        SYSTVARS.append(sv_dn)
+
+    return k_up, k_dn
 
 def print_progress(current, total, prefix='Progress', bar_length=50):
     """Simple progress bar without using Rich library"""
@@ -193,6 +240,120 @@ def loadEventWeights(yaml_path):
         data = yaml.safe_load(f)
     return data or {}
 
+
+def _extract_process_event_weights(evw_data):
+    """Return (nominal_sum, systematics_dict) from first process in YAML payload."""
+    if not isinstance(evw_data, dict) or not evw_data:
+        return 0.0, {}
+    first_proc = next(iter(evw_data.values()))
+    if not isinstance(first_proc, dict):
+        return 0.0, {}
+    nominal = float(first_proc.get('nominal', 0.0) or 0.0)
+    systs = first_proc.get('systematics', {}) or {}
+    return nominal, {str(k): float(v or 0.0) for k, v in systs.items()}
+
+
+def _event_weight_sum_for_key(key, syst_sums, nominal_sum):
+    """Resolve event-yield denominator for a template key."""
+    if key == 'mc':
+        return nominal_sum
+    if key == 'data':
+        return None
+
+    if key == 'mcjesup':
+        return syst_sums.get('JESTotalUp', syst_sums.get('JESUp'))
+    if key == 'mcjesdn':
+        return syst_sums.get('JESTotalDown', syst_sums.get('JESDown'))
+    if key == 'mcjerup':
+        return syst_sums.get('JERTotalUp', syst_sums.get('JERUp'))
+    if key == 'mcjerdn':
+        return syst_sums.get('JERTotalDown', syst_sums.get('JERDown'))
+
+    if key == 'mcmassup':
+        for token in ('MT-175p5', 'Par-MT-175p5'):
+            for name, val in syst_sums.items():
+                if token in name:
+                    return val
+    if key == 'mcmassdn':
+        for token in ('MT-171p5', 'Par-MT-171p5'):
+            for name, val in syst_sums.items():
+                if token in name:
+                    return val
+    if key == 'mctuneup':
+        for name, val in syst_sums.items():
+            if 'TuneCP5Up' in name:
+                return val
+    if key == 'mctunedn':
+        for name, val in syst_sums.items():
+            if 'TuneCP5Down' in name:
+                return val
+    if key == 'mchdampup':
+        for token in ('Par-Hdamp-418', 'Hdamp-418'):
+            for name, val in syst_sums.items():
+                if token in name:
+                    return val
+    if key == 'mchdampdn':
+        for token in ('Par-Hdamp-158', 'Hdamp-158'):
+            for name, val in syst_sums.items():
+                if token in name:
+                    return val
+
+    m = re.match(r'^mcjes_(.+)_(up|dn)$', key)
+    if m:
+        src_tok, direction = m.group(1), m.group(2)
+        suffix = 'Up' if direction == 'up' else 'Down'
+        return syst_sums.get(f'JESRegrouped_{src_tok}{suffix}')
+
+    return None
+
+
+def _apply_event_weight_normalisation(histos, taggerDef, files_by_key, total_event_weights):
+    """Scale MC template groups by nominal/syst event-yield ratios from YAML."""
+    nominal_sum, syst_sums = _extract_process_event_weights(total_event_weights)
+    if nominal_sum <= 0:
+        logger.warning('Event-yield nominal sum not available; skipping template normalisation step')
+        return
+
+    nOPs = _n_ops(taggerDef)
+    nslices = len(SLICEBINS[SLICEVAR])
+
+    for key, files in files_by_key.items():
+        if key == 'data' or not files:
+            continue
+
+        denom = _event_weight_sum_for_key(key, syst_sums, nominal_sum)
+        if denom is None or denom <= 0:
+            logger.warning(f'No event-yield sum available for key={key}; skipping normalisation for this key')
+            continue
+
+        sf = nominal_sum / denom
+        if abs(sf - 1.0) < 1e-12:
+            continue
+
+        key_systs = SYSTS_PER_KEY.get(key, [])
+        if not key_systs:
+            continue
+
+        logger.info(f'Applying event-yield normalisation for key={key}: scale={sf:.6f}')
+        for flav in ['b', 'c', 'other']:
+            for islice in range(nslices):
+                for systVar in key_systs:
+                    h = histos.get(f'{flav}_slice{islice}_{systVar}')
+                    if h:
+                        h.Scale(sf)
+
+                    h = histos.get(f'{flav}_pass0_slice{islice}{systVar}')
+                    if h:
+                        h.Scale(sf)
+
+                    for i in range(1, nOPs):
+                        hpass = histos.get(f'{flav}_pass{i}_slice{islice}{systVar}')
+                        if hpass:
+                            hpass.Scale(sf)
+                        hfail = histos.get(f'{flav}_fail{i}_slice{islice}{systVar}')
+                        if hfail:
+                            hfail.Scale(sf)
+
 def checkTemplate(h, minVal=1e-5):
     for xbin in range(1, h.GetNbinsX()+1):
         if h.GetBinContent(xbin) <= 0:
@@ -200,6 +361,13 @@ def checkTemplate(h, minVal=1e-5):
 
 def _classify_key(filename):
     if 'TTto2L2Nu' in filename:
+        m = _RE_JES_REGROUPED.search(filename)
+        if m:
+            src, direction = m.group(1), m.group(2)
+            if JES_SCHEME == 'reduced':
+                k_up, k_dn = _register_reduced_jes_source(src)
+                return k_up if direction == 'Up' else k_dn
+            return 'mcjesup' if direction == 'Up' else 'mcjesdn'
         if 'JESUp' in filename or 'JESTotalUp' in filename:   return 'mcjesup'
         if 'JESDown' in filename or 'JESTotalDown' in filename: return 'mcjesdn'
         if 'JERTotalUp' in filename:   return 'mcjerup'
@@ -218,7 +386,7 @@ def _files_by_key(inDir):
     by_key = {k: [] for k in SYSTS_PER_KEY.keys()}
     for fp in files:
         key = _classify_key(os.path.basename(fp))
-        by_key[key].append(fp)
+        by_key.setdefault(key, []).append(fp)
     return by_key
 
 def _weight_name_for_syst(systVar):
@@ -584,6 +752,13 @@ def prepareTemplates(tagger, taggerDef, var, varRange, channelList, inDir, outDi
             shutil.rmtree(os.path.dirname(tmp), ignore_errors=True)
             gc.collect()
 
+        _apply_event_weight_normalisation(
+            histos=histos,
+            taggerDef=taggerDef,
+            files_by_key=files_by_key,
+            total_event_weights=total_event_weights,
+        )
+
         fOut.cd()
         outT.Write()
         
@@ -613,13 +788,26 @@ def runSFFits(input_file, var, tagger, taggerDef, lumi, outDir):
     effMeasurements, effExpected, sfMeasurements, systUncs, effUncs = {}, {}, {}, {}, {}
     
     with root_file_context(input_file) as fIn:
-        # Discover which SYSTVARS are actually present in the template file
+        # Discover all systematic suffixes available in the template file.
+        # This is required for reduced JES when templates are recycled, because
+        # split jes_* nuisances may not be present in static SYSTVARS.
+        key_names = [k.GetName() for k in fIn.GetListOfKeys()]
+        dyn_systvars = set()
+        re_syst = re.compile(r'^b_pass\d+_slice\d+(.*)$')
+        for kn in key_names:
+            m = re_syst.match(kn)
+            if m:
+                dyn_systvars.add(m.group(1))
+        dyn_systvars.discard(None)
+
+        # Discover which syst vars are actually present in the template file
         # by probing across all WP / slice combinations (a syst must exist
         # everywhere to be included, not just in slice0).
         available_systvars = []
         _probe_wps = list(range(1, _n_ops(taggerDef)))
         _probe_slices = list(range(len(SLICEBINS[SLICEVAR])))
-        for sv in SYSTVARS:
+        syst_candidates = list(dict.fromkeys(list(SYSTVARS) + sorted(dyn_systvars)))
+        for sv in syst_candidates:
             missing = False
             for _wp in _probe_wps:
                 for _sl in _probe_slices:
@@ -881,12 +1069,21 @@ def main():
                          '(mchdampup/dn), "weight" uses the hdampML event weight from the '
                          'nominal MC sample, "both" applies both simultaneously. '
                          'Default: sample.')
-    parser.add_argument('--pdf-mode', dest='pdf_mode', default='combined',
+    parser.add_argument('--pdf-mode', dest='pdf_mode', default='split',
                     choices=['combined', 'split'],
                     help='Treatment of PDF+aS uncertainties: "combined" uses the single '
                          'PDFaS envelope (PDFaSup/dn), "split" uses separate PDF (PDFup/dn) '
-                         'and aS (aSup/dn) variations. Default: combined.')
+                        'and aS (aSup/dn) variations. Default: split.')
+    parser.add_argument('--jes-scheme', dest='jes_scheme', default='reduced',
+                    choices=['total', 'reduced'],
+                    help='JES nuisance scheme: "total" uses a single JES up/down pair, '
+                         '"reduced" splits JESRegrouped_* inputs into separate nuisances. '
+                        'Default: reduced.')
     opt = parser.parse_args()
+    global JES_SCHEME
+    JES_SCHEME = opt.jes_scheme
+    logger.info(f'JES scheme: {JES_SCHEME}')
+
 
     # Set logging level
     if opt.verbose:

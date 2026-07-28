@@ -112,7 +112,7 @@ TTbarFracFitterResult_t TTbarFracFitter::fit(TObjArray &passTemplates, TH1D *pas
   float jetptbins[8] = {30,50,70,100,140,200,300,600};
   float jetptbins_mid = (jetptbins[jetptRange+1]+jetptbins[jetptRange])/2;
 
-  //Mistag rates   
+  //Mistag rates (hard-coded)
   float mistagrate = 1;
   if(tagger=="btagDeepFlavourB" || tagger=="btagPNetB" || tagger=="btagParTB" || tagger=="btagRobustParTAK4B" || tagger=="btagUParTAK4B"){
     if(workingPoint==1){
@@ -148,6 +148,9 @@ TTbarFracFitterResult_t TTbarFracFitter::fit(TObjArray &passTemplates, TH1D *pas
     if(i==0) sfVar = new RooRealVar(Form("sf%d",i),title,1,0,2);
     else /*if(i==1)*/ sfVar = new RooRealVar(Form("sf%d",i),title,mistagrate,0,2);
     sfVars.add(*sfVar);
+    //the following line sets the scale factor of the non-POI to be constant, so that the fit is only sensitive to the POI
+    //caveat: this is a limitation of this method and can result in the loosest working points which have more background
+    // being more sensitive to the non-POI, to be biased as the non-POI is not allowed to float.
     if(i!=idxOfInterest) sfVar->setConstant(true);
 
     //npass expected
