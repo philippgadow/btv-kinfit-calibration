@@ -43,17 +43,19 @@ There are several steps involved in getting the scale factors with the kinematic
 Bash scripts have been prepared to provide convenience methods and simplify the process.
 They should be executed one after the other, following the order of the numbers in their names.
 
-Each script contains commented-out campaign blocks for all supported eras. Uncomment the desired campaign before running.
+Each script contains commented-out campaign blocks for all supported eras. Uncomment the desired campaign before running. The only exception is the step-01 local test, which takes the campaign as a command-line argument instead (see below).
 
 ```bash
 source 00_activate_env.sh 
-source 01_run_sf_ttbar_kin_localtest.sh
+./01_run_sf_ttbar_kin_localtest.sh Summer24   # quick test; pass a campaign (default Prompt25)
 source 02_fetch_json_sf_ttbar_kin.sh
 source 03_run_sf_ttbar_kin_runner.sh
 source 04_plot_sf_ttbar_kin.sh
-source 05_train_bdt_tmva.sh       # or: source 05_train_bdt_xgboost.sh
-source 06_apply_bdt_tmva.sh       # or: source 06_apply_bdt_xgboost.sh
-bash 07_run_fit_roofit.sh         # or: bash 07_run_fit_combine.sh
+source 05_train_bdt_xgboost.sh    # or: source 05_train_bdt_tmva.sh
+source 06_apply_bdt_xgboost.sh    # or: source 06_apply_bdt_tmva.sh
+bash 07_run_fit_roofit.sh         
+# optional if you want to run also the alternative combine fit
+bash 07_run_fit_combine.sh
 ```
 
 **Run 2 vs Run 3 differences:** The scripts automatically handle era-dependent configuration such as the tagger (DeepJet for Run 2 UL, UParTAK4 for Run 3), the tt̄ sample name (`TTTo2L2Nu` at 13 TeV vs `TTto2L2Nu` at 13.6 TeV), and cross-sections.
@@ -69,16 +71,29 @@ source 00_activate_env.sh
 The script first initializes a grid proxy for authenticating with grid services, then detects the host environment to load the appropriate software stack. Depending on whether the host is at DESY or CERN, it sources the correct grid UI, sets environment variables, and activates a specific conda environment for the `btv_coffea` analysis framework.
 After the environment is ready, the script installs the BTVNanoCommissioning package in editable mode and installs any required Python dependencies listed in requirements.txt.
 
+Note: This will likely require more disk space than available on lxplus afs home area. Please consider using either your work area or running on EOS.
+If you observe errors, this might point to an incomplete setup of the `btv_coffea` environment.
+
 ### 01. Run a small test
 
-This command runs a small test:
+This command runs a small local test of the `sf_ttdilep_kin` workflow:
 
 ```bash
-source 01_run_sf_ttbar_kin_localtest.sh
+./01_run_sf_ttbar_kin_localtest.sh [CAMPAIGN]
 ```
 
-It copies a configuration file with few datasets of 2022 data and ttbar MC into the metadata directory, sets up a grid proxy, and defines the workflow to run.
-It then calls runner.py with parameters specifying the workflow, configuration, campaign, year, and grid credentials. The run uses four workers, processes up to ten events, enables all systematics, and overwrites previous outputs.
+The campaign is passed as an argument (default: `Prompt25`). It can be any supported campaign
+(`2016preVFP-UL`, `2016postVFP-UL`, `2017-UL`, `2018-UL`, `Summer22`, `Summer22EE`, `Summer23`,
+`Summer23BPix`, `Summer24`, `Prompt25`) or one of the shortcuts `run2` (all UL eras), `run3`
+(all Run-3 eras), or `all` (everything). For each campaign the script looks up the matching
+test filelist under `metadata/test_sfbttkinfit_<CAMPAIGN>.json` (each containing a couple of
+data and ttbar-MC files) and the corresponding data-taking year.
+
+It then calls `runner.py` with the workflow, filelist, campaign, year, and grid proxy. The run
+uses the local `futures` executor with four workers, processes up to ten chunks (`--max 10`),
+enables all systematics (`--isSyst=all`), writes arrays (`--isArray`), and overwrites previous
+outputs. `--skipbadfiles` is set so a transient XRootD read failure skips that file instead of
+aborting the whole campaign (the local executor does not retry in this coffea version).
 
 The `TTBAR_REWEIGHTS` variable (default: `full`) controls which tt̄ reweighting corrections are applied. `full` enables all per-event reweights including the ML-based hdamp reweighting; use `partial` to skip the hdamp ML weights (e.g. when running without the ONNX model).
 
@@ -91,6 +106,8 @@ source 02_fetch_json_sf_ttbar_kin.sh
 ```
 
 While there are already filelists present in the `metadata/` directory of this project, you may want to update these to make sure that the paths of the datasets are up to date.
+Please note, that there is a `metadata/` directory in this project which contains the filelists used to derive the scale factors and another one in `BTVNanoCommissioning/metadata`. If you inspect the bash scripts a bit, you will see that the `02_fetch_json_sf_ttbar_kin.sh` script just updates the filelists in `BTVNanoCommissioning/metadata`. You will have to manually copy them to `metadata/` if you want to update these, as the `03_run_sf_ttbar_kin_runner.sh` script will always copy first the content of `metadata/` into `BTVNanoCommissioning/metadata` before doing anything.
+
 In the script, a configuration, grid proxy, and workflow name are defined. It then selects a specific campaign and data-taking year. Several campaign blocks are provided for quick switching between years and dataset definitions by commenting or uncommenting the relevant lines.
 After setting the campaign and dataset strings, the script runs `BTVNanoCommissioning/scripts/fetch.py`, which retrieves datasets from DAS using the chosen campaign and workflow.
 
@@ -106,6 +123,8 @@ This script submits BTVNanoCommissioning production jobs for a chosen campaign a
 It first selects the target campaign (any of the supported campaigns listed above, including Run 2 UL eras), then copies the corresponding metadata into the package.
 You can control the cluster scale with `NJOBS`, and the script sets memory, disk, chunk size, retries, and file size limits for robust execution.
 Within `BTVNanoCommissioning`, it runs four blocks that you can toggle with `RUN_DATA`, `RUN_MC`, `RUN_MINOR_MC`, and `RUN_SYST_MC`. These launch data jobs, the main MC with full systematics, minor MC samples, and alternative systematic MC samples. All runs point to the correct JSONs under `metadata/<CAMPAIGN>`, pass the campaign and year, supply the proxy path, and use array execution with HTCondor scaling.
+
+The default configuration is that only data, main MC (consists only of the ttbar sample) and systematic variations of the main sample are processed. The minor MC are ignored and only included for checks, as they do not contribute significantly to the MC.
 
 The `RUN_MC` block passes `--ttbar-reweights full`, which enables all per-event tt̄ reweighting corrections on the nominal MC, including the ML-based hdamp weight (`hdampML_weight`) and its up/down variations. The `RUN_SYST_MC` block processes the dedicated alternative MC samples (tune, top mass, hdamp) without reweights (`--isSyst=False`).
 
@@ -241,7 +260,7 @@ USE_HTCONDOR=false  # serial in-process, ~12 h
 
 #### 07a. HTCondor template creation (`07a_submit_templates_condor.sh`)
 
-This helper script is called automatically by `07_run_fit.sh` when `USE_HTCONDOR=true`. It can also be run standalone:
+This helper script is called automatically by `07_run_fit_roofit.sh` when `USE_HTCONDOR=true`. It can also be run standalone:
 
 ```bash
 bash 07a_submit_templates_condor.sh
@@ -256,7 +275,7 @@ Workflow:
 
 Each HTCondor job runs `scripts/fit_roofit/template_worker.py`, a standalone worker optimised for single-threaded batch execution. Job configs, logs, and intermediate output are stored under `condor_templates/<CAMPAIGN>_<YEAR>/`.
 
-When called from `07_run_fit.sh`, the campaign settings (`CAMPAIGN`, `YEAR`, `LUMI`) are inherited from the environment. When run standalone, the defaults in the script are used.
+When called from `07_run_fit_roofit.sh`, the campaign settings (`CAMPAIGN`, `YEAR`, `LUMI`) are inherited from the environment. When run standalone, the defaults in the script are used.
 
 #### Post-processing
 
