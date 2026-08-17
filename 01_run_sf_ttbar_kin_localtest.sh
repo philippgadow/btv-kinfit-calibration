@@ -55,6 +55,7 @@ run_campaign() {
         --max       10 \
         --isArray \
         --isSyst=all \
+        --skipbadfiles \
         --ttbar-reweights "$TTBAR_REWEIGHTS"
     local rc=$?
     if [[ $rc -ne 0 ]]; then

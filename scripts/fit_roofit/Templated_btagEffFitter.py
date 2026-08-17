@@ -360,7 +360,8 @@ def checkTemplate(h, minVal=1e-5):
             h.SetBinContent(xbin, minVal)
 
 def _classify_key(filename):
-    if 'TTto2L2Nu' in filename:
+    # ttbar signal MC: Run 3 uses 'TTto2L2Nu', Run 2 UL uses 'TTTo2L2Nu'.
+    if 'TTto2L2Nu' in filename or 'TTTo2L2Nu' in filename:
         m = _RE_JES_REGROUPED.search(filename)
         if m:
             src, direction = m.group(1), m.group(2)
@@ -379,13 +380,22 @@ def _classify_key(filename):
         if 'Hdamp-418' in filename:  return 'mchdampup'
         if 'Hdamp-158' in filename:  return 'mchdampdn'
         return 'mc'
-    return 'data'
+    # Collision data are the MuonEG primary dataset periods.
+    if 'MuonEG' in filename:
+        return 'data'
+    # Everything else is non-ttbar MC (single top, VV, DY, TTtoLNu2Q, ...):
+    # treated as a minor background rather than data.
+    return 'minor'
 
 def _files_by_key(inDir):
     files = [os.path.join(inDir, f) for f in os.listdir(inDir) if f.endswith('.root')]
     by_key = {k: [] for k in SYSTS_PER_KEY.keys()}
     for fp in files:
         key = _classify_key(os.path.basename(fp))
+        if key == 'minor':
+            # Minor (non-ttbar) backgrounds are not yet wired into the template
+            # fit. Skip them here so they are never miscounted as data.
+            continue
         by_key.setdefault(key, []).append(fp)
     return by_key
 
