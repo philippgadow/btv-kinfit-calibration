@@ -111,7 +111,7 @@ cd BTVNanoCommissioning
 # When producing the inputs for the BDT training and the final fit, we need to run the main MC and data samples, plus the alternative systematic MC samples (ttbar variations). The minor MC backgrounds (single top, diboson, semileptonic ttbar) are optional, but can be included in the data/MC comparison plots and in the fit if desired. Only the nominal main ttbar sample is used for the BDT training. Therefore, the default configuration is to run data, the main MC (just ttbar) and the alternative systematic MC samples. The minor MC backgrounds are optional and can be run by setting RUN_MINOR_MC=1 below.
 
 # DATA
-RUN_DATA=0
+RUN_DATA=1
 if [ $RUN_DATA -eq 1 ]; then
     python runner.py --wf $WORKFLOW \
         --json metadata/${CAMPAIGN}/data_${CAMPAIGN}_${YEAR}_sf_ttdilep_kin.json  --campaign ${CAMPAIGN} --year ${YEAR} \
@@ -123,7 +123,7 @@ fi
 # MAIN MC + JES/JER variations + ttbar systematics
 # JEC setting: JEC_total (just the total JEC uncertainty), JEC_up, JEC_down, JER_up, JER_down
 # JEC setting: JEC_reduced (JEC split in reduced JEC uncertainty scheme), several sources of JEC, JER_up, JER_down
-RUN_MC=0
+RUN_MC=1
 if [ $RUN_MC -eq 1 ]; then
     python runner.py --wf $WORKFLOW \
         --json metadata/${CAMPAIGN}/MC_${CAMPAIGN}_${YEAR}_sf_ttdilep_kin.json  --campaign ${CAMPAIGN} --year ${YEAR} \
@@ -143,7 +143,7 @@ if [ $RUN_MINOR_MC -eq 1 ]; then
 fi
 
 # SYST MC (alternative samples)
-RUN_SYST_MC=0
+RUN_SYST_MC=1
 if [ $RUN_SYST_MC -eq 1 ]; then 
     python runner.py --wf $WORKFLOW \
         --json metadata/${CAMPAIGN}/syst_MC_${CAMPAIGN}_${YEAR}_sf_ttdilep_kin.json  --campaign ${CAMPAIGN} --year ${YEAR} \
@@ -158,14 +158,30 @@ if [[ -n "$SS_MODIFIER" ]]; then
     echo "=============================================================="
     echo " Same-sign control region  (fake-lepton estimate inputs)"
     echo "=============================================================="
-    for SS_JSON in data MC minor_MC; do
+    # Mirror the nominal RUN_* toggles: producing a same-sign tree for a sample
+    # whose opposite-sign counterpart was skipped wastes hours and yields an
+    # unusable half-populated control region. Override with SS_JSONS="data MC".
+    SS_JSONS=${SS_JSONS:-}
+    if [[ -z "$SS_JSONS" ]]; then
+        [[ ${RUN_DATA:-0}     -eq 1 ]] && SS_JSONS="$SS_JSONS data"
+        [[ ${RUN_MC:-0}       -eq 1 ]] && SS_JSONS="$SS_JSONS MC"
+        [[ ${RUN_MINOR_MC:-0} -eq 1 ]] && SS_JSONS="$SS_JSONS minor_MC"
+    fi
+    if [[ -z "${SS_JSONS// }" ]]; then
+        echo ">>> no RUN_* stage enabled; skipping the same-sign pass"
+        echo "    (the fake estimate needs data + MC + minor_MC)"
+    fi
+    for SS_JSON in $SS_JSONS; do
         echo ">>> same-sign ${SS_JSON}"
+        # Data and MC use different chunk sizes in the nominal passes; mirror
+        # that here rather than applying CHUNK_MC to everything.
+        if [[ "$SS_JSON" == "data" ]]; then SS_CHUNK=${CHUNK_DATA}; else SS_CHUNK=${CHUNK_MC}; fi
         python runner.py --wf $WORKFLOW \
             --json metadata/${CAMPAIGN}/${SS_JSON}_${CAMPAIGN}_${YEAR}_sf_ttdilep_kin.json \
             --campaign ${CAMPAIGN} --year ${YEAR} \
             --isSyst=False --voms=${GRID_PROXY} --workers=1 --isArray --executor=${EXECUTOR} \
             --scaleout=${NJOBS} --memory=${DASK_MEMORY} --disk=${DASK_DISK} \
-            --chunk=${CHUNK_MC} --retries=${RETRIES} --fsize=${FSIZE} --index=0,0 \
+            --chunk=${SS_CHUNK} --retries=${RETRIES} --fsize=${FSIZE} --index=0,0 \
             --skip-structure-validation --skipbadfiles \
             --selectionModifier="${SS_MODIFIER}" \
             --output hists_ss_${SS_JSON}.coffea \

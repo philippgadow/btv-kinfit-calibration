@@ -52,11 +52,22 @@ mkdir -p "$(dirname "$OUTFILE")"
 
 # SAMPLE=path pairs. The sample name must match the xsection database, so it is
 # taken from the filename and mapped where the BDT output was named differently.
+declare -A SEEN_SAMPLES=()
 MC_ARGS=()
 for f in "$SS_BDT_MC"/*_BDT.root; do
   [[ -e "$f" ]] || continue
   n=$(basename "$f" | sed 's/_BDT\.root$//')
-  [[ "$n" == "TTto2L2Nu" ]] && n="TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8"
+  # No name aliasing: step 06a names each output after its sample directory, so
+  # the basename already matches the xsection database. An alias here would let
+  # a stale hand-made file collapse onto a real sample's name and double-count
+  # it in the prompt subtraction -- silently, since both entries look valid.
+  if [[ -n "${SEEN_SAMPLES[$n]:-}" ]]; then
+    echo "ERROR: duplicate prompt sample '$n' (${SEEN_SAMPLES[$n]} and $f)." >&2
+    echo "       Remove the stale file; double-counting would inflate the" >&2
+    echo "       prompt subtraction and shrink the fake estimate." >&2
+    exit 1
+  fi
+  SEEN_SAMPLES[$n]="$f"
   MC_ARGS+=("${n}=${f}")
 done
 (( ${#MC_ARGS[@]} > 0 )) || { echo "ERROR: no BDT-scored SS MC in $SS_BDT_MC" >&2; exit 1; }

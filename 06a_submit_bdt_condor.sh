@@ -616,15 +616,33 @@ if [[ "${LOWPT}" == "true" && -d "$SS_BASE" ]]; then
     [[ -d "$sdir" ]] || continue
     sample=$(basename "$sdir")
     parent=$(basename "$(dirname "$(dirname "$sdir")")")
-    # data trees come from the data JSON; everything else is prompt MC
-    if [[ "$parent" == *"_ss" ]]; then dest="$SS_OUT_DATA"; else dest="$SS_OUT_MC"; fi
+    # Route on the JSON the tree came from, not on a suffix. The runner names the
+    # array tree after --output, so the data tree is "arrays_hists_ss_data" (or
+    # "arrays_hists_ss" for older hand-made runs) while MC trees end in _MC.
+    # A suffix test like *_ss silently misfiles "arrays_hists_ss_data" as MC,
+    # which would subtract the same-sign data from itself.
+    case "$parent" in
+      *_minor_MC|*_MC) dest="$SS_OUT_MC" ;;
+      *_ss_data|*_ss)  dest="$SS_OUT_DATA" ;;
+      *) echo "    [WARN] cannot classify tree '$parent'; skipping"; continue ;;
+    esac
     out="${dest}/${sample}_BDT.root"
     if [[ -f "$out" ]]; then echo "  [SKIP] ${sample}"; continue; fi
     echo "  scoring ${sample}"
-    python3 "${APPLY_SCRIPT}" "$sdir" "$out" \
-      --model_base "${MODEL_BASE}" --campaign "${CAMPAIGN}" >/dev/null 2>&1 \
-      && echo "    -> $(basename "$out")" \
-      || echo "    [WARN] failed: ${sample}"
+    # Write to a temporary name and move into place only on success. A killed or
+    # failed job otherwise leaves a TRUNCATED output that looks complete: the
+    # next run skips it, and the short event count silently propagates into the
+    # prompt subtraction of the fake estimate.
+    tmp="${out}.partial"
+    rm -f "$tmp"
+    if python3 "${APPLY_SCRIPT}" "$sdir" "$tmp" \
+         --model_base "${MODEL_BASE}" --campaign "${CAMPAIGN}" >/dev/null 2>&1; then
+      mv -f "$tmp" "$out"
+      echo "    -> $(basename "$out")"
+    else
+      rm -f "$tmp"
+      echo "    [WARN] failed: ${sample}"
+    fi
   done
   echo "  same-sign BDT outputs: data=$(ls -1 "$SS_OUT_DATA"/*.root 2>/dev/null | wc -l) mc=$(ls -1 "$SS_OUT_MC"/*.root 2>/dev/null | wc -l)"
 fi
