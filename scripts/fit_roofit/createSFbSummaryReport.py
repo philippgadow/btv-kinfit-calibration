@@ -4,7 +4,7 @@ import pickle
 import math
 import getpass,socket
 import ROOT
-from Templated_btagEffFitter import SLICEVARTITLES, _n_ops
+from sfb_template_lib import SLICEVARTITLES, _n_ops
 
 
 SUMMARYCTR=0

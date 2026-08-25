@@ -23,6 +23,36 @@ if [[ $(hostname) == *"desy"* ]]; then
     BASEDIR_BDT="${BASEDIR}/bdt"
 fi
 
+# ── Low-pT variant ──────────────────────────────────────────────────────────
+# Step 03 can be run with SELECTION_MODIFIER="lowpt" (jets from 15 GeV instead
+# of 30 GeV). The workflow writes those arrays to a sibling tree, "<arrays>_lowpt"
+# instead of "<arrays>" (see out_dir_base in
+# BTVNanoCommissioning/src/BTVNanoCommissioning/workflows/sf_ttdilep_kin.py).
+#
+# Setting LOWPT=true redirects the array base here, once, so every step picks up
+# the low-pT inputs. LOWPT_TAG is exported so each step can also suffix its own
+# outputs (BDT models, scored arrays, templates, fit results) and thereby never
+# overwrite the nominal chain.
+#
+# THIS IS THE ONLY PLACE LOWPT IS DEFINED. Individual step scripts must not
+# assign it — they source this file and read LOWPT / LOWPT_TAG. Step 03 also
+# derives its selectionModifier from LOWPT, so the array contents and every
+# downstream path are driven by one switch and cannot disagree.
+#
+# (The two step-08 Combine scripts are the documented exception: they work
+# entirely inside output/ and never need BASEDIR_ARRAYS, so they do not source
+# this file and re-derive LOWPT_TAG locally with the same logic.)
+#
+# Usage:  LOWPT=true bash 03_run_sf_ttbar_kin_runner.sh
+#         LOWPT=true bash 05_train_bdt_xgboost.sh   ... etc, all steps 03-08
+LOWPT=${LOWPT:-false}
+if [[ "${LOWPT}" == "true" ]]; then
+    BASEDIR_ARRAYS="${BASEDIR_ARRAYS}_lowpt"
+    LOWPT_TAG="_lowpt"
+else
+    LOWPT_TAG=""
+fi
+
 # Fail spectacularly if base dir is not set ;-)
 if [[ "${BASEDIR}" == "SET_ME" ]] || [[ "${BASEDIR_ARRAYS}" == "SET_ME" ]] || [[ "${BASEDIR_ARRAYS_BDT}" == "SET_ME" ]] || [[ "${BASEDIR_BDT}" == "SET_ME" ]]; then
     echo "ERROR: BASEDIR not configured for this host: $(hostname)" >&2
@@ -30,7 +60,7 @@ if [[ "${BASEDIR}" == "SET_ME" ]] || [[ "${BASEDIR_ARRAYS}" == "SET_ME" ]] || [[
     exit 1
 fi
 
-# Optional: Verify directories exist
+# Verify directories exist or give warnings if not
 if [[ ! -d "${BASEDIR}" ]]; then
     echo "WARNING: BASEDIR does not exist: ${BASEDIR}" >&2
 fi
@@ -45,4 +75,4 @@ if [[ ! -d "${BASEDIR_BDT}" ]]; then
 fi
 
 # Export for use in other scripts
-export BASEDIR BASEDIR_ARRAYS BASEDIR_ARRAYS_BDT BASEDIR_BDT
+export BASEDIR BASEDIR_ARRAYS BASEDIR_ARRAYS_BDT BASEDIR_BDT LOWPT LOWPT_TAG

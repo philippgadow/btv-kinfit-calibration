@@ -5,8 +5,8 @@
 # CAMPAIGN=Summer22EE; YEAR=2022
 # CAMPAIGN=Summer23; YEAR=2023
 # CAMPAIGN=Summer23BPix; YEAR=2023
-# CAMPAIGN=Summer24; YEAR=2024
-CAMPAIGN=Prompt25; YEAR=2025
+CAMPAIGN=Summer24; YEAR=2024
+# CAMPAIGN=Prompt25; YEAR=2025
 # --- Run 2 UL ---
 # CAMPAIGN=2016preVFP-UL; YEAR=2016
 # CAMPAIGN=2016postVFP-UL; YEAR=2016
@@ -26,7 +26,25 @@ fi
 
 INPUTFILE="${BASEDIR_ARRAYS}/arrays_sf_ttdilep_kin_MC_${CAMPAIGN}_${YEAR}_sf_ttdilep_kin/nominal/${TT_SAMPLE}/${TT_SAMPLE}_None.root"
 INPUTDIR_TO_HADD="${BASEDIR_ARRAYS}/arrays_sf_ttdilep_kin_MC_${CAMPAIGN}_${YEAR}_sf_ttdilep_kin/nominal/${TT_SAMPLE}/"
-OUTDIR_BDT="${BASEDIR_BDT}/${CAMPAIGN}"
+OUTDIR_BDT="${BASEDIR_BDT}/${CAMPAIGN}${LOWPT_TAG}"
+
+# Fail early with an actionable message: the low-pT arrays only exist if step 03
+# was run with SELECTION_MODIFIER="lowpt" for this campaign.
+if [[ ! -d "${INPUTDIR_TO_HADD}" ]]; then
+  echo "ERROR: input array directory does not exist:" >&2
+  echo "  ${INPUTDIR_TO_HADD}" >&2
+  if [[ "${LOWPT}" == "true" ]]; then
+    echo "LOWPT=true was requested. Run step 03 with SELECTION_MODIFIER=\"lowpt\"" >&2
+    echo "for ${CAMPAIGN}/${YEAR} first, or set LOWPT=false for the nominal arrays." >&2
+  fi
+  return 1 2>/dev/null || exit 1
+fi
+
+echo "=== TMVA BDT training ==="
+echo "  Campaign: ${CAMPAIGN} (${YEAR})"
+echo "  Low-pT:   ${LOWPT}"
+echo "  Input:    ${INPUTDIR_TO_HADD}"
+echo "  Output:   ${OUTDIR_BDT}"
 
 # Training grid
 a=(0 1 2)   # 0 = leading jet, 1 = subleading jet, 2 = other jets

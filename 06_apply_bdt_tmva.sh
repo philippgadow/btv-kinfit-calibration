@@ -20,8 +20,8 @@
   # CAMPAIGN=Summer22EE; YEAR=2022; CAMPAIGN_MC=Summer22EE; YEAR_MC=2022
   # CAMPAIGN=Summer23; YEAR=2023; CAMPAIGN_MC=Summer23; YEAR_MC=2023
   # CAMPAIGN=Summer23BPix; YEAR=2023; CAMPAIGN_MC=Summer23BPix; YEAR_MC=2023
-  # CAMPAIGN=Summer24; YEAR=2024; CAMPAIGN_MC=Summer24; YEAR_MC=2024
-  CAMPAIGN=Prompt25; YEAR=2025; CAMPAIGN_MC=Summer24; YEAR_MC=2024
+  CAMPAIGN=Summer24; YEAR=2024; CAMPAIGN_MC=Summer24; YEAR_MC=2024
+  # CAMPAIGN=Prompt25; YEAR=2025; CAMPAIGN_MC=Summer24; YEAR_MC=2024
   # --- Run 2 UL ---
   # CAMPAIGN=2016preVFP-UL; YEAR=2016; CAMPAIGN_MC=2016preVFP-UL; YEAR_MC=2016
   # CAMPAIGN=2016postVFP-UL; YEAR=2016; CAMPAIGN_MC=2016postVFP-UL; YEAR_MC=2016
@@ -55,8 +55,9 @@
   BASEDIR_ARRAYS_DATA="${BASEDIR_ARRAYS}/arrays_sf_ttdilep_kin_data_${CAMPAIGN}_${YEAR}_sf_ttdilep_kin"
   BASEDIR_ARRAYS_MC="${BASEDIR_ARRAYS}/arrays_sf_ttdilep_kin_MC_${CAMPAIGN}_${YEAR}_sf_ttdilep_kin"
   BASEDIR_ARRAYS_SYST="${BASEDIR_ARRAYS}/arrays_sf_ttdilep_kin_syst_MC_${CAMPAIGN}_${YEAR}_sf_ttdilep_kin"
-  BDT_WEIGHTS="${BASEDIR_BDT}/${CAMPAIGN}/KIN_MVA_${CAMPAIGN}_BDT"
-  BASEDIR_FIT="${BASEDIR_ARRAYS_BDT}/${CAMPAIGN}_${YEAR}"
+  BASEDIR_ARRAYS_MINOR="${BASEDIR_ARRAYS}/arrays_sf_ttdilep_kin_minor_MC_${CAMPAIGN}_${YEAR}_sf_ttdilep_kin"
+  BDT_WEIGHTS="${BASEDIR_BDT}/${CAMPAIGN}${LOWPT_TAG}/KIN_MVA_${CAMPAIGN}_BDT"
+  BASEDIR_FIT="${BASEDIR_ARRAYS_BDT}/${CAMPAIGN}_${YEAR}${LOWPT_TAG}"
 
   mkdir -p "$BASEDIR_FIT"
 
@@ -212,6 +213,23 @@
       apply_bdt "$INPUT_TT" "$OUTPUT_TT" "${SYS}_BDT.root" "$BASEDIR_MC" &
     done
     wait
+  fi
+
+  # ======================== Minor (non-ttbar) MC samples ========================
+  # Processed by default when the minor-MC arrays are present. Each sample under
+  # <minor arrays>/nominal/<SAMPLE>/ is auto-detected and augmented with kindisc.
+  if [[ -d "${BASEDIR_ARRAYS_MINOR}/nominal" ]]; then
+    for SAMPLE_DIR in "${BASEDIR_ARRAYS_MINOR}/nominal/"*/; do
+      [[ -d "$SAMPLE_DIR" ]] || continue
+      SAMPLE=$(basename "$SAMPLE_DIR")
+      INPUT_MINOR="${SAMPLE_DIR}/${SAMPLE}.root"
+      OUTPUT_MINOR="${SAMPLE_DIR}/${SAMPLE}_BDT.root"
+      throttle
+      apply_bdt "$INPUT_MINOR" "$OUTPUT_MINOR" "${SAMPLE}_BDT.root" "$SAMPLE_DIR" &
+    done
+    wait
+  else
+    echo "No minor-MC arrays found (${BASEDIR_ARRAYS_MINOR}/nominal); skipping minor samples."
   fi
 
   echo ""

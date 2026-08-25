@@ -18,7 +18,9 @@ import subprocess
 import sys
 
 
-SLICEBINS = [(30, 50), (50, 70), (70, 100), (100, 140), (140, 200), (200, 300), (300, 600)]
+# pT slice binning — shared with create_datacards.py and the template step.
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
+from sfb_binning import SLICEBINS_LIST as SLICEBINS  # noqa: E402
 
 FREEZE_ALL_NUISANCES = '--freezeParameters allConstrainedNuisances'
 
@@ -108,6 +110,11 @@ def run_single_fit(dc_path, meta, outdir, do_diagnostics=False, active_syst_name
         'wp': wp, 'islice': islice,
         'pt_lo': meta['pt_lo'], 'pt_hi': meta['pt_hi'],
         'eff_b_mc': meta['eff_b_mc'],
+        # Provenance: record whether the minor (non-ttbar) background was in the
+        # fit, so it is auditable from the results file alone.
+        'has_minor': meta.get('has_minor', False),
+        'n_minor_pass': meta.get('n_minor_pass', 0.0),
+        'n_minor_fail': meta.get('n_minor_fail', 0.0),
     }
 
     # Step 2: Best-fit value (algo=none)

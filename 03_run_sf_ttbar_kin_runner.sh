@@ -19,12 +19,12 @@
 # YEAR=2023
 
 # 2024
-# CAMPAIGN=Summer24
-# YEAR=2024
+CAMPAIGN=Summer24
+YEAR=2024
 
 # 2025
-CAMPAIGN=Prompt25
-YEAR=2025
+# CAMPAIGN=Prompt25
+# YEAR=2025
 
 # --- Run 2 UL NanoAODv15 reprocessing ---
 # 2016 preVFP (APV)
@@ -46,6 +46,37 @@ YEAR=2025
 WORKFLOW=sf_ttdilep_kin
 GRID_PROXY=$HOME/x509up_u`id -u`
 
+# ---------------- Low-pT variant ----------------
+# LOWPT is the single switch for the whole chain (steps 03-08); see 000_common.sh.
+# Here it selects the workflow's selectionModifier, which lowers the jet
+# threshold from 30 to 15 GeV and makes the workflow write to the "<arrays>_lowpt"
+# tree. Deriving it from LOWPT (rather than hard-coding a second, independent
+# switch) is what keeps the arrays and every downstream path consistent: a
+# mismatch would silently pair low-pT output paths with nominal arrays.
+#
+#   LOWPT=true bash 03_run_sf_ttbar_kin_runner.sh
+source 000_common.sh
+if [[ "${LOWPT}" == "true" ]]; then
+    SELECTION_MODIFIER="lowpt"  # jets from 15 GeV
+else
+    SELECTION_MODIFIER=""       # default, jets from 30 GeV
+fi
+echo ">>> LOWPT=${LOWPT}  ->  selectionModifier='${SELECTION_MODIFIER}'"
+
+# ---------------- Same-sign control region (low-pT only) ----------------
+# The data-driven fake-lepton estimate needs the same selection with the e-mu
+# charge requirement inverted. It is only used for the low-pT slices, so the
+# extra pass runs only when LOWPT=true. Set RUN_SAMESIGN=0 to skip it.
+# Outputs land in a separate array tree (arrays_lowpt_samesign) -- the
+# opposite-sign arrays are never touched.
+RUN_SAMESIGN=${RUN_SAMESIGN:-1}
+if [[ "${LOWPT}" == "true" && "$RUN_SAMESIGN" -eq 1 ]]; then
+    SS_MODIFIER="lowpt_samesign"
+    echo ">>> same-sign control region ENABLED -> selectionModifier='${SS_MODIFIER}'"
+else
+    SS_MODIFIER=""
+fi
+
 # ---------------- Runtime stability profile ----------------
 # Set to "fast" for higher throughput, "stable" for fewer worker crashes.
 PROFILE=fast
@@ -60,7 +91,7 @@ if [[ "$PROFILE" == "stable" ]]; then
     # Keep array jobs below DESY runtime reservation (1800 s)
     FSIZE=12
 else
-    NJOBS=100
+    NJOBS=2000
     CHUNK_DATA=200000
     CHUNK_MC=200000
     DASK_MEMORY=16.0
@@ -77,45 +108,69 @@ cp metadata/${CAMPAIGN}/* BTVNanoCommissioning/metadata/${CAMPAIGN}/
 
 cd BTVNanoCommissioning
 
+# When producing the inputs for the BDT training and the final fit, we need to run the main MC and data samples, plus the alternative systematic MC samples (ttbar variations). The minor MC backgrounds (single top, diboson, semileptonic ttbar) are optional, but can be included in the data/MC comparison plots and in the fit if desired. Only the nominal main ttbar sample is used for the BDT training. Therefore, the default configuration is to run data, the main MC (just ttbar) and the alternative systematic MC samples. The minor MC backgrounds are optional and can be run by setting RUN_MINOR_MC=1 below.
+
 # DATA
-RUN_DATA=1
+RUN_DATA=0
 if [ $RUN_DATA -eq 1 ]; then
     python runner.py --wf $WORKFLOW \
         --json metadata/${CAMPAIGN}/data_${CAMPAIGN}_${YEAR}_sf_ttdilep_kin.json  --campaign ${CAMPAIGN} --year ${YEAR} \
         --isSyst=False --voms=${GRID_PROXY} --isArray \
         --executor=${EXECUTOR} --workers=1 --scaleout=${NJOBS} --memory=${DASK_MEMORY} --disk=${DASK_DISK} \
-    --chunk=${CHUNK_DATA} --retries=${RETRIES} --fsize=${FSIZE} --index=0,0 --skipbadfiles
+    --chunk=${CHUNK_DATA} --retries=${RETRIES} --fsize=${FSIZE} --index=0,0 --skipbadfiles --skip-structure-validation --selectionModifier="${SELECTION_MODIFIER}"
 fi
 
 # MAIN MC + JES/JER variations + ttbar systematics
 # JEC setting: JEC_total (just the total JEC uncertainty), JEC_up, JEC_down, JER_up, JER_down
 # JEC setting: JEC_reduced (JEC split in reduced JEC uncertainty scheme), several sources of JEC, JER_up, JER_down
-RUN_MC=1
+RUN_MC=0
 if [ $RUN_MC -eq 1 ]; then
     python runner.py --wf $WORKFLOW \
         --json metadata/${CAMPAIGN}/MC_${CAMPAIGN}_${YEAR}_sf_ttdilep_kin.json  --campaign ${CAMPAIGN} --year ${YEAR} \
-        --isSyst=JEC_reduced --voms=${GRID_PROXY} --skipbadfiles --executor=${EXECUTOR} \
+        --isSyst=JEC_reduced --voms=${GRID_PROXY}  --executor=${EXECUTOR} \
         --workers=1 --scaleout=${NJOBS} --memory=${DASK_MEMORY} --disk=${DASK_DISK} --isArray \
         --ttbar-reweights full \
-        --chunk=${CHUNK_MC} --retries=${RETRIES} --fsize=${FSIZE} --index=0,0 --skip-structure-validation
+        --chunk=${CHUNK_MC} --retries=${RETRIES} --fsize=${FSIZE} --index=0,0 --skip-structure-validation --skipbadfiles --selectionModifier="${SELECTION_MODIFIER}"
 fi
 
 # MINOR MC
-RUN_MINOR_MC=0
+RUN_MINOR_MC=1
 if [ $RUN_MINOR_MC -eq 1 ]; then
     python runner.py --wf $WORKFLOW \
         --json metadata/${CAMPAIGN}/minor_MC_${CAMPAIGN}_${YEAR}_sf_ttdilep_kin.json  --campaign ${CAMPAIGN} --year ${YEAR} \
         --isSyst=False --voms=${GRID_PROXY} --workers=1 --isArray --executor=${EXECUTOR} --scaleout=${NJOBS} --memory=${DASK_MEMORY} --disk=${DASK_DISK} \
-        --chunk=${CHUNK_MC} --retries=${RETRIES} --fsize=${FSIZE} --index=0,0 --skip-structure-validation --skipbadfiles
+        --chunk=${CHUNK_MC} --retries=${RETRIES} --fsize=${FSIZE} --index=0,0 --skip-structure-validation --skipbadfiles --selectionModifier="${SELECTION_MODIFIER}"
 fi
 
 # SYST MC (alternative samples)
-RUN_SYST_MC=1
+RUN_SYST_MC=0
 if [ $RUN_SYST_MC -eq 1 ]; then 
     python runner.py --wf $WORKFLOW \
         --json metadata/${CAMPAIGN}/syst_MC_${CAMPAIGN}_${YEAR}_sf_ttdilep_kin.json  --campaign ${CAMPAIGN} --year ${YEAR} \
         --isSyst=False --voms=${GRID_PROXY} --workers=1 --skipbadfiles --isArray --executor=${EXECUTOR} \
-        --scaleout=${NJOBS} --memory=${DASK_MEMORY} --disk=${DASK_DISK} --chunk=${CHUNK_MC} --retries=${RETRIES} --fsize=${FSIZE} --index=0,0 --skip-structure-validation 
+        --scaleout=${NJOBS} --memory=${DASK_MEMORY} --disk=${DASK_DISK} --chunk=${CHUNK_MC} --retries=${RETRIES} --fsize=${FSIZE} --index=0,0 --skip-structure-validation  --selectionModifier="${SELECTION_MODIFIER}"
+fi
+# ---------------- Same-sign pass (inputs for the fake templates) ----------
+# Data carries the fakes; the prompt MC is needed to subtract genuine same-sign
+# events (WZ, ZZ, charge mis-ID) before the remainder can be called "fakes".
+if [[ -n "$SS_MODIFIER" ]]; then
+    echo ""
+    echo "=============================================================="
+    echo " Same-sign control region  (fake-lepton estimate inputs)"
+    echo "=============================================================="
+    for SS_JSON in data MC minor_MC; do
+        echo ">>> same-sign ${SS_JSON}"
+        python runner.py --wf $WORKFLOW \
+            --json metadata/${CAMPAIGN}/${SS_JSON}_${CAMPAIGN}_${YEAR}_sf_ttdilep_kin.json \
+            --campaign ${CAMPAIGN} --year ${YEAR} \
+            --isSyst=False --voms=${GRID_PROXY} --workers=1 --isArray --executor=${EXECUTOR} \
+            --scaleout=${NJOBS} --memory=${DASK_MEMORY} --disk=${DASK_DISK} \
+            --chunk=${CHUNK_MC} --retries=${RETRIES} --fsize=${FSIZE} --index=0,0 \
+            --skip-structure-validation --skipbadfiles \
+            --selectionModifier="${SS_MODIFIER}" \
+            --output hists_ss_${SS_JSON}.coffea \
+          || echo "  [WARN] same-sign ${SS_JSON} failed; fake templates will be incomplete"
+    done
 fi
 
 cd -

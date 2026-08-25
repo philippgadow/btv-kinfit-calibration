@@ -53,10 +53,24 @@ source 03_run_sf_ttbar_kin_runner.sh
 source 04_plot_sf_ttbar_kin.sh
 source 05_train_bdt_xgboost.sh    # or: source 05_train_bdt_tmva.sh
 source 06_apply_bdt_xgboost.sh    # or: source 06_apply_bdt_tmva.sh
-bash 07_run_fit_roofit.sh         
+bash 07_make_templates.sh         # create the fit templates (once)
+bash 08_run_fit_roofit.sh         # then fit them with ONE of the two backends
 # optional if you want to run also the alternative combine fit
-bash 07_run_fit_combine.sh
+bash 08_run_fit_combine.sh
 ```
+
+**Steps 07 and 08.** Template creation (step 07) is separate from the fit (step 08).
+Step 07 writes a single, fit-method-independent file
+
+```
+output/fit_results/<CAMPAIGN>_<YEAR>/fit_templates_<TAGGER_KEY>.root
+```
+
+which **both** step-08 backends read. Run step 07 once, then fit with the RooFit
+backend, the Combine backend, or both — they are independent and never overwrite
+each other's outputs. The systematics options (`JES_SCHEME`, `PDF_MODE`,
+`INCLUDE_MINOR`) are set in step 07 because they decide which histograms are
+written; the step-08 scripts must be configured to match.
 
 **Run 2 vs Run 3 differences:** The scripts automatically handle era-dependent configuration such as the tagger (DeepJet for Run 2 UL, UParTAK4 for Run 3), the tt̄ sample name (`TTTo2L2Nu` at 13 TeV vs `TTto2L2Nu` at 13.6 TeV), and cross-sections.
 
@@ -134,6 +148,36 @@ The `RUN_MC` block passes `--ttbar-reweights full`, which enables all per-event 
 /eos/cms/store/group/phys_btag/pgadow/ttbar_kinfit/arrays_sf_ttdilep_kin_{data,MC,syst_MC}_Summer24_2024_sf_ttdilep_ki
 ```
 
+#### Where the arrays are written
+
+The `sf_ttdilep_kin` workflow writes the per-event arrays **directly** to the shared
+area — there is no separate copy step. The destination is resolved per worker in
+`BTVNanoCommissioning/src/BTVNanoCommissioning/workflows/sf_ttdilep_kin.py`, which
+appends `btv/phys_btag/sfb-ttkinfit/arrays` to whichever base it finds:
+
+| Environment variable | Effect |
+|---|---|
+| `SFB_ARRAY_BASE` | Pin the base path explicitly. Takes precedence over autodetection and is created if missing. |
+| `SFB_REQUIRE_SHARED_OUTPUT=1` | Fail the job if no shared area is found, instead of silently falling back to the worker's current directory. |
+
+Without either variable the workflow autodetects `/eos/user/<u>/<user>`, then
+`/data/dust/user/<user>`, and otherwise falls back to the current directory with a
+warning. That fallback is the reason stray `BTVNanoCommissioning/arrays_*`
+directories can appear: a batch worker without the dust/EOS mount (or with `$USER`
+unset) writes its arrays into the submission directory while the job still reports
+success. On HTCondor/dask it is therefore recommended to run with
+
+```bash
+export SFB_ARRAY_BASE=/data/dust/user/$USER
+export SFB_REQUIRE_SHARED_OUTPUT=1
+```
+
+If you do find leftover `BTVNanoCommissioning/arrays_*` directories, they are real
+output that never reached the shared area — sync them across (`rsync -a
+--ignore-existing`) rather than deleting them. Note that a chunk in which no event
+passed the selection is written with only a `TotalEventCount` tree and no `Events`
+tree; such files are still needed for the correct event bookkeeping.
+
 ### 04. Create plot of key distributions from coffea histograms
 
 This command runs a plotting script
@@ -175,13 +219,6 @@ The XGBoost variant trains the same jet-category × split grid using the Python 
 
 The tt̄ sample name is automatically selected based on the campaign (Run 2: `TTTo2L2Nu_TuneCP5_13TeV-powheg-pythia8`, Run 3: `TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8`).
 
-**Note:** Stored BDT trainings are provided as part of this git project. You may want to copy them if you don't run the training:
-
-```bash
-mkdir -p output/bdt
-cp -r metadata/bdt_v00/* output/bdt/
-```
-
 ### 06. Apply BDT scores to inputs
 
 This command injects the scores of a trained BDT to the merged ROOT arrays, which is needed for the scale factor extraction in the following step.
@@ -197,28 +234,178 @@ The TMVA variant calls the ROOT macro `KIN_applyClassifier.C`; the XGBoost varia
 
 The alternative MC sample names differ between Run 2 and Run 3 and are automatically selected.
 
+**Minor (non-tt̄) backgrounds:** when the minor-MC arrays
+(`arrays_sf_ttdilep_kin_minor_MC_<CAMPAIGN>_<YEAR>_...`) are present, both BDT-apply
+scripts — and the HTCondor variant `06a_submit_bdt_condor.sh` — automatically process
+every minor sample found under `nominal/<SAMPLE>/` (single top, WW/WZ/ZZ, semileptonic
+tt̄, …) and write `<SAMPLE>_BDT.root` into the fit-input directory. These are used as
+fixed background templates in step 07 when `INCLUDE_MINOR` is enabled.
+
 **Note:** The Summer24 array output of this step (as of 07.10.2025, without lepton corrections) has been replicated at
 
 ```bash
 /eos/cms/store/group/phys_btag/pgadow/ttbar_kinfit/Summer24_2024
 ```
 
-### 07. Run scale factor fits
-
-This command schedules the scale factor extraction with a template fit based on the BDT score as a discriminant:
+### 07. Create the fit templates
 
 ```bash
-bash 07_run_fit_roofit.sh    # RooFit-based fitter (default)
-bash 07_run_fit_combine.sh   # Combine-based fitter (alternative)
+bash 07_make_templates.sh
 ```
+
+This step builds the templates for the kinematic fit inside an LCG ROOT
+environment. It selects a campaign, year and integrated luminosity, prepares the
+output folders, removes stale compiled artifacts, counts the event yields,
+optionally computes the minor-background normalisation, and then fills the
+pass/fail histograms (serially or via HTCondor). It writes exactly one file:
+
+```
+output/fit_results/<CAMPAIGN>_<YEAR>/fit_templates_<TAGGER_KEY>.root
+```
+
+**No fit is run here.** The templates are fit-method-independent — both step-08
+backends read this same file, so it only has to be produced once per campaign
+and configuration.
+
+### 08. Run the scale factor fit
+
+Choose either backend (or run both — they write to separate output trees):
+
+```bash
+bash 08_run_fit_roofit.sh    # RooFit-based fitter (default)
+bash 08_run_fit_combine.sh   # Combine-based fitter (alternative)
+```
+
+Each backend fits the step-07 templates and produces the SF summary, the POG
+JSON and the plots.
 
 > **Note:** The Combine fitter requires a CMSSW area with `HiggsAnalysis/CombinedLimit` installed. The script auto-sets this up in `cmssw_combine/` on first run (not tracked by git).
 
-This script runs the full kinematic fit and scale factor production chain inside an LCG ROOT environment. It selects a campaign, year, and integrated luminosity, prepares output folders, removes stale compiled artifacts, then calls the templated fitter to build templates and perform the fits.
+> **Keep the options consistent.** `JES_SCHEME`, `PDF_MODE` and `INCLUDE_MINOR`
+> are chosen in step 07 and determine which histograms exist in the template
+> file. The step-08 scripts must be set to the same values, otherwise
+> systematics are silently dropped or reported as missing.
+
+#### Low-pT scale factors (`LOWPT=true`)
+
+The pipeline can measure SFs for jets down to 15 GeV instead of 30 GeV. Set
+`LOWPT=true` consistently for **every** step from 03 onwards:
+
+```bash
+LOWPT=true bash 03_run_sf_ttbar_kin_runner.sh   # jets from 15 GeV
+LOWPT=true bash 05_train_bdt_xgboost.sh
+LOWPT=true bash 06_apply_bdt_xgboost.sh
+LOWPT=true bash 07_make_templates.sh
+LOWPT=true bash 08_run_fit_combine.sh           # or 08_run_fit_roofit.sh
+```
+
+**`LOWPT` is defined in exactly one place: `000_common.sh`.** Every step sources
+that file and reads `LOWPT` / `LOWPT_TAG`; no step assigns `LOWPT` itself. Step 03
+derives the workflow's `selectionModifier` from it as well, so the jet threshold
+baked into the arrays and all downstream paths are driven by the same switch and
+cannot disagree. (Previously `selectionModifier` was a second, independent
+hard-coded switch in step 03 — setting only one of the two gave low-pT output
+paths filled with nominal arrays, with no error.)
+
+The two step-08 Combine scripts are the one documented exception: they operate
+entirely inside `output/` and never need `BASEDIR_ARRAYS`, so they do not source
+`000_common.sh` and re-derive `LOWPT_TAG` locally with identical logic.
+
+`000_common.sh` redirects `BASEDIR_ARRAYS` to the `_lowpt` tree and exports
+`LOWPT_TAG`, so every step writes to a separate `_lowpt` output path and low-pT
+results never overwrite nominal ones. The tagged paths are:
+
+```
+<arrays>_lowpt/                                       # step 03 arrays
+<bdt>/<CAMPAIGN>_xgboost_lowpt/                       # step 05 model
+<arrays_bdt>/<CAMPAIGN>_<YEAR>_xgboost_lowpt/         # step 06 BDT arrays
+condor_templates/<CAMPAIGN>_<YEAR>_lowpt/             # step 07 job fragments
+output/fit_results/<CAMPAIGN>_<YEAR>_lowpt/           # step 07 templates
+output/combine_{datacards,fits}/<CAMPAIGN>_<YEAR>_lowpt/…
+output/condor_combine/<CAMPAIGN>_<YEAR>_lowpt/…
+output/scale_factors/<CAMPAIGN>_<YEAR>_lowpt/…        # step 08 SFs, JSON, plots
+```
+
+The `condor_templates/` entry matters more than it looks: that directory holds
+the per-job template fragments which step 07 merges with
+`hadd templates_*.root`. Untagged, a low-pT run would drop its fragments beside
+leftover nominal ones and hadd would silently merge both.
+
+**Plots and summary reports** follow the active binning automatically — the pT
+ranges come from `slicebins`, which the fit writes into the results pickle, and
+the fit-plot captions are set from the same shared module (the C++ defaults only
+cover the 7 nominal slices, so the two extra low-pT plots would otherwise have a
+blank pT label).
+
+**pT binning.** All stages take the binning from `scripts/sfb_binning.py`, the
+single source of truth (previously it was copy-pasted into five files, which made
+a low-pT run silently impossible — the 15–30 GeV jets matched no slice and were
+dropped):
+
+| Mode | Slices | Binning |
+|---|---|---|
+| nominal | 7 | 30–50, 50–70, 70–100, 100–140, 140–200, 200–300, 300–600 |
+| `LOWPT=true` | 9 | **15–20, 20–30**, then as above |
+
+Two safeguards catch a mismatched configuration:
+
+- The template step **stamps the binning into the ROOT file** and
+  `create_datacards.py` verifies it. Since histogram names carry only the slice
+  *index* (`b_pass1_slice0`), reading a nominal file in low-pT mode would
+  otherwise silently relabel 30–50 GeV as 15–20 GeV. A mismatch is now a hard
+  error. Files created before this check carry no stamp and only warn.
+- The template filler counts jets falling below the lowest slice edge and warns
+  loudly, which is exactly the signature of low-pT arrays processed with the
+  nominal binning.
+
+**20–30 GeV bin.** In nominal runs this bin is *extrapolated* from the 30 GeV bin
+by `csv2jsonpog.py --fill-20-30-from-30` (with the uncertainty inflated by
+`--unc-factor`). In a low-pT run it is genuinely measured, so all three step-08
+scripts drop that flag automatically when `LOWPT=true`.
+
+#### ⚠️ Breaking change (2026-08): hard-coded mistag rates removed from the RooFit fit
+
+**RooFit scale factors produced from 2026-08 onwards are not comparable with
+earlier ones.** The change is largest at the loose working points.
+
+`TTbarSFbFitTools.cc` used to initialise the non-b (c+light) scale factor `sf1`
+with a hard-coded per-working-point `mistagrate` (0.10, 0.01, 0.001, 0.0005,
+0.0001) and then hold it constant. But `sf1` multiplies the non-b template's own
+integral — it is a scale factor on an already-complete yield, exactly like `sf0`
+for the b template (correctly initialised to 1). The mistag probability is
+already contained in the template, so this applied it a second time and
+suppressed the non-b component by a factor of 10 (WP1) to 10⁴ (WP5). The rates
+were also shared across all taggers and eras, so they could not have been right
+for each of them.
+
+`sf1` now starts at 1. The old block is kept commented out in
+`scripts/fit_roofit/TTbarSFbFitTools.cc` with the full explanation.
+
+Effect on SF_b (Summer24, UParTAK4B, identical templates, first pT slice):
+
+| WP | before | after | shift |
+|---|---|---|---|
+| 1 | 1.2478 | 1.0795 | −13.5% |
+| 2 | 1.0081 | 0.9773 | −3.0% |
+| 3 | 0.9301 | 0.9250 | −0.5% |
+| 4 | 0.9139 | 0.9111 | −0.3% |
+| 5 | 0.8562 | 0.8558 | −0.04% |
+
+The fix is confirmed by the independent CMS Combine implementation, which never
+had this factor. On the same templates, RooFit vs Combine over 35 WP × pT bins:
+
+| | max abs diff | rms |
+|---|---|---|
+| before | 0.1697 | 0.0330 |
+| after | **0.0105** | **0.0033** |
+
+With the models otherwise matched (non-b fixed in both) the two independent
+implementations agree to ≤ 1×10⁻⁴ — i.e. they become the same fit. This is the
+strongest available cross-check that the new behaviour is the correct one.
 
 #### Tagger selection
 
-The tagger is selected by uncommenting one line in the tagger block near the top of `07_run_fit_roofit.sh` (and `07_run_fit_combine.sh`):
+The tagger is selected by uncommenting one line in the tagger block near the top of `07_make_templates.sh` (and in the step-08 script you run):
 
 ```bash
 # b-tagging SF  (Run 2 UL — DeepJet)
@@ -246,6 +433,40 @@ Two important fitter options are configured at the top of the script:
 - **`--hdamp-source weight`** (default): uses the ML-predicted per-event hdamp reweighting factors (`weight_syst_hdampMLUp/Down`) from the nominal MC instead of running separate template jobs for the dedicated hdamp samples. Set to `sample` to fall back to the dedicated Hdamp-158/418 MC samples.
 - **`--pdf-mode combined`** (default): uses the combined PDF+αs uncertainty (`PDFaS`) as a single nuisance parameter. Set to `split` to treat PDF and αs variations independently.
 
+#### Minor (non-tt̄) backgrounds
+
+Set `INCLUDE_MINOR=true` (default) near the top of `07_make_templates.sh` to add the
+minor MC backgrounds (single top, diboson, semileptonic tt̄, …) as a **fixed** template
+in the fit. When enabled and the minor BDT arrays are present, the script runs
+`scripts/fit_roofit/compute_minor_norm.py`, which computes a per-sample normalisation
+
+```
+s_m = (xsec_m / sumw_m) / (xsec_tt / sumw_tt)
+```
+
+from the BTVNanoCommissioning cross-section database and the `TotalEventWeight` sums,
+writing it to `output/fit_results/<CAMPAIGN>_<YEAR>/minor_norm_<CAMPAIGN>_<YEAR>.yaml`.
+Each minor sample then enters the fit at the correct level **relative to** tt̄ (the tt̄
+templates are unchanged). Set `INCLUDE_MINOR=false` for a tt̄-only fit.
+
+Because the fit is fraction/shape-driven (the overall MC normalisation cancels in the
+efficiency ratio), only the *relative* normalisation of the minor background matters. It
+is held fixed (scale factor 1) with no dedicated systematic. The same handling is
+mirrored in the HTCondor path (`07a_submit_templates_condor.sh` + `template_worker.py`).
+
+The **Combine fit** supports the same backgrounds: set `INCLUDE_MINOR=true` (default) in
+`08_run_fit_combine.sh`. Because it reads the very same template file, `s_m` is already
+baked into the histograms and **no normalisation step runs in that flow** —
+`compute_minor_norm.py` is not invoked. The minor background is added as a third, fixed
+datacard process (`b`, `nonb`, `minor`) with no shape systematics and no rate parameter.
+Two guarantees mirror the RooFit model: minor is **excluded** from the MC b-efficiency
+`ε_b^MC`, and `FLOAT_NONB`'s `SF_nonb` rate parameter does **not** scale it, so its
+cross-section-derived normalisation stays fixed. Unlike RooFit, the Combine flow also
+normalises total MC to data, and minor is included in that factor. Minor-enabled outputs
+carry a `_minor` path suffix (composing to e.g. `_floatnonb_minor`), so they never
+overwrite tt̄-only results. Template files created before minor support simply degrade to
+a tt̄-only fit with a warning.
+
 #### Template creation: serial vs HTCondor
 
 The template creation step (filling ~5 000 histograms from millions of events) is by far the most time-consuming part. The script provides a toggle at the top:
@@ -260,7 +481,7 @@ USE_HTCONDOR=false  # serial in-process, ~12 h
 
 #### 07a. HTCondor template creation (`07a_submit_templates_condor.sh`)
 
-This helper script is called automatically by `07_run_fit_roofit.sh` when `USE_HTCONDOR=true`. It can also be run standalone:
+This helper script is called automatically by `07_make_templates.sh` when `USE_HTCONDOR=true`. It can also be run standalone:
 
 ```bash
 bash 07a_submit_templates_condor.sh
@@ -275,7 +496,7 @@ Workflow:
 
 Each HTCondor job runs `scripts/fit_roofit/template_worker.py`, a standalone worker optimised for single-threaded batch execution. Job configs, logs, and intermediate output are stored under `condor_templates/<CAMPAIGN>_<YEAR>/`.
 
-When called from `07_run_fit_roofit.sh`, the campaign settings (`CAMPAIGN`, `YEAR`, `LUMI`) are inherited from the environment. When run standalone, the defaults in the script are used.
+When called from `07_make_templates.sh`, the campaign settings (`CAMPAIGN`, `YEAR`, `LUMI`) are inherited from the environment. When run standalone, the defaults in the script are used.
 
 #### Post-processing
 
@@ -287,6 +508,51 @@ After the fits, the script:
 Outputs are written under `output/fit_results/<CAMPAIGN>_<YEAR>` and `output/scale_factors/<CAMPAIGN>_<YEAR>/<TAGGER>`.
 
 ---
+
+## Low-pT scale factors
+
+Step 03 can be run with `SELECTION_MODIFIER="lowpt"` to select jets from 15 GeV
+instead of the nominal 30 GeV. The workflow writes those arrays to a **parallel
+tree** — `.../sfb-ttkinfit/arrays_lowpt/` instead of `.../sfb-ttkinfit/arrays/`
+(see `out_dir_base` in
+`BTVNanoCommissioning/src/BTVNanoCommissioning/workflows/sf_ttdilep_kin.py`).
+
+To run the rest of the chain on those arrays, set `LOWPT=true`. The switch lives
+in `000_common.sh`, which every step sources, so it only has to be set once:
+
+```bash
+LOWPT=true source 05_train_bdt_xgboost.sh   # or 05_train_bdt_tmva.sh
+LOWPT=true source 06_apply_bdt_xgboost.sh   # or 06_apply_bdt_tmva.sh
+LOWPT=true bash   06a_submit_bdt_condor.sh  # HTCondor variant
+LOWPT=true bash   07_make_templates.sh
+LOWPT=true bash   08_run_fit_roofit.sh
+LOWPT=true bash   08_run_fit_combine.sh     # or 08a_submit_combine_condor.sh
+```
+
+Export it once (`export LOWPT=true`) to apply it to a whole session.
+
+`000_common.sh` redirects `BASEDIR_ARRAYS` to the `_lowpt` tree and exports
+`LOWPT_TAG="_lowpt"`. Every step appends that tag to its own outputs, so a
+low-pT run never overwrites the nominal one at any stage:
+
+| Step | Nominal | Low-pT |
+|---|---|---|
+| 05 TMVA models | `<BDT>/<C>` | `<BDT>/<C>_lowpt` |
+| 05 XGBoost models | `<BDT>/<C>_xgboost` | `<BDT>/<C>_xgboost_lowpt` |
+| 06 scored arrays (TMVA) | `<ARRAYS_BDT>/<C>_<Y>` | `<ARRAYS_BDT>/<C>_<Y>_lowpt` |
+| 06/06a scored arrays (XGB) | `<ARRAYS_BDT>/<C>_<Y>_xgboost` | `<ARRAYS_BDT>/<C>_<Y>_xgboost_lowpt` |
+| 07/07a templates | `output/fit_results/<C>_<Y>` | `output/fit_results/<C>_<Y>_lowpt` |
+| 08 RooFit / Combine SFs | `output/scale_factors/<C>_<Y>/...` | `output/scale_factors/<C>_<Y>_lowpt/...` |
+| 08/08a datacards, fits, condor | `output/combine_*/<C>_<Y>/...` | `output/combine_*/<C>_<Y>_lowpt/...` |
+
+The two step-05 training scripts check their input directory up front and stop
+with an explicit message if the low-pT arrays for that campaign have not been
+produced yet.
+
+**Note:** `08_run_fit_combine.sh` and `08a_submit_combine_condor.sh` do not
+source `000_common.sh` (they work entirely inside `output/`), so they derive
+`LOWPT_TAG` themselves from the same `LOWPT` variable. Keep the two definitions
+in sync if you change the naming convention.
 
 ## Charm-tagger b-efficiency (mistag rates)
 
@@ -333,10 +599,11 @@ Mixed regions (e.g. CvL pass but CvB fail) are subsumed into fail, giving two ca
 
 ### Running the charm-tagger measurement
 
-No extra steps are needed before step 07. In `07_run_fit_roofit.sh`, activate the charm-tagger line and run:
+No extra steps are needed before step 07. In `07_make_templates.sh` (and the step-08 script), activate the charm-tagger line and run:
 
 ```bash
-bash 07_run_fit_roofit.sh
+bash 07_make_templates.sh
+bash 08_run_fit_roofit.sh
 ```
 
 The `c-tagging b-efficiency` tagger line is selected by commenting/uncommenting the relevant line as described in [Tagger selection](#tagger-selection).

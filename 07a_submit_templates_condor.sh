@@ -3,7 +3,7 @@
 # 07a_submit_templates_condor.sh
 #
 # Parallelises the slow template-creation step via HTCondor at DESY bird.
-# Replaces the single-machine multiprocessing.Pool in 07_run_fit.sh.
+# Replaces the single-machine multiprocessing.Pool in 07_make_templates.sh.
 #
 # Workflow:
 #   1. Classify BDT ROOT files by key (data, mc, mcjesup, …)
@@ -25,7 +25,7 @@ set -u
 PY=/cvmfs/sft.cern.ch/lcg/views/LCG_104/x86_64-el9-gcc13-opt/bin/python3
 
 # ── campaign settings ─────────────────────────────────────────────────────
-# When called from 07_run_fit.sh these are inherited via the environment.
+# When called from 07_make_templates.sh these are inherited via the environment.
 # When running standalone, the defaults below are used.
 # CAMPAIGN=Summer22; YEAR=2022; LUMI=7980;
 # CAMPAIGN=Summer22EE; YEAR=2022; LUMI=26670;
@@ -55,13 +55,19 @@ else
 fi
 
 source 000_common.sh
-# Inherit BASEDIR_FIT from 07_run_fit_roofit.sh if exported, otherwise default to xgboost path
-BASEDIR_FIT="${BASEDIR_FIT:-${BASEDIR_ARRAYS_BDT}/${CAMPAIGN}_${YEAR}_xgboost}"
-OUTPUTDIR="output/fit_results/${CAMPAIGN}_${YEAR}"
+# Inherit BASEDIR_FIT from 07_make_templates.sh if exported, otherwise default to xgboost path
+BASEDIR_FIT="${BASEDIR_FIT:-${BASEDIR_ARRAYS_BDT}/${CAMPAIGN}_${YEAR}_xgboost${LOWPT_TAG}}"
+# OUTPUTDIR / CONDOR_DIR can be overridden via the environment (e.g. for
+# side-by-side validation runs); otherwise default to the per-campaign paths.
+OUTPUTDIR="${OUTPUTDIR:-output/fit_results/${CAMPAIGN}_${YEAR}${LOWPT_TAG}}"
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 WORKER_SCRIPT="${SCRIPT_DIR}/scripts/fit_roofit/template_worker.py"
-CONDOR_DIR="${SCRIPT_DIR}/condor_templates/${CAMPAIGN}_${YEAR}"
+# NOTE: LOWPT_TAG is essential here, not cosmetic. $CONDOR_DIR/output holds the
+# per-job template fragments that step 5 merges with `hadd templates_*.root`.
+# Without the tag, a low-pT run would drop its fragments next to leftover
+# nominal ones and hadd would merge both into a single, silently wrong template.
+CONDOR_DIR="${CONDOR_DIR:-${SCRIPT_DIR}/condor_templates/${CAMPAIGN}_${YEAR}${LOWPT_TAG}}"
 
 mkdir -p "$OUTPUTDIR" "$CONDOR_DIR"/{configs,logs,output}
 
@@ -82,15 +88,32 @@ indir, tagger_json, config_dir, output_dir, jes_scheme, pdf_mode = sys.argv[1:7]
 if pdf_mode not in ("combined", "split"):
     raise ValueError(f"Unsupported pdf_mode={pdf_mode}. Expected 'combined' or 'split'.")
 
+# Minor (non-ttbar) background support: enabled via environment, with per-sample
+# normalisation factors s_m loaded from the compute_minor_norm.py YAML.
+import yaml
+include_minor = os.environ.get("INCLUDE_MINOR", "0").lower() in ("1", "true", "yes", "on")
+minor_norm = {}
+if include_minor:
+    _mny = os.environ.get("MINOR_NORM_YAML", "")
+    if _mny and os.path.isfile(_mny):
+        with open(_mny) as _f:
+            _d = yaml.safe_load(_f) or {}
+        for _s, _info in (_d.get("minor", {}) or {}).items():
+            if isinstance(_info, dict) and _info.get("s_m") is not None:
+                minor_norm[_s] = float(_info["s_m"])
+    if not minor_norm:
+        print("[WARN] INCLUDE_MINOR set but no minor normalisation loaded; minor skipped")
+        include_minor = False
+
 _re_jes_regrouped = re.compile(r"JESRegrouped_([A-Za-z0-9_]+?)(Up|Down)")
 
 
 def _sanitize_jes_source(src):
     return re.sub(r"[^A-Za-z0-9_]", "_", src)
 
-# ---- classify files by key (must match Templated_btagEffFitter._classify_key) ----
+# ---- classify files by key (must match sfb_template_lib._classify_key) ----
 def classify(fn):
-    if "TTto2L2Nu" in fn:
+    if "TTto2L2Nu" in fn or "TTTo2L2Nu" in fn:
         m = _re_jes_regrouped.search(fn)
         if m:
             src, direction = m.group(1), m.group(2)
@@ -111,7 +134,10 @@ def classify(fn):
         if "Hdamp-418" in fn:  return "mchdampup", None
         if "Hdamp-158" in fn:  return "mchdampdn", None
         return "mc", None
-    return "data", None
+    if "MuonEG" in fn:
+        return "data", None
+    # Non-ttbar MC (single top, VV, DY, TTtoLNu2Q, ...) = minor background.
+    return "minor", None
 
 
 default_systs = {
@@ -122,7 +148,7 @@ default_systs = {
         "isrDefup", "isrDefdn", "fsrDefup", "fsrDefdn",
         "muRdn", "muRup", "muFdn", "muFup",
         # ttbar reweighting (weight-based) — must match template_worker._WEIGHT_MAP
-        # and Templated_btagEffFitter._MC_WEIGHT_SYSTS_BASE.
+        # and sfb_template_lib._MC_WEIGHT_SYSTS_BASE.
         "topptdn", "topptup",
         "bfragBLdn", "bfragBLup", "bfragPetersondn", "bfragPetersonup",
         "bdecaydn", "bdecayup",
@@ -154,11 +180,18 @@ tagger_key = list(taggers.keys())[0]
 tagger_def = taggers[tagger_key]
 
 # group files
+minor_files = []
 by_key = {}
 for fn in sorted(os.listdir(indir)):
     if not fn.endswith(".root"):
         continue
     key, systs = classify(fn)
+    if key == "minor":
+        # Collect for per-sample minor jobs (below) when enabled; otherwise
+        # skip so they are never miscounted as data.
+        if include_minor:
+            minor_files.append(os.path.join(indir, fn))
+        continue
     if systs is not None:
         key_to_systs[key] = list(systs)
     by_key.setdefault(key, []).append(os.path.join(indir, fn))
@@ -213,6 +246,32 @@ for key in sorted(by_key):
             jobs.append(dict(id=job_id, config=os.path.abspath(cfg_path), key=key, events=n_this))
             job_id += 1
 
+# minor (non-ttbar) background jobs: one per sample, each carrying its own s_m
+# normalisation via weight_scale (nominal only, no systematics).
+if include_minor and minor_files:
+    for fp in sorted(minor_files):
+        sample = os.path.basename(fp)
+        for suf in ("_BDT.root", ".root"):
+            if sample.endswith(suf):
+                sample = sample[: -len(suf)]
+                break
+        s_m = minor_norm.get(sample)
+        if s_m is None:
+            print(f"  [WARN] no minor normalisation for '{sample}'; skipping")
+            continue
+        cfg = dict(
+            key="minor", files=[fp], tagger=tagger_key, taggerDef=tagger_def,
+            var="kindisc", varRange=[-1, 1], systs_for_key=[""],
+            weight_scale=s_m,
+            outfile=os.path.join(output_dir, f"templates_minor_{job_id:03d}.root"),
+            skip_events=0, max_events=0,
+        )
+        cfg_path = os.path.join(config_dir, f"job_{job_id:03d}.json")
+        with open(cfg_path, "w") as fh:
+            json.dump(cfg, fh, indent=2)
+        jobs.append(dict(id=job_id, config=os.path.abspath(cfg_path), key="minor", events=0))
+        job_id += 1
+
 # write manifest
 manifest = os.path.join(config_dir, "manifest.json")
 with open(manifest, "w") as fh:
@@ -259,6 +318,12 @@ CONFIG="\$1"
 echo "[\$(date)] Starting worker for config: \$CONFIG"
 echo "[\$(date)] Hostname: \$(hostname)"
 
+# The pT slice binning is chosen by LOWPT (see scripts/sfb_binning.py). The
+# worker imports that module, so the flag must be re-exported here — condor
+# jobs do not inherit the submitting shell's environment.
+export LOWPT="${LOWPT:-false}"
+echo "[\$(date)] LOWPT=\$LOWPT"
+
 python3 ${WORKER_SCRIPT} --config "\$CONFIG"
 EXIT_CODE=\$?
 
@@ -277,7 +342,7 @@ output         = ${CONDOR_DIR}/logs/\$(Cluster).\$(Process).out
 error          = ${CONDOR_DIR}/logs/\$(Cluster).\$(Process).err
 log            = ${CONDOR_DIR}/logs/condor.log
 
-+RequestRuntime = 3600
++RequestRuntime = 10800
 RequestMemory   = 4000
 RequestCpus     = 1
 

@@ -3,6 +3,11 @@
 Recompute per-systematic SF impacts using the exclusive-impact method:
 substitute ±1σ shape templates one at a time, fit only SF_b via Poisson NLL.
 
+The minor (non-ttbar) background, when present in the shapes files, enters as a
+fixed additive term with no SF_b dependence and no systematic variations — the
+model must match create_datacards.py, or the recomputed impacts (which overwrite
+syst_shifts in combine_results.json and flow into the final POG JSON) are wrong.
+
 Usage:
   python3 scripts/fit_combine/compute_syst_impacts.py \\
       --dcdir  output/combine_datacards/Prompt25_2025 \\
@@ -20,18 +25,30 @@ import numpy as np
 import uproot
 from scipy.optimize import minimize_scalar
 
-SLICEBINS = [(30, 50), (50, 70), (70, 100), (100, 140), (140, 200), (200, 300), (300, 600)]
+# pT slice binning — shared with create_datacards.py and the template step.
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
+from sfb_binning import SLICEBINS_LIST as SLICEBINS  # noqa: E402
 
 
 def _safe_log(x):
     return np.log(np.maximum(x, 1e-10))
 
 
-def build_nll(b_pass, b_fail, nonb_pass, nonb_fail, obs_pass, obs_fail, eff_b):
+def build_nll(b_pass, b_fail, nonb_pass, nonb_fail, obs_pass, obs_fail, eff_b,
+              minor_pass=None, minor_fail=None):
     """
     Build a NLL function of SF_b given the template arrays.
     All arrays must be 1-D with the same length (one entry per histogram bin).
+
+    minor_pass/minor_fail are the optional minor (non-ttbar) background templates.
+    They are a *fixed* background: they enter as a constant addend with no SF_b
+    dependence, matching a Combine process whose yield scale is 1.
     """
+    if minor_pass is None:
+        minor_pass = np.zeros_like(b_pass)
+    if minor_fail is None:
+        minor_fail = np.zeros_like(b_fail)
+
     def nll(sfb):
         if sfb <= 0:
             return 1e10
@@ -44,8 +61,8 @@ def build_nll(b_pass, b_fail, nonb_pass, nonb_fail, obs_pass, obs_fail, eff_b):
             return 1e10
 
         # Expected yields per bin  (templates already in absolute counts)
-        exp_pass = b_pass * sfb + nonb_pass
-        exp_fail = b_fail * sf_fail + nonb_fail
+        exp_pass = b_pass * sfb + nonb_pass + minor_pass
+        exp_fail = b_fail * sf_fail + nonb_fail + minor_fail
 
         exp_pass = np.maximum(exp_pass, 1e-10)
         exp_fail = np.maximum(exp_fail, 1e-10)
@@ -58,9 +75,10 @@ def build_nll(b_pass, b_fail, nonb_pass, nonb_fail, obs_pass, obs_fail, eff_b):
 
 
 def fit_sf(b_pass, b_fail, nonb_pass, nonb_fail, obs_pass, obs_fail, eff_b,
-           sf_range=(0.2, 2.0)):
+           sf_range=(0.2, 2.0), minor_pass=None, minor_fail=None):
     """Minimize the Poisson NLL over SF_b. Returns (sf_b, converged)."""
-    nll_fn = build_nll(b_pass, b_fail, nonb_pass, nonb_fail, obs_pass, obs_fail, eff_b)
+    nll_fn = build_nll(b_pass, b_fail, nonb_pass, nonb_fail, obs_pass, obs_fail, eff_b,
+                       minor_pass=minor_pass, minor_fail=minor_fail)
     result = minimize_scalar(nll_fn, bounds=sf_range, method='bounded',
                              options={'xatol': 1e-6})
     return float(result.x), result.success
@@ -103,9 +121,20 @@ def process_bin(shapes_path, wp, islice, eff_b, result_central):
         if nonb_fail_nom is None:
             nonb_fail_nom = np.zeros_like(b_fail_nom)
 
+        # Minor (non-ttbar) background: a fixed, nominal-only template. Absent in
+        # shapes files created without --include-minor, in which case it is zero
+        # and the NLL reduces exactly to the ttbar-only case.
+        minor_pass = read_hist(f, 'pass/minor')
+        minor_fail = read_hist(f, 'fail/minor')
+        if minor_pass is None:
+            minor_pass = np.zeros_like(b_pass_nom)
+        if minor_fail is None:
+            minor_fail = np.zeros_like(b_fail_nom)
+
         # Fit nominal SF (should match the stored result)
         sf_nom, ok = fit_sf(b_pass_nom, b_fail_nom, nonb_pass_nom, nonb_fail_nom,
-                            obs_pass, obs_fail, eff_b)
+                            obs_pass, obs_fail, eff_b,
+                            minor_pass=minor_pass, minor_fail=minor_fail)
         delta_nom = sf_nom - result_central
         if abs(delta_nom) > 0.05:
             print(f'  WARNING: py-nominal={sf_nom:.4f} vs stored={result_central:.4f} '
@@ -141,8 +170,11 @@ def process_bin(shapes_path, wp, islice, eff_b, result_central):
                 if nonb_fail_var is None:
                     nonb_fail_var = nonb_fail_nom.copy()
 
+                # Minor has no systematic variations: reuse the nominal template
+                # for both directions (fixed background).
                 sf_syst, ok = fit_sf(b_pass_var, b_fail_var, nonb_pass_var, nonb_fail_var,
-                                     obs_pass, obs_fail, eff_b)
+                                     obs_pass, obs_fail, eff_b,
+                                     minor_pass=minor_pass, minor_fail=minor_fail)
                 key = f'{syst_name}{direction}'
                 syst_shifts[key] = sf_syst - sf_nom
 

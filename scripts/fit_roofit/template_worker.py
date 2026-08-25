@@ -30,7 +30,7 @@ ROOT.gROOT.SetBatch(True)
 ROOT.PyConfig.IgnoreCommandLineOptions = True
 ROOT.TH1.AddDirectory(False)
 
-# ── helpers (copied from Templated_btagEffFitter.py) ──────────────────────
+# ── helpers (copied from sfb_template_lib.py) ──────────────────────
 
 
 def _as_float(val, default=1.0):
@@ -63,20 +63,16 @@ def _get_seq(v, i):
         return v.at(i)
 
 
-# ── constants (must match Templated_btagEffFitter.py) ─────────────────────
+# ── constants (must match sfb_template_lib.py) ─────────────────────
 
 SLICEVAR = "jetpt"
-SLICEBINS = {
-    "jetpt": [
-        (30, 50),
-        (50, 70),
-        (70, 100),
-        (100, 140),
-        (140, 200),
-        (200, 300),
-        (300, 600),
-    ],
-}
+# pT slice binning — imported from the shared module so the workers cannot drift
+# from the parent process. The worker is launched by absolute path on the shared
+# filesystem, so resolving the path relative to this file works on the batch
+# node too. LOWPT is passed through the job environment by
+# 07a_submit_templates_condor.sh.
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+from sfb_binning import SLICEBINS  # noqa: E402
 
 SYSTS_PER_KEY = {
     "data": [""],
@@ -107,6 +103,8 @@ SYSTS_PER_KEY = {
     "mctunedn": ["tunedn"],
     "mchdampup": ["hdampup"],
     "mchdampdn": ["hdampdn"],
+    # Minor (non-ttbar) backgrounds: fixed template, nominal only.
+    "minor": [""],
 }
 
 _WEIGHT_MAP = {
@@ -127,7 +125,7 @@ _WEIGHT_MAP = {
     "muFdn": "weight_syst_scalevar_muFDown",
     "muFup": "weight_syst_scalevar_muFUp",
     # ttbar reweighting (weight-based). Must stay in sync with
-    # Templated_btagEffFitter._weight_name_for_syst and the datacard systematics.
+    # sfb_template_lib._weight_name_for_syst and the datacard systematics.
     "topptup": "weight_syst_ttbar_weightUp",
     "topptdn": "weight_syst_ttbar_weightDown",
     "bfragBLup": "weight_syst_bfragBLUp",
@@ -167,7 +165,12 @@ def create_histograms(key, taggerDef, var, varRange, relevant_systs=None):
         relevant_systs = SYSTS_PER_KEY[key]
 
     # Only create histograms for flavours this key can fill
-    flavors = ["data"] if key == "data" else ["b", "c", "other"]
+    if key == "data":
+        flavors = ["data"]
+    elif key == "minor":
+        flavors = ["minor"]
+    else:
+        flavors = ["b", "c", "other"]
 
     base = ROOT.TH1D(
         f"bh_{var}",
@@ -229,7 +232,12 @@ def _build_lookup_tables(histos, key, taggerDef, relevant_systs=None):
     h_pf           : h_pf[fi][si][islice][opi][0=fail/1=pass] -> TH1D | None
     """
     systs = relevant_systs if relevant_systs is not None else SYSTS_PER_KEY[key]
-    flav_list = ["data"] if key == "data" else ["b", "c", "other"]
+    if key == "data":
+        flav_list = ["data"]
+    elif key == "minor":
+        flav_list = ["minor"]
+    else:
+        flav_list = ["b", "c", "other"]
     slice_bins = SLICEBINS[SLICEVAR]
     n_slices = len(slice_bins)
     n_systs = len(systs)
@@ -278,6 +286,7 @@ def fill_histograms(
     skip_events=0,
     max_events=0,
     relevant_systs=None,
+    weight_scale=1.0,
 ):
     """Fill histograms from *chain* for *key*, optionally for an event sub-range."""
     nentries = chain.GetEntries()
@@ -299,6 +308,7 @@ def fill_histograms(
     ) = _build_lookup_tables(histos, key, taggerDef, relevant_systs=relevant_systs)
 
     is_data = key == "data"
+    is_minor = key == "minor"
     is_ctag = _is_ctag(taggerDef)
     n_slices = len(slice_bins)
     n_systs = len(systs)
@@ -366,10 +376,12 @@ def fill_histograms(
                     raww = _getattr(chain, weight_branches[si])
                 except AttributeError:
                     raww = 1.0
-                weights.append(_as_float(raww, default=1.0))
+                # weight_scale carries the per-sample minor normalisation s_m
+                # (1.0 for ttbar MC).
+                weights.append(_as_float(raww, default=1.0) * weight_scale)
 
         # ---- flavour (same for all systs, depends only on jet index) ----
-        has_flavour = not is_data and hasattr(chain, "flavour")
+        has_flavour = (not is_data) and (not is_minor) and hasattr(chain, "flavour")
         flavour_vec = chain.flavour if has_flavour else None
         flavour_len = _len_seq(flavour_vec) if has_flavour else 0
 
@@ -393,8 +405,8 @@ def fill_histograms(
             varVal0 = _float(_get_seq(var_array, j))
 
             # ---- flavour index ----
-            if is_data:
-                fi = 0  # "data"
+            if is_data or is_minor:
+                fi = 0  # single 'data' or 'minor' template
             else:
                 fi = 2  # "other"
                 if has_flavour and j < flavour_len:
@@ -473,6 +485,7 @@ def main():
     skip_events = cfg.get("skip_events", 0)
     max_events = cfg.get("max_events", 0)
     relevant_systs = cfg.get("systs_for_key", None)
+    weight_scale = cfg.get("weight_scale", 1.0)
 
     logger.info("Worker starting: key=%s, files=%d, skip=%d, max=%d", key, len(files), skip_events, max_events)
     logger.info("Output: %s", outfile)
@@ -489,7 +502,7 @@ def main():
     fill_histograms(
         ch, key, tagger, taggerDef, var, varRange, histos,
         skip_events=skip_events, max_events=max_events,
-        relevant_systs=relevant_systs,
+        relevant_systs=relevant_systs, weight_scale=weight_scale,
     )
 
     ch.Reset()

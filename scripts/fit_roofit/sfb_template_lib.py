@@ -1,3 +1,16 @@
+"""Shared library for the kinematic-fit b-tagging SF measurement.
+
+Holds everything both pipeline steps need:
+
+* template creation (``prepareTemplates`` and its helpers) — step 07
+* the RooFit template fit (``runSFFits``) — step 08
+
+The two steps are driven by the thin entry points ``make_templates.py`` and
+``run_roofit_fit.py``, which share the CLI defined here (``build_parser`` /
+``configure_from_opts``) so that the systematics configuration is guaranteed to
+be identical between them. Import this module rather than duplicating any of
+the systematics bookkeeping.
+"""
 import argparse
 import os, sys
 import json
@@ -101,11 +114,13 @@ logger = logging.getLogger(__name__)
 
 # Initial definitions
 VARSTOFIT  = [('kindisc', -1, 1)]
-SLICEBINS  = {
-    'jetpt': [(30,50),(50,70),(70,100),(100,140),(140,200),(200,300),(300,600)],
-}
-SLICEVARTITLES = {'jetpt': 'Jet pT [GeV]'}
-SLICEVAR = 'jetpt'
+# pT slice binning — single source of truth, shared with the Combine scripts and
+# the HTCondor template workers. Set LOWPT=true to add the (15,20) and (20,30)
+# GeV bins; see scripts/sfb_binning.py.
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
+from sfb_binning import (  # noqa: E402
+    SLICEBINS, SLICEVAR, SLICEVARTITLES, LOWPT as LOWPT_BINNING, describe as _describe_binning,
+)
 
 # Systematic uncertainties to consider
 SYSTVARS = [
@@ -174,7 +189,15 @@ SYSTS_PER_KEY = {
     'mcmassup': ['massup'], 'mcmassdn': ['massdn'],
     'mctuneup': ['tuneup'], 'mctunedn': ['tunedn'],
     'mchdampup': ['hdampup'], 'mchdampdn': ['hdampdn'],
+    # Minor (non-ttbar) backgrounds: fixed template, nominal only.
+    'minor': [''],
 }
+
+# Include minor (non-ttbar) MC as a fixed background template in the fit.
+# Off by default; enabled via the INCLUDE_MINOR environment variable so the
+# step-07 driver can toggle it. When off, minor files are ignored entirely and
+# the fit is identical to the ttbar-only baseline.
+INCLUDE_MINOR = os.environ.get('INCLUDE_MINOR', '0').lower() in ('1', 'true', 'yes', 'on')
 
 # JES scheme:
 #   total   -> single jesup/jesdn nuisance (legacy behaviour)
@@ -239,6 +262,31 @@ def loadEventWeights(yaml_path):
     with open(yaml_path, "r") as f:
         data = yaml.safe_load(f)
     return data or {}
+
+
+def _load_minor_norm(yaml_path):
+    """Load per-sample minor normalisation factors s_m from the YAML produced by
+    compute_minor_norm.py. Returns {sample_name: s_m}; empty dict if unavailable.
+
+    Accepts either the full structure ({'minor': {sample: {'s_m': ...}}}) or a
+    flat mapping {sample: s_m}."""
+    if not yaml_path:
+        logger.warning('INCLUDE_MINOR set but no --minor_norm_yaml provided; minor backgrounds skipped')
+        return {}
+    if not os.path.isfile(yaml_path):
+        logger.warning(f'minor_norm_yaml not found: {yaml_path}; minor backgrounds skipped')
+        return {}
+    with open(yaml_path, 'r') as f:
+        data = yaml.safe_load(f) or {}
+    minor = data.get('minor', data) if isinstance(data, dict) else {}
+    out = {}
+    for sample, info in minor.items():
+        if isinstance(info, dict):
+            if info.get('s_m') is not None:
+                out[sample] = float(info['s_m'])
+        elif info is not None:
+            out[sample] = float(info)
+    return out
 
 
 def _extract_process_event_weights(evw_data):
@@ -392,9 +440,9 @@ def _files_by_key(inDir):
     by_key = {k: [] for k in SYSTS_PER_KEY.keys()}
     for fp in files:
         key = _classify_key(os.path.basename(fp))
-        if key == 'minor':
-            # Minor (non-ttbar) backgrounds are not yet wired into the template
-            # fit. Skip them here so they are never miscounted as data.
+        if key == 'minor' and not INCLUDE_MINOR:
+            # Minor (non-ttbar) backgrounds are only used when explicitly
+            # enabled; otherwise skip so they are never miscounted as data.
             continue
         by_key.setdefault(key, []).append(fp)
     return by_key
@@ -437,7 +485,7 @@ def _weight_name_for_syst(systVar):
     }
     return _MAP.get(systVar, 'weight')
 
-def _fill_key_chain(chain, key, tagger, taggerDef, var, varRange, histos, max_events=0, dbg_every=50000):
+def _fill_key_chain(chain, key, tagger, taggerDef, var, varRange, histos, max_events=0, dbg_every=50000, weight_scale=1.0):
     nentries = chain.GetEntries()
     logger.info(f'Processing {key} with {nentries} entries' + (f' (cap {max_events})' if max_events else ''))
 
@@ -461,6 +509,11 @@ def _fill_key_chain(chain, key, tagger, taggerDef, var, varRange, histos, max_ev
     c_fills_op = 0
     c_weight_zero = 0
     c_weight_nonzero = 0
+    # Jets falling outside every pT slice, split by side. A non-zero
+    # below-range count means the input arrays contain jets softer than the
+    # first slice edge, i.e. the binning does not match the selection.
+    c_jet_below_range = 0
+    c_jet_above_range = 0
 
     for start_idx in range(0, nentries, batch_size):
         if stop: break
@@ -512,6 +565,9 @@ def _fill_key_chain(chain, key, tagger, taggerDef, var, varRange, histos, max_ev
                         except AttributeError:
                             raww = 1.0
                         w = _as_float(raww, default=1.0)
+                        # Per-sample normalisation (used for minor backgrounds:
+                        # weight_scale = (xsec_m/sumw_m)/(xsec_tt/sumw_tt)).
+                        w *= weight_scale
 
                     if key != 'data' and w == 0.0:
                         c_weight_zero += 1
@@ -544,6 +600,10 @@ def _fill_key_chain(chain, key, tagger, taggerDef, var, varRange, histos, max_ev
                                 elif abs(fv) == 4: flav = 'c'
                         if key == 'data':
                             flav = 'data'
+                        elif key == 'minor':
+                            # Minor backgrounds are lumped into a single fixed
+                            # template regardless of jet flavour.
+                            flav = 'minor'
 
                         normVarVal = ROOT.TMath.Min(varRange[1], ROOT.TMath.Max(varVal0, varRange[0]))
                         normVarValJetBins = normVarVal + (varRange[1] - varRange[0]) * (njets - 2)
@@ -572,6 +632,16 @@ def _fill_key_chain(chain, key, tagger, taggerDef, var, varRange, histos, max_ev
 
                     if passed_any_slice:
                         c_evt_slice_hit += 1
+                    else:
+                        # Jet fell outside every pT slice. A jet below the first
+                        # slice edge is the signature of a binning/threshold
+                        # mismatch — e.g. low-pT arrays (jets from 15 GeV) being
+                        # filled with the nominal 30 GeV binning, which would
+                        # silently discard them. Counted and reported below.
+                        if sliceVarVal <= SLICEBINS[SLICEVAR][0][0]:
+                            c_jet_below_range += 1
+                        else:
+                            c_jet_above_range += 1
 
             # periodic debug pulse
             if processed % dbg_every == 0:
@@ -582,7 +652,21 @@ def _fill_key_chain(chain, key, tagger, taggerDef, var, varRange, histos, max_ev
     print_progress(min(processed, max_events or processed), max_events or nentries, f'Processing {key}')
     logger.info(f"[dbg {key} final] processed={processed}, anyjet_evts={c_evt_anyjet}, slice_evts={c_evt_slice_hit}, "
                 f"fills incl={c_fills_inclusive}, pass0={c_fills_pass0}, op={c_fills_op}, "
-                f"w>0={c_weight_nonzero}, w==0={c_weight_zero}")
+                f"w>0={c_weight_nonzero}, w==0={c_weight_zero}, "
+                f"jets outside slices: below={c_jet_below_range}, above={c_jet_above_range}")
+
+    # Loud warning: soft jets present in the input but no slice to receive them.
+    # This is exactly what happens when low-pT arrays (jet threshold 15 GeV) are
+    # processed with the nominal binning that starts at 30 GeV — the jets are
+    # dropped and the run looks superficially fine.
+    if c_jet_below_range > 0:
+        first_edge = SLICEBINS[SLICEVAR][0][0]
+        logger.warning(
+            f"[{key}] {c_jet_below_range} jets were BELOW the lowest pT slice edge "
+            f"({first_edge} GeV) and were discarded. If these are low-pT arrays, "
+            f"rerun with LOWPT=true so the (15,20) and (20,30) GeV slices exist "
+            f"(current binning: {SLICEBINS[SLICEVAR]})."
+        )
 
 
 def _make_base_histo(name, var, varRange):
@@ -592,9 +676,19 @@ def _make_base_histo(name, var, varRange):
     return h
 
 def _process_key_worker(args):
-    key, files, tagger, taggerDef, var, varRange, max_events = args
+    key, files, tagger, taggerDef, var, varRange, max_events, systs_for_key = args
     ROOT.gROOT.SetBatch(True)
-    
+
+    # With the 'forkserver' start method the worker re-imports this module, so
+    # dynamically-registered keys (e.g. reduced-JES 'mcjes_*') and their syst
+    # variables are not inherited from the parent. Register them locally from
+    # the systs passed in with the task so SYSTS_PER_KEY[key] / SYSTVARS lookups
+    # below (and in _fill_key_chain) resolve correctly.
+    SYSTS_PER_KEY.setdefault(key, list(systs_for_key))
+    for _sv in systs_for_key:
+        if _sv and _sv not in SYSTVARS:
+            SYSTVARS.append(_sv)
+
     logger.info(f"Worker processing {key} with {len(files)} files")
 
     nOPs = _n_ops(taggerDef)
@@ -662,7 +756,7 @@ def _process_key_worker(args):
     
     return out_path
 
-def prepareTemplates(tagger, taggerDef, var, varRange, channelList, inDir, outDir, evtyield_yaml, threads, max_events):
+def prepareTemplates(tagger, taggerDef, var, varRange, channelList, inDir, outDir, evtyield_yaml, threads, max_events, minor_norm_yaml=None):
     logger.info(f'Preparing template for {tagger} tagger.')
     logger.info(f'Variable to fit is {var}.')
     logger.info(f'Slice variable is {SLICEVAR}.')
@@ -684,11 +778,14 @@ def prepareTemplates(tagger, taggerDef, var, varRange, channelList, inDir, outDi
 
         histos = {}
         baseHisto = _make_base_histo(f'bh_{var}', var, varRange)
-        
-        for flav in ['b', 'c', 'other', 'data']:
+
+        flav_list = ['b', 'c', 'other', 'data']
+        if INCLUDE_MINOR:
+            flav_list.append('minor')
+        for flav in flav_list:
             for islice in range(len(SLICEBINS[SLICEVAR])):
                 for systVar in SYSTVARS:
-                    if flav == 'data' and systVar != '':
+                    if flav in ('data', 'minor') and systVar != '':
                         continue
                     hkey = f'{flav}_slice{islice}_{systVar}'
                     if hkey not in histos:
@@ -729,9 +826,12 @@ def prepareTemplates(tagger, taggerDef, var, varRange, channelList, inDir, outDi
         # Prepare parallel tasks for MC files
         tasks = []
         for key, files in files_by_key.items():
-            if key == 'data' or not files:
+            if key in ('data', 'minor') or not files:
                 continue
-            tasks.append((key, files, tagger, taggerDef, var, varRange, max_events))
+            # Pass the per-key systematics explicitly: reduced-JES keys are
+            # registered dynamically and are not visible to forkserver workers.
+            tasks.append((key, files, tagger, taggerDef, var, varRange,
+                          max_events, list(SYSTS_PER_KEY.get(key, ['']))))
 
         tmp_files = []
         if tasks:
@@ -762,6 +862,30 @@ def prepareTemplates(tagger, taggerDef, var, varRange, channelList, inDir, outDi
             shutil.rmtree(os.path.dirname(tmp), ignore_errors=True)
             gc.collect()
 
+        # Minor (non-ttbar) backgrounds: fixed template, filled per sample so
+        # each can carry its own relative normalisation s_m. Handled here in the
+        # main process (nominal only, few samples) rather than in the pool.
+        if INCLUDE_MINOR and files_by_key.get('minor'):
+            minor_norm = _load_minor_norm(minor_norm_yaml)
+            for fp in sorted(files_by_key['minor']):
+                sample = os.path.basename(fp)
+                for suf in ('_BDT.root', '.root'):
+                    if sample.endswith(suf):
+                        sample = sample[:-len(suf)]
+                        break
+                s_m = minor_norm.get(sample)
+                if s_m is None:
+                    logger.warning(f'No minor normalisation for sample "{sample}"; skipping it')
+                    continue
+                logger.info(f'Filling minor sample {sample} (s_m={s_m:.6g})')
+                ch = ROOT.TChain('Events')
+                ch.Add(fp)
+                _fill_key_chain(ch, 'minor', tagger, taggerDef, var, varRange, histos,
+                                max_events=max_events, weight_scale=s_m)
+                ch.Reset()
+                ch = None
+                gc.collect()
+
         _apply_event_weight_normalisation(
             histos=histos,
             taggerDef=taggerDef,
@@ -771,7 +895,18 @@ def prepareTemplates(tagger, taggerDef, var, varRange, channelList, inDir, outDi
 
         fOut.cd()
         outT.Write()
-        
+
+        # Stamp the pT binning into the file. The histogram names only carry the
+        # slice INDEX (b_pass1_slice0), so a consumer configured with a different
+        # binning would happily read slice0 and mislabel its pT range. Writing the
+        # edges lets the downstream steps verify they agree instead of silently
+        # producing shifted results.
+        _edges = SLICEBINS[SLICEVAR]
+        _binning_str = ','.join(f'{lo}-{hi}' for lo, hi in _edges)
+        ROOT.TNamed('slicebins', _binning_str).Write()
+        ROOT.TNamed('slicevar', SLICEVAR).Write()
+        logger.info(f'Stamped binning into template file: {SLICEVAR} = {_binning_str}')
+
         logger.info("Writing final histograms...")
         written = 0
         total = len(histos)
@@ -802,6 +937,12 @@ def runSFFits(input_file, var, tagger, taggerDef, lumi, outDir):
         # This is required for reduced JES when templates are recycled, because
         # split jes_* nuisances may not be present in static SYSTVARS.
         key_names = [k.GetName() for k in fIn.GetListOfKeys()]
+
+        # Add the minor (non-ttbar) background as a fixed template group when
+        # its templates are present in the file and the feature is enabled.
+        if INCLUDE_MINOR and any(kn.startswith('minor_pass') for kn in key_names):
+            flavourGroups = flavourGroups + [['minor']]
+            logger.info('Including minor background as a fixed template in the fit')
         dyn_systvars = set()
         re_syst = re.compile(r'^b_pass\d+_slice\d+(.*)$')
         for kn in key_names:
@@ -871,10 +1012,14 @@ def runSFFits(input_file, var, tagger, taggerDef, lumi, outDir):
                         for status in mc:
                             for flav in flavGroup:
                                 hname = f'{flav}_{status}{baseName}'
-                                ihisto = fIn.Get(hname)
+                                # Minor is a fixed background with no systematic
+                                # variations: always read its nominal template.
+                                hname_read = (f'{flav}_{status}{baseNameNominal}'
+                                              if flav == 'minor' else hname)
+                                ihisto = fIn.Get(hname_read)
                                 if not ihisto:
                                     keys = [k.GetName() for k in fIn.GetListOfKeys()]
-                                    raise KeyError(f"Missing histogram '{hname}'")
+                                    raise KeyError(f"Missing histogram '{hname_read}'")
                                 ihisto = ihisto.Clone(f'{hname}_work')
                                 ihisto.SetDirectory(0)
                                 ihisto.Scale(lumi)
@@ -1046,29 +1191,46 @@ def runSFFits(input_file, var, tagger, taggerDef, lumi, outDir):
     logger.info(f'✓ Fit results saved to {cache}')
     gc.collect()
 
-def main():
+def init_root():
+    """ROOT global settings shared by both pipeline steps."""
     ROOT.gStyle.SetOptStat(0)
     ROOT.gStyle.SetOptTitle(0)
     ROOT.gROOT.SetBatch(True)
     ROOT.PyConfig.IgnoreCommandLineOptions = False
-    
+
     # Optimize ROOT settings for better memory management
     ROOT.TH1.AddDirectory(False)  # Prevent auto-adding to directory
-    
+
     # Disable implicit MT to avoid conflicts
     # ROOT.EnableImplicitMT()  # Can cause issues with multiprocessing
 
-    parser = argparse.ArgumentParser(description="Process tagging analysis options.")
+
+def build_parser(description="Process tagging analysis options.", need_lumi=True,
+                 need_evtyield=True):
+    """Build the CLI shared by make_templates.py and run_roofit_fit.py.
+
+    Both steps must agree on the systematics configuration (``--pdf-mode``,
+    ``--hdamp-source``, ``--jes-scheme``, ``--sliceVar``), so the options live
+    here rather than being duplicated per entry point. ``need_lumi`` /
+    ``need_evtyield`` mark the few arguments that only one of the two steps
+    actually requires.
+    """
+    parser = argparse.ArgumentParser(description=description)
     parser.add_argument('-t', '--taggers', help='json with list of taggers', 
                        default="scripts/taggers_Summer22.json", type=str)
-    parser.add_argument('-i', '--inDir', help='input directory with files', required=True, type=str)
+    parser.add_argument('-i', '--inDir', help='input directory with files',
+                        required=need_evtyield, type=str)
     parser.add_argument('-v', '--var', help='templated variable', default='kindisc', type=str)
     parser.add_argument('-s', '--sliceVar', help='slicing variable', default='jetpt', type=str)
     parser.add_argument('--recycleTemplates', help='recycleTemplates', action='store_true')
     parser.add_argument('-l', '--lumi', help='integrated luminosity', default=7900, type=float)
     parser.add_argument('-o', '--outDir', help='output directory', default='fit_results', type=str)
     parser.add_argument('--channels', help='channels to use', default='-143', type=str)
-    parser.add_argument("--evtyield_yaml", type=str, required=True, help="Path to event yield YAML file.")
+    parser.add_argument("--evtyield_yaml", type=str, required=need_evtyield,
+                        help="Path to event yield YAML file.")
+    parser.add_argument('--minor_norm_yaml', type=str, default=None,
+                        help='YAML with per-sample minor-background normalisation factors '
+                             '(from compute_minor_norm.py). Used when INCLUDE_MINOR=1.')
     parser.add_argument('--threads', type=int, default=4, help='Number of parallel worker processes, default 4.')
     parser.add_argument('--verbose', action='store_true', help='Enable verbose logging')
     parser.add_argument('--max_events', type=int, default=0,
@@ -1089,11 +1251,19 @@ def main():
                     help='JES nuisance scheme: "total" uses a single JES up/down pair, '
                          '"reduced" splits JESRegrouped_* inputs into separate nuisances. '
                         'Default: reduced.')
-    opt = parser.parse_args()
+    return parser
+
+
+def configure_from_opts(opt):
+    """Apply CLI options to the module-level systematics configuration.
+
+    Must be called by both steps with the *same* options: the template step
+    decides which histograms are written, and the fit step decides which ones
+    are read back, so a mismatch silently drops systematics.
+    """
     global JES_SCHEME
     JES_SCHEME = opt.jes_scheme
     logger.info(f'JES scheme: {JES_SCHEME}')
-
 
     # Set logging level
     if opt.verbose:
@@ -1135,6 +1305,17 @@ def main():
     global SLICEVAR
     SLICEVAR = opt.sliceVar
 
+
+def run_pipeline(opt, do_templates=True, do_fit=True, banner='Kinematic fit method'):
+    """Run the template creation and/or the RooFit fit.
+
+    do_templates=True, do_fit=False  -> step 07 (make_templates.py)
+    do_templates=False, do_fit=True  -> step 08 (run_roofit_fit.py)
+
+    With do_fit=False the template file is created and verified but no fit is
+    run, so the same templates can be consumed by either the RooFit or the
+    Combine fit downstream.
+    """
     with open(opt.taggers, 'r') as taggersFile:
         taggersList = json.load(taggersFile).items()
 
@@ -1143,7 +1324,7 @@ def main():
     # Setup on top level
     console = Console()
     console.print('[bold magenta]═══════════════════════════════════════════════════════════════[/bold magenta]')
-    console.print('[bold cyan]       ROOT B-Tagging Analysis - Kinematic fit method [/bold cyan]')
+    console.print(f'[bold cyan]       ROOT B-Tagging Analysis - {banner} [/bold cyan]')
     console.print('[bold magenta]═══════════════════════════════════════════════════════════════[/bold magenta]')
     console.print(f'[yellow]Input Directory:[/yellow] {opt.inDir}')
     console.print(f'[yellow]Output Directory:[/yellow] {opt.outDir}')
@@ -1160,6 +1341,17 @@ def main():
         # console.print('[yellow]Compiling ROOT fit tools library...[/yellow]')
         ROOT.gSystem.CompileMacro(fit_tools_path, "fk", str(script_dir / "libTTbarSFbFitTools"))
     ROOT.gSystem.Load(fit_tools_lib)
+
+    # Overwrite the fitter's pT-slice captions from the shared binning. The C++
+    # defaults only cover the 7 nominal slices; without this a low-pT run (9
+    # slices) would draw the two extra fit plots with a blank pT caption, since
+    # jetptRange_labels is a std::map and a missing key yields an empty string.
+    try:
+        for _i, (_lo, _hi) in enumerate(SLICEBINS[SLICEVAR]):
+            ROOT.jetptRange_labels[_i] = f'({_lo} < p_{{T}} < {_hi} GeV)'
+        logger.info(f'Set {len(SLICEBINS[SLICEVAR])} pT-slice plot captions from the shared binning')
+    except Exception as e:  # non-fatal: plots would just lose the caption
+        logger.warning(f'Could not set pT-slice plot captions: {e}')
 
     channelList = [int(k) for k in opt.channels.split(',')]
     
@@ -1186,11 +1378,17 @@ def main():
                 varRange = (varMin, varMax)
 
                 template_file = os.path.join(opt.outDir, f'fit_templates_{tagger}.root')
-                create_templates = True
-                
-                if opt.recycleTemplates and os.path.exists(template_file):
+                create_templates = do_templates
+
+                if do_templates and opt.recycleTemplates and os.path.exists(template_file):
                     console.print(f"[green]✓ Using existing template file: {template_file}[/green]")
                     create_templates = False
+
+                if not do_templates and not os.path.exists(template_file):
+                    console.print(f"[red]Template file not found: {template_file}[/red]")
+                    console.print("[red]Run step 07 (07_make_templates.sh) first.[/red]")
+                    main_progress.update(main_task, advance=1)
+                    continue
 
                 if create_templates:
                     console.print(f"[yellow]Creating new templates for {tagger} tagger...[/yellow]")
@@ -1208,7 +1406,8 @@ def main():
                             outDir=opt.outDir,
                             evtyield_yaml=opt.evtyield_yaml,
                             threads=opt.threads,
-                            max_events=opt.max_events
+                            max_events=opt.max_events,
+                            minor_norm_yaml=opt.minor_norm_yaml
                         )
                     except Exception as e:
                         console.print(f"[red]Error creating templates: {e}[/red]")
@@ -1236,12 +1435,15 @@ def main():
                     continue
 
                 # Run the fits
-                try:
-                    runSFFits(template_file, var, tagger, taggerDef, opt.lumi, opt.outDir)
-                except Exception as e:
-                    console.print(f"[red]Error running fits: {e}[/red]")
-                    logger.exception("Fit execution failed")
-                
+                if do_fit:
+                    try:
+                        runSFFits(template_file, var, tagger, taggerDef, opt.lumi, opt.outDir)
+                    except Exception as e:
+                        console.print(f"[red]Error running fits: {e}[/red]")
+                        logger.exception("Fit execution failed")
+                else:
+                    console.print(f"[green]✓ Templates written: {template_file}[/green]")
+
                 main_progress.update(main_task, advance=1)
                 
                 # Periodic garbage collection
@@ -1251,16 +1453,20 @@ def main():
     console.print('\n[bold magenta]═══════════════════════════════════════════════════════════════[/bold magenta]')
     console.print('[bold green]✓ Analysis Complete![/bold green]')
     console.print('[bold magenta]═══════════════════════════════════════════════════════════════[/bold magenta]')
-    
+
     return 0
 
+
+def cli_main(do_templates, do_fit, description, banner):
+    """Shared entry point body for make_templates.py / run_roofit_fit.py."""
+    init_root()
+    parser = build_parser(description=description,
+                          need_evtyield=do_templates)
+    opt = parser.parse_args()
+    configure_from_opts(opt)
+    return run_pipeline(opt, do_templates=do_templates, do_fit=do_fit, banner=banner)
+
+
 if __name__ == "__main__":
-    try:
-        sys.exit(main())
-    except KeyboardInterrupt:
-        console.print("\n[yellow]Analysis interrupted by user[/yellow]")
-        sys.exit(1)
-    except Exception as e:
-        console.print(f"\n[red]Fatal error: {e}[/red]")
-        logger.exception("Fatal error in main")
-        sys.exit(1)
+    sys.exit("This module is a library. Use make_templates.py (step 07) "
+             "or run_roofit_fit.py (step 08).")

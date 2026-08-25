@@ -51,6 +51,11 @@ TTbarFracFitter::TTbarFracFitter()
   workingPoint_labels[4] = "VeryTight";
   workingPoint_labels[5] = "SuperTight";
 
+  // Default (nominal) pT-slice captions for the fit plots. These are only a
+  // fallback: the Python side overwrites this map from scripts/sfb_binning.py
+  // before fitting, so a low-pT run (9 slices) gets the right captions instead
+  // of blank ones for the two extra bins. Keep in sync with the nominal binning
+  // in sfb_binning.py.
   jetptRange_labels[0] = "(30 < p_{T} < 50 GeV)";
   jetptRange_labels[1] = "(50 < p_{T} < 70 GeV)";
   jetptRange_labels[2] = "(70 < p_{T} < 100 GeV)";
@@ -107,30 +112,87 @@ TTbarFracFitterResult_t TTbarFracFitter::fit(TObjArray &passTemplates, TH1D *pas
   std::cout << "Expected b-efficiency: " << expEff[0] << " +/- " << expEffUnc[0] << std::endl;
   std::cout << "Expected mis-tag-efficiency: " << expEff[1] << " +/- " << expEffUnc[1] << std::endl;
 
-  //Take the central value of the bin corresponding to a given pt range, according to the bin step in Templated_btagEffFitter.py
-  //(30,50),(50,70),(70,100),(100,140),(140,200),(200,300),(300,600)
-  float jetptbins[8] = {30,50,70,100,140,200,300,600};
-  float jetptbins_mid = (jetptbins[jetptRange+1]+jetptbins[jetptRange])/2;
+  // NOTE: the hard-coded jetptbins[] array that used to live here fed only
+  // `jetptbins_mid`, which was in turn used solely by the removed mistag-rate
+  // lookup (see the BREAKING CHANGE note below). It was also wrong for the
+  // low-pT binning, which has 9 slices rather than 7. Both are gone; the pT
+  // binning now lives exclusively in scripts/sfb_binning.py.
 
-  //Mistag rates (hard-coded)
+  // ===========================================================================
+  // BREAKING CHANGE (2026-08): the hard-coded mistag rates below were REMOVED.
+  // Scale factors produced from here on differ from all earlier RooFit results,
+  // most strongly at the loose working points. Do not compare new numbers with
+  // pre-2026-08 RooFit outputs without accounting for this.
+  //
+  // What the old code did
+  // ---------------------
+  // `mistagrate` was used to initialise sf1, the scale factor of the non-b
+  // (c+light) template, which is then held constant (see setConstant() below).
+  //
+  // Why that was wrong
+  // ------------------
+  // sf1 multiplies npassVar, and npassVar is set to the non-b template's own
+  // integral:
+  //
+  //     npassVar        = h->Integral()          // non-b jets that PASS the WP
+  //     npassFormulaVar = npassVar * sf1
+  //
+  // So sf1 is a *scale factor on an already-complete yield*, exactly parallel
+  // to sf0 for the b template (correctly initialised to 1). The mistag
+  // probability is already contained in the template — it is precisely what
+  // makes the non-b pass-yield small. Multiplying by the mistag rate again
+  // applied it a second time and suppressed the non-b component by a factor of
+  // 10 (WP1) to 10^4 (WP5). The correctly measured mis-tag efficiency is in
+  // fact already computed above as expEff[1] and printed to stdout.
+  //
+  // Effect (Summer24, UParTAK4B, identical templates, 35 WP x pT bins)
+  // ------------------------------------------------------------------
+  // The bias scales with the non-b fraction, so it is worst at loose WPs:
+  //
+  //     WP1 (19.3% non-b in pass):  SF_b 1.2478 -> 1.0795   (~17% overestimate)
+  //     WP2 ( 3.3%):                        ~0.03 shift
+  //     WP3-WP5 (<1%):                      <0.01 shift
+  //
+  // Cross-check against the independent CMS Combine implementation, which never
+  // had this factor, on the same templates:
+  //
+  //     max |RooFit - Combine|   before: 0.1697    after: 0.0105
+  //     rms |RooFit - Combine|   before: 0.0330    after: 0.0033
+  //
+  // With the models otherwise matched (non-b fixed in both) the two independent
+  // implementations then agree to <= 1e-4, i.e. they become the same fit.
+  //
+  // Additional reasons not to restore this block: the rates were hard-coded per
+  // working point but were era- and tagger-independent (one list shared by
+  // DeepFlavour, PNet, ParT, RobustParT and UParT), so they could not have been
+  // correct for all of them simultaneously.
+  //
+  // The block is kept, commented out, purely as a record of what earlier
+  // results contained. Do not re-enable it.
+  //
+  // float mistagrate = 1;
+  // if(tagger=="btagDeepFlavourB" || tagger=="btagPNetB" || tagger=="btagParTB" || tagger=="btagRobustParTAK4B" || tagger=="btagUParTAK4B"){
+  //   if(workingPoint==1){
+  //     mistagrate = 0.10;
+  //   }
+  //   if(workingPoint==2){
+  //     mistagrate = 0.01;
+  //   }
+  //   if(workingPoint==3){
+  //     mistagrate = 0.001;
+  //   }
+  //   if(workingPoint==4){
+  //     mistagrate = 0.0005;
+  //   }
+  //   if(workingPoint==5){
+  //     mistagrate = 0.0001;
+  //   }
+  // }
+  // ===========================================================================
+
+  // The non-b template already carries its own (mis-tagged) yield, so its scale
+  // factor starts at 1, like the b template's.
   float mistagrate = 1;
-  if(tagger=="btagDeepFlavourB" || tagger=="btagPNetB" || tagger=="btagParTB" || tagger=="btagRobustParTAK4B" || tagger=="btagUParTAK4B"){
-    if(workingPoint==1){
-      mistagrate = 0.10;
-    }
-    if(workingPoint==2){
-      mistagrate = 0.01;
-    }
-    if(workingPoint==3){
-      mistagrate = 0.001;
-    }
-    if(workingPoint==4){
-      mistagrate = 0.0005;
-    }
-    if(workingPoint==5){
-      mistagrate = 0.0001;
-    }
-  }
 
   cout << "Reader: " << tagger << " variation " << NomSysupSysdown << " working point " << workingPoint << " mistagsf = " << mistagrate << endl;
 
@@ -146,7 +208,16 @@ TTbarFracFitterResult_t TTbarFracFitter::fit(TObjArray &passTemplates, TH1D *pas
     //b-tag efficiency scale factor
     RooRealVar *sfVar = nullptr;
     if(i==0) sfVar = new RooRealVar(Form("sf%d",i),title,1,0,2);
-    else /*if(i==1)*/ sfVar = new RooRealVar(Form("sf%d",i),title,mistagrate,0,2);
+    // Non-b (c+light): initialised to 1, i.e. the template enters at its own MC
+    // yield. `mistagrate` is now always 1 — see the BREAKING CHANGE note above
+    // for why it used to be a hard-coded per-WP suppression factor and why that
+    // double-counted the mistag probability.
+    else if(i==1) sfVar = new RooRealVar(Form("sf%d",i),title,mistagrate,0,2);
+    // Additional templates (i>=2) are fixed backgrounds (e.g. minor MC) whose
+    // absolute normalisation is already baked into the template. Initialise
+    // their scale factor to 1.0 (not the mistag rate) so they enter the fit at
+    // their nominal yield. They are held constant just below.
+    else sfVar = new RooRealVar(Form("sf%d",i),title,1,0,2);
     sfVars.add(*sfVar);
     //the following line sets the scale factor of the non-POI to be constant, so that the fit is only sensitive to the POI
     //caveat: this is a limitation of this method and can result in the loosest working points which have more background

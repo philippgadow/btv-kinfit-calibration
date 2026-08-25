@@ -17,7 +17,12 @@ import math
 import os
 import pickle
 
-SLICEBINS = [(30, 50), (50, 70), (70, 100), (100, 140), (140, 200), (200, 300), (300, 600)]
+# pT slice binning — shared source of truth. This module writes 'slicebins' into
+# the results pickle, which is what createSFbSummaryReport.py and the POG JSON
+# use to label the pT ranges, so a stale copy here would mislabel every bin.
+import sys
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
+from sfb_binning import SLICEBINS_LIST as SLICEBINS  # noqa: E402
 
 
 def main():
@@ -138,7 +143,7 @@ def main():
                     eff_mc = effExpected[iop][islice][0]
                     effSystUncs[iop][islice][syst] = interp * eff_mc
 
-    # Write pickle in the same format as Templated_btagEffFitter.py
+    # Write pickle in the same format as sfb_template_lib.py
     os.makedirs(os.path.dirname(os.path.abspath(args.output)), exist_ok=True)
     with open(args.output, 'wb') as pf:
         pickle.dump(fitInfo, pf, pickle.HIGHEST_PROTOCOL)

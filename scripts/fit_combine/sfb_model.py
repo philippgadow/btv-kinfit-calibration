@@ -50,7 +50,10 @@ class SFbModel(PhysicsModel):
                 return 'SF_b'
             elif bin == 'fail':
                 return 'SF_b_fail'
-        # nonb is unscaled
+        # Every other process is unscaled. This fall-through deliberately covers
+        # both 'nonb' and the optional 'minor' (non-ttbar) background: minor is a
+        # FIXED background whose normalisation relative to ttbar is set by cross
+        # sections, so a yield scale of 1 is correct — do not add a branch for it.
         return 1
 
 
