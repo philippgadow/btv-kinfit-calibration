@@ -104,6 +104,18 @@ for SYS in "UESDown" "UESUp"; do
   [[ -d "${BASEDIR_ARRAYS_MC}/${SYS}/${TT_SAMPLE}" ]] && SYSTEMATICS+=("$SYS")
 done
 
+# Lepton energy scale / resolution. Produced by step 03 alongside the JES and JER
+# variations; each is added only if its array directory exists, so a campaign
+# without them degrades gracefully instead of failing.
+for SYS in "ElectronScaleUp" "ElectronScaleDown" "ElectronSmearUp" "ElectronSmearDown" \
+           "MuonScaleUp" "MuonScaleDown" "MuonResolUp" "MuonResolDown"; do
+  if [[ -d "${BASEDIR_ARRAYS_MC}/${SYS}/${TT_SAMPLE}" ]]; then
+    SYSTEMATICS+=("$SYS")
+  else
+    echo "Skipping ${SYS}: directory not found in ${BASEDIR_ARRAYS_MC}/"
+  fi
+done
+
 SYSTEMATICS_ALT=(
   "TTto2L2Nu_TuneCP5Up_13p6TeV_powheg-pythia8"
   "TTto2L2Nu_TuneCP5Down_13p6TeV_powheg-pythia8"

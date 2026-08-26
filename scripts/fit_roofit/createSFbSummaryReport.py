@@ -130,7 +130,11 @@ def buildSFbSummary(inF,title,outDir):
                 effSystUnc += (0.5*(math.fabs(effUncUp)+math.fabs(effUncDn)))**2
             effSystUnc = math.sqrt(effSystUnc)
             effTotalUnc=math.sqrt(effObsUnc**2+effSystUnc**2)
-            
+
+            # Separate up/down accumulators so a one-sided systematic stays
+            # one-sided all the way to the published band.
+            sfbSystUncUp=0.
+            sfbSystUncDn=0.
             for syst in systUncs[iop][islice]:
                 if len(syst)==0 : continue
                 if syst.endswith('dn') : continue
@@ -139,8 +143,25 @@ def buildSFbSummary(inF,title,outDir):
                 if updn is None:
                     continue
                 sfbUncUp, sfbUncDn = updn
-                sfbSystUnc += (0.5*(math.fabs(sfbUncUp)+math.fabs(sfbUncDn)))**2
-            sfbSystUnc=math.sqrt(sfbSystUnc)
+                # Accumulate the two directions SEPARATELY. Collapsing them to
+                # 0.5*(|up|+|dn|) turns a genuinely one-sided uncertainty into a
+                # symmetric one of half the size -- which is exactly wrong for a
+                # railed bin, where the fit sits against a boundary and the value
+                # can only be larger, never smaller.
+                # The pair is (shift at +1 sigma, shift at -1 sigma). The upward
+                # band takes the largest POSITIVE excursion from either element,
+                # the downward band the largest negative one. A symmetric
+                # (+d, -d) therefore gives (d, d) as before, while a one-sided
+                # (+d, 0) correctly gives (d, 0) instead of a symmetric d/2.
+                sfbSystUncUp += max(sfbUncUp, sfbUncDn, 0.0)**2
+                sfbSystUncDn += max(-sfbUncUp, -sfbUncDn, 0.0)**2
+            sfbSystUncUp=math.sqrt(sfbSystUncUp)
+            sfbSystUncDn=math.sqrt(sfbSystUncDn)
+            # Symmetric equivalent, kept for the summary graphs and any consumer
+            # that still expects a single number.
+            sfbSystUnc=0.5*(sfbSystUncUp+sfbSystUncDn)
+            sfbTotalUncUp=math.sqrt(sfbStatUnc**2+sfbSystUncUp**2)
+            sfbTotalUncDn=math.sqrt(sfbStatUnc**2+sfbSystUncDn**2)
             sfbTotalUnc=math.sqrt(sfbStatUnc**2+sfbSystUnc**2)
 
             OPtag = OP_TAGS.get(iop)
@@ -162,11 +183,11 @@ def buildSFbSummary(inF,title,outDir):
                 btvCalib.addEntry(entry)
 
                 btvCalibParams = ROOT.BTagEntry.Parameters(OPtag,'kinfit','up',5,0,2.5,sliceVarMin,sliceVarMax,0,1)
-                entry = ROOT.BTagEntry(str(sfb+sfbTotalUnc),btvCalibParams)
+                entry = ROOT.BTagEntry(str(sfb+sfbTotalUncUp),btvCalibParams)
                 btvCalib.addEntry(entry)
 
                 btvCalibParams = ROOT.BTagEntry.Parameters(OPtag,'kinfit','down',5,0,2.5,sliceVarMin,sliceVarMax,0,1)
-                entry = ROOT.BTagEntry(str(sfb-sfbTotalUnc),btvCalibParams)
+                entry = ROOT.BTagEntry(str(sfb-sfbTotalUncDn),btvCalibParams)
                 btvCalib.addEntry(entry)
 
             for syst in systUncs[iop][islice]:
@@ -181,7 +202,10 @@ def buildSFbSummary(inF,title,outDir):
                     continue
                 sfbUncUp, sfbUncDn = updn
                 sfbSystUncSingle = 0.5*(math.fabs(sfbUncUp)+math.fabs(sfbUncDn))
-                systTable.append( ('~~~{\\small %s}'%escape_latex(syst),'${ %.3f / %.3f }$'%(sfbUncUp,sfbUncDn)) )
+                # 4 decimals: many individual systematics are a few times 1e-4,
+                # and at %.3f they all render as "0.000 / 0.000", making the
+                # breakdown table look empty even when the values are non-zero.
+                systTable.append( ('~~~{\\small %s}'%escape_latex(syst),'${ %.4f / %.4f }$'%(sfbUncUp,sfbUncDn)) )
 
                 # Report
                 if sliceVarName=='jetpt':

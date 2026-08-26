@@ -83,6 +83,27 @@ LUMI=109634
 VARIABLES=all
 
 # ---------------------------------------------------------------------------
+# Low-pT variant. Step 03 run with LOWPT=true lowers the jet threshold from 30
+# to 15 GeV and writes its coffea histograms into a separate tree; without this
+# switch the plots silently show the NOMINAL selection, which covers none of the
+# 15-30 GeV region the low-pT measurement is about.
+#
+# The histogram file NAMES are identical in both cases (they are derived from
+# the sample JSON, not from the selection), so the two runs are distinguished by
+# the directory they live in -- see COFFEA_DIR below.
+# ---------------------------------------------------------------------------
+LOWPT=${LOWPT:-false}
+if [[ "${LOWPT}" == "true" ]]; then
+    LOWPT_TAG="_lowpt"
+else
+    LOWPT_TAG=""
+fi
+# Directory holding the coffea histograms to plot. Defaults to the working
+# directory of BTVNanoCommissioning, where step 03 leaves them.
+COFFEA_DIR=${COFFEA_DIR:-.}
+echo ">>> LOWPT=${LOWPT}  ->  plotting from '${COFFEA_DIR}' into input_features_${CAMPAIGN}${LOWPT_TAG}"
+
+# ---------------------------------------------------------------------------
 # Optionally include minor (non-ttbar) MC backgrounds (single top, diboson,
 # semileptonic ttbar) in the data/MC comparison. Their histograms come from
 # step 03 (RUN_MINOR_MC). The minor-MC coffea path is derived automatically
@@ -104,11 +125,11 @@ if [[ "$INCLUDE_MINOR" == "true" ]]; then
     fi
 fi
 
-mkdir -p output/plots/input_features_${CAMPAIGN}
+mkdir -p output/plots/input_features_${CAMPAIGN}${LOWPT_TAG}
 
 cd BTVNanoCommissioning
 python scripts/plotdataMC.py -i $INPUT_FILES  --lumi $LUMI -p sf_ttdilep_kin -v $VARIABLES --split sample_flav
 python scripts/plotdataMC.py -i $INPUT_FILES  --lumi $LUMI -p sf_ttdilep_kin -v $VARIABLES --split sample_flav --log
 
-mv plot ../output/plots/input_features_${CAMPAIGN}
+mv plot ../output/plots/input_features_${CAMPAIGN}${LOWPT_TAG}
 cd -

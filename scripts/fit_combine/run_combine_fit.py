@@ -26,7 +26,14 @@ FREEZE_ALL_NUISANCES = '--freezeParameters allConstrainedNuisances'
 
 
 def parse_shape_nuisances_from_datacard(dc_path):
-    """Return nuisance names from '<name> shape ...' lines in a datacard."""
+    """Return nuisance names from a datacard's systematic lines.
+
+    Both 'shape' and 'lnN' rows are collected. The impact scan below shifts each
+    nuisance by +-1 sigma and records how SF_b moves, and a normalisation
+    nuisance moves it just as a shape one does -- reading only 'shape' rows would
+    silently drop the fake-normalisation uncertainty from the systematic budget
+    while it still floats in the fit.
+    """
     nuis = []
     with open(dc_path) as f:
         for line in f:
@@ -34,7 +41,7 @@ def parse_shape_nuisances_from_datacard(dc_path):
             if not s or s.startswith('#'):
                 continue
             toks = s.split()
-            if len(toks) >= 2 and toks[1] == 'shape':
+            if len(toks) >= 2 and toks[1] in ('shape', 'lnN'):
                 nuis.append(toks[0])
     return nuis
 

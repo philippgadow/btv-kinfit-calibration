@@ -127,6 +127,18 @@ def classify(fn):
         if "JESDown" in fn or "JESTotalDown" in fn: return "mcjesdn", None
         if "JERUp" in fn or "JERTotalUp" in fn:   return "mcjerup", None
         if "JERDown" in fn or "JERTotalDown" in fn: return "mcjerdn", None
+        # Lepton energy scale / resolution. These MUST be tested before the
+        # fall-through below: without them the files look like nominal ttbar and
+        # are silently added to the 'mc' key, inflating the nominal template
+        # instead of producing a variation.
+        if "ElectronScaleUp" in fn:   return "mceleScaleup", None
+        if "ElectronScaleDown" in fn: return "mceleScaledn", None
+        if "ElectronSmearUp" in fn:   return "mceleSmearup", None
+        if "ElectronSmearDown" in fn: return "mceleSmeardn", None
+        if "MuonScaleUp" in fn:   return "mcmuScaleup", None
+        if "MuonScaleDown" in fn: return "mcmuScaledn", None
+        if "MuonResolUp" in fn:   return "mcmuResolup", None
+        if "MuonResolDown" in fn: return "mcmuResoldn", None
         if "MT-175p5" in fn: return "mcmassup", None
         if "MT-171p5" in fn: return "mcmassdn", None
         if "TuneCP5Up" in fn:  return "mctuneup", None
@@ -159,6 +171,10 @@ default_systs = {
     "mcjesdn": ["jesdn"],
     "mcjerup": ["jerup"],
     "mcjerdn": ["jerdn"],
+    "mceleScaleup": ["eleScaleup"], "mceleScaledn": ["eleScaledn"],
+    "mceleSmearup": ["eleSmearup"], "mceleSmeardn": ["eleSmeardn"],
+    "mcmuScaleup": ["muScaleup"],   "mcmuScaledn": ["muScaledn"],
+    "mcmuResolup": ["muResolup"],   "mcmuResoldn": ["muResoldn"],
     "mcmassup": ["massup"],
     "mcmassdn": ["massdn"],
     "mctuneup": ["tuneup"],

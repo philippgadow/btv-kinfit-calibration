@@ -112,25 +112,16 @@ TTbarFracFitterResult_t TTbarFracFitter::fit(TObjArray &passTemplates, TH1D *pas
   std::cout << "Expected b-efficiency: " << expEff[0] << " +/- " << expEffUnc[0] << std::endl;
   std::cout << "Expected mis-tag-efficiency: " << expEff[1] << " +/- " << expEffUnc[1] << std::endl;
 
-  // NOTE: the hard-coded jetptbins[] array that used to live here fed only
-  // `jetptbins_mid`, which was in turn used solely by the removed mistag-rate
-  // lookup (see the BREAKING CHANGE note below). It was also wrong for the
-  // low-pT binning, which has 9 slices rather than 7. Both are gone; the pT
-  // binning now lives exclusively in scripts/sfb_binning.py.
-
   // ===========================================================================
   // BREAKING CHANGE (2026-08): the hard-coded mistag rates below were REMOVED.
   // Scale factors produced from here on differ from all earlier RooFit results,
-  // most strongly at the loose working points. Do not compare new numbers with
-  // pre-2026-08 RooFit outputs without accounting for this.
+  // most strongly at the loose working points. 
   //
   // What the old code did
   // ---------------------
   // `mistagrate` was used to initialise sf1, the scale factor of the non-b
   // (c+light) template, which is then held constant (see setConstant() below).
   //
-  // Why that was wrong
-  // ------------------
   // sf1 multiplies npassVar, and npassVar is set to the non-b template's own
   // integral:
   //
@@ -139,11 +130,7 @@ TTbarFracFitterResult_t TTbarFracFitter::fit(TObjArray &passTemplates, TH1D *pas
   //
   // So sf1 is a *scale factor on an already-complete yield*, exactly parallel
   // to sf0 for the b template (correctly initialised to 1). The mistag
-  // probability is already contained in the template — it is precisely what
-  // makes the non-b pass-yield small. Multiplying by the mistag rate again
-  // applied it a second time and suppressed the non-b component by a factor of
-  // 10 (WP1) to 10^4 (WP5). The correctly measured mis-tag efficiency is in
-  // fact already computed above as expEff[1] and printed to stdout.
+  // probability is already contained in the template.
   //
   // Effect (Summer24, UParTAK4B, identical templates, 35 WP x pT bins)
   // ------------------------------------------------------------------
@@ -153,19 +140,6 @@ TTbarFracFitterResult_t TTbarFracFitter::fit(TObjArray &passTemplates, TH1D *pas
   //     WP2 ( 3.3%):                        ~0.03 shift
   //     WP3-WP5 (<1%):                      <0.01 shift
   //
-  // Cross-check against the independent CMS Combine implementation, which never
-  // had this factor, on the same templates:
-  //
-  //     max |RooFit - Combine|   before: 0.1697    after: 0.0105
-  //     rms |RooFit - Combine|   before: 0.0330    after: 0.0033
-  //
-  // With the models otherwise matched (non-b fixed in both) the two independent
-  // implementations then agree to <= 1e-4, i.e. they become the same fit.
-  //
-  // Additional reasons not to restore this block: the rates were hard-coded per
-  // working point but were era- and tagger-independent (one list shared by
-  // DeepFlavour, PNet, ParT, RobustParT and UParT), so they could not have been
-  // correct for all of them simultaneously.
   //
   // The block is kept, commented out, purely as a record of what earlier
   // results contained. Do not re-enable it.
@@ -209,9 +183,7 @@ TTbarFracFitterResult_t TTbarFracFitter::fit(TObjArray &passTemplates, TH1D *pas
     RooRealVar *sfVar = nullptr;
     if(i==0) sfVar = new RooRealVar(Form("sf%d",i),title,1,0,2);
     // Non-b (c+light): initialised to 1, i.e. the template enters at its own MC
-    // yield. `mistagrate` is now always 1 — see the BREAKING CHANGE note above
-    // for why it used to be a hard-coded per-WP suppression factor and why that
-    // double-counted the mistag probability.
+    // yield. 
     else if(i==1) sfVar = new RooRealVar(Form("sf%d",i),title,mistagrate,0,2);
     // Additional templates (i>=2) are fixed backgrounds (e.g. minor MC) whose
     // absolute normalisation is already baked into the template. Initialise
@@ -220,8 +192,7 @@ TTbarFracFitterResult_t TTbarFracFitter::fit(TObjArray &passTemplates, TH1D *pas
     else sfVar = new RooRealVar(Form("sf%d",i),title,1,0,2);
     sfVars.add(*sfVar);
     //the following line sets the scale factor of the non-POI to be constant, so that the fit is only sensitive to the POI
-    //caveat: this is a limitation of this method and can result in the loosest working points which have more background
-    // being more sensitive to the non-POI, to be biased as the non-POI is not allowed to float.
+    //caveat: this is a limitation of this method and can result in the loosest working points which have more background being more sensitive to the non-POI, to be biased as the non-POI is not allowed to float.
     if(i!=idxOfInterest) sfVar->setConstant(true);
 
     //npass expected

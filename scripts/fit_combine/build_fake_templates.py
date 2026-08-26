@@ -12,17 +12,6 @@ Inverting the charge requirement therefore isolates them:
 
 where the prompt-MC subtraction removes genuine same-sign events (WZ, ZZ, and
 electron charge mis-identification) and R is the OS/SS transfer factor.
-
-SCOPE -- low-pT slices only. The fake contribution is a few percent everywhere,
-but only in the lowest pT bins is it comparable to the b-jet yield that
-constrains SF_b (at 15-20 GeV non-b is ~79% of the sample). Above 30 GeV the
-b-jets dominate and the fit absorbs the fake contribution without bias, so the
-template is deliberately not applied there -- adding a free component where it
-is not needed only introduces degeneracy with SF_b.
-
-The template is FIXED, not floating: a freely-normalised fake component is
-degenerate with SF_b (both scale the pass/fail balance), and the fit will trade
-one against the other without a preferred value.
 """
 import argparse
 import glob
@@ -101,13 +90,7 @@ def build(ss_data_dir, ss_mc_specs, wp_cuts, slicebins, transfer_factor):
                 continue
             lo, hi = slicebins[islice]
             dp, df = _accumulate(data_files, cut, lo, hi, weighted=False)
-            # Each prompt sample is scaled by its OWN xsec*lumi/sumw. Summing raw
-            # generator weights across samples and applying one global factor is
-            # wrong: ttbar, WW and ZZ have completely different xsec/sumw, so a
-            # single constant misweights every sample but one. The factors are
-            # pure bookkeeping -- derived from the xsection database and the
-            # TotalEventWeight trees -- so this is reproducible from the repo and
-            # independent of any fitted or post-global_sf quantity.
+            # Each prompt sample is scaled by its OWN xsec*lumi/sumw.
             mp = np.zeros_like(dp)
             mf = np.zeros_like(df)
             for spec in ss_mc_specs:
@@ -161,9 +144,7 @@ def main():
     wp_cuts = [float(x) for x in entry[2:7]]
     print(f"  WP cuts: {wp_cuts}")
 
-    # Per-sample prompt normalisation: xsec * lumi / sumw. All bookkeeping read
-    # from the repo -- no fitted quantity, nothing calibrated against a
-    # post-global_sf yield -- so the numbers are reproducible.
+    # Per-sample prompt normalisation: xsec * lumi / sumw.
     ss_mc_specs = []
     if args.ss_mc:
         if not (args.ss_mc_arrays and args.xsection and args.lumi):
@@ -199,9 +180,6 @@ def main():
             print(f"    {name[:44]:44s} xsec={xsec_table[name]:>10.4g} "
                   f"sumw={sumw:>12.6g} scale={scale:.6e}")
 
-        # Fail loudly. Without prompt subtraction the "fakes" template is just
-        # the raw same-sign yield -- roughly double the truth -- and nothing
-        # downstream would reveal it.
         if not ss_mc_specs:
             ap.error("--ss-mc was given but no sample resolved to a cross section and "
                      "sumw; refusing to build templates with zero prompt subtraction")

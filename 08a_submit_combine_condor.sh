@@ -73,6 +73,15 @@ if [[ -n "${FAKE_FILE}" ]]; then
   echo ">>> Fake-lepton template ENABLED (${FAKE_FILE})"
 fi
 
+# Normalisation uncertainty on the fake template, as a fraction. Dominated by the
+# OS/SS transfer factor R (assumed 1, not measured), so 50% is a deliberately
+# conservative default. Enters the datacard as the "fake_norm" lnN nuisance.
+FAKE_UNC=${FAKE_UNC:-0.5}
+FAKE_UNC_FLAG=""
+if [[ -n "${FAKE_FLAG}" ]]; then
+  FAKE_UNC_FLAG="--fake-unc ${FAKE_UNC}"
+fi
+
 # Templates are method-independent and shared with the RooFit flow.
 TEMPLATE_FILE="${SCRIPT_DIR}/output/fit_results/${CAMPAIGN}_${YEAR}${LOWPT_TAG}/fit_templates_${TAGGER_KEY}.root"
 # The remaining outputs are Combine-specific and carry the fit VARIANT so that
@@ -120,7 +129,7 @@ else
       --hdamp-source "$HDAMP_SOURCE" \
       --pdf-mode "$PDF_MODE" \
       --jes-scheme "$JES_SCHEME" \
-      $NONB_FLAG $MINOR_FLAG $FAKE_FLAG
+      $NONB_FLAG $MINOR_FLAG $FAKE_FLAG $FAKE_UNC_FLAG
   )
 fi
 
@@ -279,11 +288,25 @@ echo " Step 7 – Harvest results + generate SF report"
 echo "══════════════════════════════════════════════════════════════"
 
 # Harvest (pure Python, no ROOT needed)
+# One-sided systematic for bins where the fit rails against the 1/eff_b ceiling.
+# At Loose WP below 30 GeV the b-jets are ~91% tagged, leaving too few in the
+# fail category for SF_b to be constrained; the fit stops at the boundary and
+# reports a vanishing uncertainty. RAILED_SYST assigns a large one-sided
+# uncertainty there instead, in the "up" direction because the ceiling can only
+# bias the value DOWNWARD. Format: WP:SLICE:FRACTION, comma-separated.
+RAILED_SYST=${RAILED_SYST:-}
+RAILED_SYST_FLAG=""
+if [[ -n "${RAILED_SYST}" ]]; then
+  RAILED_SYST_FLAG="--railed-syst ${RAILED_SYST} --railed-syst-dir ${RAILED_SYST_DIR:-up}"
+  echo ">>> Railed-bin systematic: ${RAILED_SYST} (${RAILED_SYST_DIR:-up})"
+fi
+
 python3 scripts/fit_combine/harvest_results.py \
   -i "${FITDIR}/combine_results.json" \
   -t "${TAGGER_JSON}" \
   -k "$TAGGER_KEY" \
   -o "$PICKLE_FILE" \
+  $RAILED_SYST_FLAG \
   --interpolate
 
 # Report + JSON + plots (needs LCG ROOT)

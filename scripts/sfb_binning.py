@@ -3,15 +3,12 @@
 
 The binning has to be identical in every stage of the pipeline — template
 creation (``fit_roofit``), the HTCondor template workers, and all three Combine
-scripts (``fit_combine``). It used to be copy-pasted into five files, which made
-a low-pT run silently impossible: the workflow selected jets from 15 GeV but
-every downstream ``SLICEBINS`` still started at 30 GeV, so those jets matched no
-slice and were dropped without warning.
+scripts (``fit_combine``). 
 
 Two binnings are provided:
 
 * nominal   : 30 -> 600 GeV
-* low-pT    : adds (15, 20) and (20, 30) below the nominal range
+* low-pT    : adds (15, 20) and (20, 30) below the nominal range (non-standard, only for dedicated low-pT SF measurement used by a soft mult-jet analysis)
 
 Selection is via the ``LOWPT`` environment variable, mirroring how
 ``INCLUDE_MINOR`` is handled elsewhere, so the shell driver stays the single
@@ -26,10 +23,6 @@ Import as::
 ``SLICEBINS`` is the dict form keyed by slice variable (what ``fit_roofit``
 uses); ``SLICEBINS_LIST`` is the plain list for the chosen slice variable (what
 ``fit_combine`` uses).
-
-NOTE: changing the binning invalidates existing templates and datacards — the
-histogram names carry the slice index (``b_pass1_slice0``), so a template built
-with one binning cannot be read with another. Rerun step 07 after any change.
 """
 import os
 import sys

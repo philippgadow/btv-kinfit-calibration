@@ -132,6 +132,13 @@ SYSTVARS = [
     'jesup', 'jesdn',
     # total jet energy resolution
     'jerup', 'jerdn',
+    # lepton energy scale and resolution. These act on the e-mu selection rather
+    # than on the jets, so they largely cancel in the pass/fail ratio that
+    # constrains SF_b
+    'eleScaleup', 'eleScaledn',
+    'eleSmearup', 'eleSmeardn',
+    'muScaleup', 'muScaledn',
+    'muResolup', 'muResoldn',
     # variation of the top quark mass in the MC simulation
     'massup', 'massdn',
     # variation of the parton shower tune in the MC simulation
@@ -186,6 +193,10 @@ SYSTS_PER_KEY = {
     'mc': list(_MC_WEIGHT_SYSTS),
     'mcjesup': ['jesup'],  'mcjesdn': ['jesdn'],
     'mcjerup': ['jerup'],  'mcjerdn': ['jerdn'],
+    'mceleScaleup': ['eleScaleup'], 'mceleScaledn': ['eleScaledn'],
+    'mceleSmearup': ['eleSmearup'], 'mceleSmeardn': ['eleSmeardn'],
+    'mcmuScaleup': ['muScaleup'],   'mcmuScaledn': ['muScaledn'],
+    'mcmuResolup': ['muResolup'],   'mcmuResoldn': ['muResoldn'],
     'mcmassup': ['massup'], 'mcmassdn': ['massdn'],
     'mctuneup': ['tuneup'], 'mctunedn': ['tunedn'],
     'mchdampup': ['hdampup'], 'mchdampdn': ['hdampdn'],
@@ -195,8 +206,7 @@ SYSTS_PER_KEY = {
 
 # Include minor (non-ttbar) MC as a fixed background template in the fit.
 # Off by default; enabled via the INCLUDE_MINOR environment variable so the
-# step-07 driver can toggle it. When off, minor files are ignored entirely and
-# the fit is identical to the ttbar-only baseline.
+# step-07 driver can toggle it. When off, minor files are ignored entirely.
 INCLUDE_MINOR = os.environ.get('INCLUDE_MINOR', '0').lower() in ('1', 'true', 'yes', 'on')
 
 # JES scheme:
@@ -421,6 +431,14 @@ def _classify_key(filename):
         if 'JESDown' in filename or 'JESTotalDown' in filename: return 'mcjesdn'
         if 'JERTotalUp' in filename:   return 'mcjerup'
         if 'JERTotalDown' in filename: return 'mcjerdn'
+        if 'ElectronScaleUp' in filename:   return 'mceleScaleup'
+        if 'ElectronScaleDown' in filename: return 'mceleScaledn'
+        if 'ElectronSmearUp' in filename:   return 'mceleSmearup'
+        if 'ElectronSmearDown' in filename: return 'mceleSmeardn'
+        if 'MuonScaleUp' in filename:   return 'mcmuScaleup'
+        if 'MuonScaleDown' in filename: return 'mcmuScaledn'
+        if 'MuonResolUp' in filename:   return 'mcmuResolup'
+        if 'MuonResolDown' in filename: return 'mcmuResoldn'
         if 'MT-175p5' in filename:return 'mcmassup'
         if 'MT-171p5' in filename:return 'mcmassdn'
         if 'TuneCP5Up' in filename:  return 'mctuneup'
@@ -635,9 +653,7 @@ def _fill_key_chain(chain, key, tagger, taggerDef, var, varRange, histos, max_ev
                     else:
                         # Jet fell outside every pT slice. A jet below the first
                         # slice edge is the signature of a binning/threshold
-                        # mismatch — e.g. low-pT arrays (jets from 15 GeV) being
-                        # filled with the nominal 30 GeV binning, which would
-                        # silently discard them. Counted and reported below.
+                        # mismatch. Counted and reported below.
                         if sliceVarVal <= SLICEBINS[SLICEVAR][0][0]:
                             c_jet_below_range += 1
                         else:
@@ -655,10 +671,9 @@ def _fill_key_chain(chain, key, tagger, taggerDef, var, varRange, histos, max_ev
                 f"w>0={c_weight_nonzero}, w==0={c_weight_zero}, "
                 f"jets outside slices: below={c_jet_below_range}, above={c_jet_above_range}")
 
-    # Loud warning: soft jets present in the input but no slice to receive them.
-    # This is exactly what happens when low-pT arrays (jet threshold 15 GeV) are
-    # processed with the nominal binning that starts at 30 GeV — the jets are
-    # dropped and the run looks superficially fine.
+    # Sanity check: low pt jets present in the input but no slice to receive them.
+    # This could happen if low-pT arrays (jet threshold 15 GeV) are processed with
+    # the nominal binning that starts at 30 GeV.
     if c_jet_below_range > 0:
         first_edge = SLICEBINS[SLICEVAR][0][0]
         logger.warning(
@@ -727,7 +742,7 @@ def _process_key_worker(args):
                         histos[hname].SetDirectory(0)
                         histos[hname].Sumw2(0)
 
-    # Don't call Delete() on base histogram - just let Python handle it
+    # clean up
     base = None
     gc.collect()
 
@@ -1046,7 +1061,7 @@ def runSFFits(input_file, var, tagger, taggerDef, lumi, outDir):
                                 else:
                                     flavTemplates[status].Add(ihisto)
                                 
-                                # Clean up temporary histograms - don't use Delete()
+                                # Clean up temporary histograms
                                 ihisto = None
                                 inomhisto = None
 

@@ -37,8 +37,11 @@ TAGGER_KEY="btagUParTAK4B";     TAGGER_SHORT="UParTAK4B";     TAGGER_BASE="UParT
 # TAGGER_KEY="btagUParTAK4CvL_CvB"; TAGGER_SHORT="UParTAK4CvL_CvB"; TAGGER_BASE="UParTAK4";  CORR_NAME="UParTAK4_ctag_beff_kinfit"; TAGGER_JSON="metadata/charm_taggers_${CAMPAIGN}.json"; NWP=4; TAGGER_WPS=(L M T XT)
 # ──────────────────────────────────────────────────────────────────────────────
 
-# Run FitDiagnostics for pre/post-fit plots (slower but useful)
-RUN_DIAGNOSTICS=false
+# Run FitDiagnostics for pre/post-fit plots. This writes fitDiagnostics.*.root
+# per (WP, slice) carrying shapes_prefit / shapes_fit_s, which
+# scripts/fit_combine/plot_postfit.py turns into stacked data/MC comparisons.
+# Costs one extra fit per bin; set false to skip.
+RUN_DIAGNOSTICS=${RUN_DIAGNOSTICS:-true}
 
 # Use HTCondor for parallelisation (one job per WP×slice bin)
 USE_HTCONDOR=${USE_HTCONDOR:-true}
@@ -104,6 +107,15 @@ if [[ -n "${FAKE_FILE}" ]]; then
     echo "ERROR: FAKE_FILE set but not found: ${FAKE_FILE}" >&2
     exit 1
   fi
+fi
+
+# Normalisation uncertainty on the fake template, as a fraction. Dominated by the
+# OS/SS transfer factor R (assumed 1, not measured), so 50% is a deliberately
+# conservative default. Enters the datacard as the "fake_norm" lnN nuisance.
+FAKE_UNC=${FAKE_UNC:-0.5}
+FAKE_UNC_FLAG=""
+if [[ -n "${FAKE_FLAG}" ]]; then
+  FAKE_UNC_FLAG="--fake-unc ${FAKE_UNC}"
 fi
 
 # ============================================================
@@ -189,7 +201,7 @@ if $USE_HTCONDOR; then
   # own paths, slice count and flags from the environment, so omitting them makes
   # the condor flow silently fall back to a 7-bin ttbar-only fit.
   export CAMPAIGN YEAR LUMI TAGGER_KEY TAGGER_SHORT CORR_NAME NWP \
-      TAGGER_BASE TAGGER_JSON TAGGER_WPS_STR LOWPT INCLUDE_MINOR FAKE_FILE \
+      TAGGER_BASE TAGGER_JSON TAGGER_WPS_STR LOWPT INCLUDE_MINOR FAKE_FILE FAKE_UNC RAILED_SYST RAILED_SYST_DIR \
       HDAMP_SOURCE PDF_MODE JES_SCHEME RUN_DIAGNOSTICS FLOAT_NONB
   setup_combine  # ensure CMSSW is built before submitting
   bash "${SCRIPTDIR}/08a_submit_combine_condor.sh"
@@ -219,7 +231,7 @@ echo ">>> Step 1: Creating Combine datacards ..."
     --hdamp-source "$HDAMP_SOURCE" \
     --pdf-mode "$PDF_MODE" \
     --jes-scheme "$JES_SCHEME" \
-    $NONB_FLAG $MINOR_FLAG $FAKE_FLAG
+    $NONB_FLAG $MINOR_FLAG $FAKE_FLAG $FAKE_UNC_FLAG
 )
 
 # ----------------------------------------------------------

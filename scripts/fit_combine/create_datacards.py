@@ -32,6 +32,14 @@ _SYST_PAIRS_BASE = [
     ('pileup',          'pileupup',          'pileupdn'),
     # JES is handled separately, either as a single total JES nuisance or as split JES sources discovered dynamically from the template histograms
     ('jer',             'jerup',             'jerdn'),
+    # Lepton energy scale / resolution. Included for completeness: they act on the
+    # e-mu selection rather than the jets and so largely cancel in the pass/fail
+    # ratio, but the size of that cancellation is worth measuring rather than
+    # assuming. Absent variations are skipped automatically by the has_any check.
+    ('eleScale',        'eleScaleup',        'eleScaledn'),
+    ('eleSmear',        'eleSmearup',        'eleSmeardn'),
+    ('muScale',         'muScaleup',         'muScaledn'),
+    ('muResol',         'muResolup',         'muResoldn'),
     ('mass',            'massup',            'massdn'),
     ('tune',            'tuneup',            'tunedn'),
     ('isrDef',          'isrDefup',          'isrDefdn'),
@@ -152,12 +160,21 @@ def normalise_shape(h_var, h_nom, label=''):
     nom_int = h_nom.Integral()
     var_int = h_var.Integral()
 
-    # Sanity-check the variation before touching it. The 1e3 factor is loose on
-    # purpose: genuine shape systematics stay within a few percent of nominal,
-    # so anything beyond this is corruption, not physics.
-    if not math.isfinite(var_int) or (nom_int > 0 and abs(var_int) > 1e3 * nom_int):
-        print(f'    WARNING: dropping corrupt variation {label or "<unnamed>"} '
-              f'(integral={var_int:.6g}, nominal={nom_int:.6g})')
+    # Sanity-check the variation before touching it.
+    #
+    # Only NON-FINITE integrals are rejected. An earlier version also dropped
+    # variations whose integral exceeded 1e3 * nominal, which was wrong: the
+    # nominal templates have already been scaled by global_sf (~1e-4) by the time
+    # this runs, while the variations are still raw, so the ratio is ~1/global_sf
+    # for every healthy systematic. That silently removed 15 of 18 systematics
+    # from every datacard -- the surviving three were simply the ones whose ratio
+    # happened to fall below the threshold. Since this function rescales the
+    # variation to the nominal integral anyway, a large ratio carries no
+    # information about corruption; NaN/inf is the only real failure mode here,
+    # and empty or negative bins are handled by ensure_positive().
+    if not math.isfinite(var_int):
+        print(f'    WARNING: dropping variation {label or "<unnamed>"} '
+              f'with non-finite integral ({var_int})')
         return None
 
     if nom_int > 0 and var_int > 0:
@@ -186,7 +203,7 @@ def ensure_positive(h):
 
 def create_datacard(template_file, tagger, wp, islice, lumi, outdir, jes_scheme='reduced',
                     float_nonb=False, include_minor=False, warn_no_minor=False,
-                    fake_file=None):
+                    fake_file=None, fake_unc=0.5):
     """
     Create a Combine datacard + shapes file for one (WP, pT-slice).
 
@@ -452,6 +469,17 @@ def create_datacard(template_file, tagger, wp, islice, lumi, outdir, jes_scheme=
         for syst_name, entries in syst_rows:
             dc.write(f'{syst_name:20s} shape  {_cells(entries)}\n')
 
+        # Normalisation uncertainty on the data-driven fake estimate. Its size is
+        # dominated by the OS/SS transfer factor R, which is assumed to be 1
+        # (fake leptons carry no charge correlation) but is not measured. This is
+        # a pure NORMALISATION uncertainty, not a shape one: varying R rescales
+        # the template without changing its kindisc distribution, so lnN is the
+        # correct form and a shape nuisance would be redundant.
+        if has_fakes and fake_unc > 0:
+            kappa = f'{1.0 + fake_unc:.3f}'
+            entries = [kappa if proc == 'fakes' else '-' for _, proc in columns]
+            dc.write(f'{"fake_norm":20s} lnN    {_cells(entries)}\n')
+
         dc.write('-' * 60 + '\n')
 
         # Optional: let the non-b (c+light) normalisation float freely with a
@@ -561,6 +589,11 @@ def main():
                         help='ROOT file of data-driven fake templates from the same-sign '
                              'control region (see build_fake_templates.py). Only the low-pT '
                              'slices carry templates; other slices are unaffected.')
+    parser.add_argument('--fake-unc', dest='fake_unc', type=float, default=0.5,
+                        help='Fractional normalisation uncertainty on the fake template '
+                             '(default 0.5, i.e. +-50%%). Dominated by the OS/SS transfer '
+                             'factor R, which is assumed to be 1 but is not measured. '
+                             'Set 0 to disable the nuisance.')
     parser.add_argument('--include-minor', dest='include_minor', action='store_true',
                         help='Add the minor (non-ttbar) MC backgrounds as a third, fixed '
                              'process in the fit. Requires minor_* histograms in the input '
@@ -599,6 +632,7 @@ def main():
                             jes_scheme=args.jes_scheme, float_nonb=args.float_nonb,
                             include_minor=args.include_minor,
                             fake_file=args.fake_file,
+                            fake_unc=args.fake_unc,
                             # Report a missing-minor fallback only once per run.
                             warn_no_minor=first)
             first = False

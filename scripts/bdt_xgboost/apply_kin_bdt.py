@@ -38,10 +38,6 @@ import xgboost as xgb
 
 
 # ── Features (must match training) ──────────────────────────────────────────
-# Minimum inner width for the kindisc branch. The fit only ever uses events
-# with 2 <= njets <= 4 (see sfb_template_lib), but minor-background samples were
-# observed merging down to width 2-4, which truncates real jets. 16 is well above
-# any observed jet multiplicity and costs only padding NaNs.
 KINDISC_MIN_WIDTH = 16
 
 FEATURES = [
@@ -287,10 +283,7 @@ def apply_bdt(input_path, output_path, models, cross_apply=True,
               f"(bypasses hadd)")
 
     # In multi-file mode, pre-scan all files to find the maximum inner shape
-    # for each branch.  Individual files may have different max-jet counts
-    # (e.g. one file has double[6], another double[8]), but uproot's
-    # extend() requires a consistent shape.  We pad narrower arrays to the
-    # global maximum so all chunks are shape-compatible.
+    # for each branch. 
     if n_files > 1:
         print(f"  Pre-scanning {n_files} files for array shapes ...",
               end="", flush=True)
@@ -300,12 +293,8 @@ def apply_bdt(input_path, output_path, models, cross_apply=True,
         target_shapes = None
 
     # Single-file mode (how the condor jobs run) has no cross-file pre-scan, so
-    # each output would otherwise be sized to the busiest event in THAT file —
-    # widths of 2..14 were observed across chunks of one sample. hadd then locks
-    # onto the width of whichever file it reads first and silently truncates the
-    # rest, dropping real jets from every wider event. Enforcing a floor makes
-    # every output at least KINDISC_MIN_WIDTH wide, so merged files are
-    # shape-consistent and no jet inside the analysis window is ever lost.
+    # enforcing a floor makes every output at least KINDISC_MIN_WIDTH wide,
+    # such that merged files are shape-consistent.
     target_shapes = dict(target_shapes or {})
     kd_shape = target_shapes.get("kindisc")
     kd_width = kd_shape[0] if kd_shape else 0
@@ -392,9 +381,7 @@ def apply_bdt(input_path, output_path, models, cross_apply=True,
 
                 # Build output dict for this chunk. kindisc is sized from the
                 # feature arrays, so it bypasses the per-branch padding above and
-                # must be widened explicitly — otherwise its width is whatever
-                # this chunk's busiest event happened to have, and hadd truncates
-                # every wider file to the first one it reads.
+                # must be widened explicitly if needed.
                 out_chunk = {b: chunk[b] for b in copy_branches if b in chunk}
                 if target_shapes and "kindisc" in target_shapes:
                     kindisc = _pad_array(kindisc, target_shapes["kindisc"])
