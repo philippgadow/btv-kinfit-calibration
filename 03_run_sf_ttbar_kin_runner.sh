@@ -1,4 +1,8 @@
 #!/bin/bash
+DATA_CAMPAIGN=Summer23
+DATA_YEAR=2023
+MC_CAMPAIGN=Summer24
+MC_YEAR=2024
 
 # 2022 preEE
 # CAMPAIGN=Summer22
@@ -23,8 +27,8 @@
 # YEAR=2024
 
 # 2025
-CAMPAIGN=Prompt25
-YEAR=2025
+# CAMPAIGN=Prompt25
+# YEAR=2025
 
 # --- Run 2 UL NanoAODv15 reprocessing ---
 # 2016 preVFP (APV)
@@ -72,8 +76,12 @@ fi
 EXECUTOR=dask/condor
 
 # copy stuff
-mkdir -p BTVNanoCommissioning/metadata/${CAMPAIGN}/
-cp metadata/${CAMPAIGN}/* BTVNanoCommissioning/metadata/${CAMPAIGN}/
+mkdir -p BTVNanoCommissioning/metadata/${DATA_CAMPAIGN}/
+cp metadata/${DATA_CAMPAIGN}/* BTVNanoCommissioning/metadata/${DATA_CAMPAIGN}/
+if [[ "$MC_CAMPAIGN" != "$DATA_CAMPAIGN" ]]; then
+    mkdir -p BTVNanoCommissioning/metadata/${MC_CAMPAIGN}/
+    cp metadata/${MC_CAMPAIGN}/* BTVNanoCommissioning/metadata/${MC_CAMPAIGN}/
+fi
 
 cd BTVNanoCommissioning
 
@@ -81,7 +89,7 @@ cd BTVNanoCommissioning
 RUN_DATA=1
 if [ $RUN_DATA -eq 1 ]; then
     python runner.py --wf $WORKFLOW \
-        --json metadata/${CAMPAIGN}/data_${CAMPAIGN}_${YEAR}_sf_ttdilep_kin.json  --campaign ${CAMPAIGN} --year ${YEAR} \
+        --json metadata/${DATA_CAMPAIGN}/data_${DATA_CAMPAIGN}_${DATA_YEAR}_sf_ttdilep_kin.json  --campaign ${DATA_CAMPAIGN} --year ${DATA_YEAR} \
         --isSyst=False --voms=${GRID_PROXY} --isArray \
         --executor=${EXECUTOR} --workers=1 --scaleout=${NJOBS} --memory=${DASK_MEMORY} --disk=${DASK_DISK} \
     --chunk=${CHUNK_DATA} --retries=${RETRIES} --fsize=${FSIZE} --index=0,0 --skipbadfiles
@@ -93,7 +101,7 @@ fi
 RUN_MC=1
 if [ $RUN_MC -eq 1 ]; then
     python runner.py --wf $WORKFLOW \
-        --json metadata/${CAMPAIGN}/MC_${CAMPAIGN}_${YEAR}_sf_ttdilep_kin.json  --campaign ${CAMPAIGN} --year ${YEAR} \
+        --json metadata/${MC_CAMPAIGN}/MC_${MC_CAMPAIGN}_${MC_YEAR}_sf_ttdilep_kin.json  --campaign ${MC_CAMPAIGN} --year ${MC_YEAR} \
         --isSyst=JEC_reduced --voms=${GRID_PROXY} --skipbadfiles --executor=${EXECUTOR} \
         --workers=1 --scaleout=${NJOBS} --memory=${DASK_MEMORY} --disk=${DASK_DISK} --isArray \
         --ttbar-reweights full \
@@ -104,7 +112,7 @@ fi
 RUN_MINOR_MC=0
 if [ $RUN_MINOR_MC -eq 1 ]; then
     python runner.py --wf $WORKFLOW \
-        --json metadata/${CAMPAIGN}/minor_MC_${CAMPAIGN}_${YEAR}_sf_ttdilep_kin.json  --campaign ${CAMPAIGN} --year ${YEAR} \
+        --json metadata/${MC_CAMPAIGN}/minor_MC_${MC_CAMPAIGN}_${MC_YEAR}_sf_ttdilep_kin.json  --campaign ${MC_CAMPAIGN} --year ${MC_YEAR} \
         --isSyst=False --voms=${GRID_PROXY} --workers=1 --isArray --executor=${EXECUTOR} --scaleout=${NJOBS} --memory=${DASK_MEMORY} --disk=${DASK_DISK} \
         --chunk=${CHUNK_MC} --retries=${RETRIES} --fsize=${FSIZE} --index=0,0 --skip-structure-validation --skipbadfiles
 fi
@@ -113,7 +121,7 @@ fi
 RUN_SYST_MC=1
 if [ $RUN_SYST_MC -eq 1 ]; then 
     python runner.py --wf $WORKFLOW \
-        --json metadata/${CAMPAIGN}/syst_MC_${CAMPAIGN}_${YEAR}_sf_ttdilep_kin.json  --campaign ${CAMPAIGN} --year ${YEAR} \
+        --json metadata/${MC_CAMPAIGN}/syst_MC_${MC_CAMPAIGN}_${MC_YEAR}_sf_ttdilep_kin.json  --campaign ${MC_CAMPAIGN} --year ${MC_YEAR} \
         --isSyst=False --voms=${GRID_PROXY} --workers=1 --skipbadfiles --isArray --executor=${EXECUTOR} \
         --scaleout=${NJOBS} --memory=${DASK_MEMORY} --disk=${DASK_DISK} --chunk=${CHUNK_MC} --retries=${RETRIES} --fsize=${FSIZE} --index=0,0 --skip-structure-validation 
 fi

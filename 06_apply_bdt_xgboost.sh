@@ -5,12 +5,12 @@
 # branch — the XGBoost equivalent of 06_apply_bdt_tmva.sh.
 
 # ── Config ──────────────────────────────────────────────────────────────────
-# CAMPAIGN=Summer22; YEAR=2022; CAMPAIGN_MC=Summer22; YEAR_MC=2022
-# CAMPAIGN=Summer22EE; YEAR=2022; CAMPAIGN_MC=Summer22EE; YEAR_MC=2022
-# CAMPAIGN=Summer23; YEAR=2023; CAMPAIGN_MC=Summer23; YEAR_MC=2023
-# CAMPAIGN=Summer23BPix; YEAR=2023; CAMPAIGN_MC=Summer23BPix; YEAR_MC=2023
+CAMPAIGN=Summer22; YEAR=2022; CAMPAIGN_MC=Summer24; YEAR_MC=2024
+# CAMPAIGN=Summer22EE; YEAR=2022; CAMPAIGN_MC=Summer24; YEAR_MC=2024
+# CAMPAIGN=Summer23; YEAR=2023; CAMPAIGN_MC=Summer24; YEAR_MC=2024
+# CAMPAIGN=Summer23BPix; YEAR=2023; CAMPAIGN_MC=Summer24; YEAR_MC=2024
 # CAMPAIGN=Summer24; YEAR=2024; CAMPAIGN_MC=Summer24; YEAR_MC=2024
-CAMPAIGN=Prompt25; YEAR=2025; CAMPAIGN_MC=Summer24; YEAR_MC=2024
+# CAMPAIGN=Prompt25; YEAR=2025; CAMPAIGN_MC=Summer24; YEAR_MC=2024
 # --- Run 2 UL ---
 # CAMPAIGN=2016preVFP-UL; YEAR=2016; CAMPAIGN_MC=2016preVFP-UL; YEAR_MC=2016
 # CAMPAIGN=2016postVFP-UL; YEAR=2016; CAMPAIGN_MC=2016postVFP-UL; YEAR_MC=2016
@@ -36,7 +36,7 @@ fi
 echo ">>> Running BDT application locally (NJOBS=${NJOBS}) …"
 
 # MC sample name differs between Run 2 (13 TeV) and Run 3 (13.6 TeV)
-if [[ "$CAMPAIGN" == *"-UL" ]]; then
+if [[ "$CAMPAIGN_MC" == *"-UL" ]]; then
   TT_SAMPLE="TTTo2L2Nu_TuneCP5_13TeV-powheg-pythia8"
 else
   TT_SAMPLE="TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8"
@@ -44,9 +44,9 @@ fi
 
 # ── Paths ───────────────────────────────────────────────────────────────────
 BASEDIR_ARRAYS_DATA="${BASEDIR_ARRAYS}/arrays_sf_ttdilep_kin_data_${CAMPAIGN}_${YEAR}_sf_ttdilep_kin"
-BASEDIR_ARRAYS_MC="${BASEDIR_ARRAYS}/arrays_sf_ttdilep_kin_MC_${CAMPAIGN}_${YEAR}_sf_ttdilep_kin"
-BASEDIR_ARRAYS_SYST="${BASEDIR_ARRAYS}/arrays_sf_ttdilep_kin_syst_MC_${CAMPAIGN}_${YEAR}_sf_ttdilep_kin"
-MODEL_BASE="${BASEDIR_BDT}/${CAMPAIGN}_xgboost"
+BASEDIR_ARRAYS_MC="${BASEDIR_ARRAYS}/arrays_sf_ttdilep_kin_MC_${CAMPAIGN_MC}_${YEAR_MC}_sf_ttdilep_kin"
+BASEDIR_ARRAYS_SYST="${BASEDIR_ARRAYS}/arrays_sf_ttdilep_kin_syst_MC_${CAMPAIGN_MC}_${YEAR_MC}_sf_ttdilep_kin"
+MODEL_BASE="${BASEDIR_BDT}/${CAMPAIGN_MC}_xgboost"
 BASEDIR_FIT="${BASEDIR_ARRAYS_BDT}/${CAMPAIGN}_${YEAR}_xgboost"
 
 mkdir -p "$BASEDIR_FIT"
@@ -78,7 +78,7 @@ apply_bdt() {
   python scripts/bdt_xgboost/apply_kin_bdt.py \
     "$INPUT" "$OUTPUT" \
     --model_base "$MODEL_BASE" \
-    --campaign "$CAMPAIGN"
+    --campaign "$CAMPAIGN_MC"
 }
 
 # ── Throttle helper ─────────────────────────────────────────────────────────
@@ -147,16 +147,16 @@ done
 # Regrouped JES sources
 SYSTEMATICS_REGROUPED=(
   "JESRegrouped_AbsoluteDown"             "JESRegrouped_AbsoluteUp"
-  "JESRegrouped_Absolute_${YEAR}Down"  "JESRegrouped_Absolute_${YEAR}Up"
+  "JESRegrouped_Absolute_${YEAR_MC}Down"  "JESRegrouped_Absolute_${YEAR_MC}Up"
   "JESRegrouped_BBEC1Down"                "JESRegrouped_BBEC1Up"
-  "JESRegrouped_BBEC1_${YEAR}Down"     "JESRegrouped_BBEC1_${YEAR}Up"
+  "JESRegrouped_BBEC1_${YEAR_MC}Down"     "JESRegrouped_BBEC1_${YEAR_MC}Up"
   "JESRegrouped_EC2Down"                  "JESRegrouped_EC2Up"
-  "JESRegrouped_EC2_${YEAR}Down"       "JESRegrouped_EC2_${YEAR}Up"
+  "JESRegrouped_EC2_${YEAR_MC}Down"       "JESRegrouped_EC2_${YEAR_MC}Up"
   "JESRegrouped_FlavorQCDDown"            "JESRegrouped_FlavorQCDUp"
   "JESRegrouped_HFDown"                   "JESRegrouped_HFUp"
-  "JESRegrouped_HF_${YEAR}Down"        "JESRegrouped_HF_${YEAR}Up"
+  "JESRegrouped_HF_${YEAR_MC}Down"        "JESRegrouped_HF_${YEAR_MC}Up"
   "JESRegrouped_RelativeBalDown"          "JESRegrouped_RelativeBalUp"
-  "JESRegrouped_RelativeSample_${YEAR}Down" "JESRegrouped_RelativeSample_${YEAR}Up"
+  "JESRegrouped_RelativeSample_${YEAR_MC}Down" "JESRegrouped_RelativeSample_${YEAR_MC}Up"
 )
 
 # UES (unclustered energy scale)
@@ -212,6 +212,6 @@ fi
 
 echo ""
 echo "====== XGBoost BDT application complete ======"
-echo "  Models: ${MODEL_BASE}/${CAMPAIGN}/"
+echo "  Models: ${MODEL_BASE}/${CAMPAIGN_MC}/"
 echo "  Output: ${BASEDIR_FIT}/"
 echo "  Files:  $(ls -1 "${BASEDIR_FIT}"/*.root 2>/dev/null | wc -l) ROOT files"
