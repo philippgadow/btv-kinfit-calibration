@@ -10,9 +10,12 @@ voms-proxy-init --voms cms --valid 192:00
 
 # if hostname has desy in it, set up the environment
 if [[ $(hostname) == *"desy"* ]]; then
-    export HOME=/afs/desy.de/user/p/pgadow
+    USER_ID="${USER:?USER is not set}"
+    export HOME="/afs/desy.de/user/${USER_ID:0:1}/${USER_ID}"
     source $HOME/miniforge3/bin/activate
     conda activate btv_coffea
+    # CONDA_ENV="${CONDA_ENV:-/data/dust/user/${USER}/btv/conda_envs/btv_coffea}"
+    # conda activate $CONDA_ENV
 fi
 
 
