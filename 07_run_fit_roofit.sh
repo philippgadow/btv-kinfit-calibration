@@ -17,25 +17,27 @@
 
   # Choose campaign, year, and lumi
   # CAMPAIGN=Summer22; YEAR=2022; LUMI=530;  # Test lumi
-  # CAMPAIGN=Summer22; YEAR=2022; LUMI=7980;  # Full 2022 preEE
-  # CAMPAIGN=Summer22EE; YEAR=2022; LUMI=26670;
-  # CAMPAIGN=Summer23; YEAR=2023; LUMI=17794;
-  # CAMPAIGN=Summer23BPix; YEAR=2023; LUMI=9451;
-  # CAMPAIGN=Summer24; YEAR=2024; LUMI=109634;
-  CAMPAIGN=Prompt25; YEAR=2025; LUMI=110026;
+  # CAMPAIGN=Summer22; YEAR=2022; LUMI=7565; # Full 2022 preEE
+  # CAMPAIGN=Summer22EE; YEAR=2022; LUMI=26594;
+  CAMPAIGN=Summer23; YEAR=2023; LUMI=17964;
+  # CAMPAIGN=Summer23BPix; YEAR=2023; LUMI=9692;
+  # CAMPAIGN=Summer24; YEAR=2024; LUMI=107968;
+  # CAMPAIGN=Prompt25; YEAR=2025; LUMI=110717;
   # --- Run 2 UL ---
   # CAMPAIGN=2016preVFP-UL; YEAR=2016; LUMI=19520;
   # CAMPAIGN=2016postVFP-UL; YEAR=2016; LUMI=16810;
   # CAMPAIGN=2017-UL; YEAR=2017; LUMI=41480;
   # CAMPAIGN=2018-UL; YEAR=2018; LUMI=59830;
 
+  TAGGER_CAMPAIGN=Summer24
+
   # ── Tagger — uncomment ONE line ─────────────────────────────────────────────
   # b-tagging SF  (Run 2 UL — DeepJet)
   # TAGGER_KEY="btagDeepFlavB";     TAGGER_SHORT="DeepFlavB";     TAGGER_BASE="DeepFlav";  CORR_NAME="DeepFlav_kinfit";          TAGGER_JSON="metadata/taggers_${CAMPAIGN}.json";       TAGGER_MODE=btag; NWP=5; TAGGER_WPS=(L M T XT XXT)
   # b-tagging SF  (Run 3 — UParT)
-  # TAGGER_KEY="btagUParTAK4B";     TAGGER_SHORT="UParTAK4B";     TAGGER_BASE="UParTAK4";  CORR_NAME="UParTAK4_kinfit";          TAGGER_JSON="metadata/taggers_${CAMPAIGN}.json";       TAGGER_MODE=btag; NWP=5; TAGGER_WPS=(L M T XT XXT)
+  TAGGER_KEY="btagUParTAK4B";     TAGGER_SHORT="UParTAK4B";     TAGGER_BASE="UParTAK4";  CORR_NAME="UParTAK4_kinfit";          TAGGER_JSON="metadata/taggers_${TAGGER_CAMPAIGN}.json";       TAGGER_MODE=btag; NWP=5; TAGGER_WPS=(L M T XT XXT)
   # c-tagging b-efficiency  (Run 3 — UParT CvL+CvB)
-  TAGGER_KEY="btagUParTAK4CvL_CvB"; TAGGER_SHORT="UParTAK4CvL_CvB"; TAGGER_BASE="UParTAK4";  CORR_NAME="UParTAK4_ctag_beff_kinfit"; TAGGER_JSON="metadata/charm_taggers_${CAMPAIGN}.json"; TAGGER_MODE=ctag; NWP=4; TAGGER_WPS=(L M T XT)
+  # TAGGER_KEY="btagUParTAK4CvL_CvB"; TAGGER_SHORT="UParTAK4CvL_CvB"; TAGGER_BASE="UParTAK4";  CORR_NAME="UParTAK4_ctag_beff_kinfit"; TAGGER_JSON="metadata/charm_taggers_${CAMPAIGN}.json"; TAGGER_MODE=ctag; NWP=4; TAGGER_WPS=(L M T XT)
   # ─────────────────────────────────────────────────────────────────────────────
 
   # ---------- Toggle: use HTCondor for template creation ----------
@@ -94,7 +96,7 @@
   if $USE_HTCONDOR; then
     # ── HTCondor path: create templates in parallel, then merge ──
     echo ">>> Using HTCondor for template creation …"
-    export CAMPAIGN YEAR LUMI TAGGER_MODE BASEDIR_FIT JES_SCHEME PDF_MODE
+    export CAMPAIGN YEAR LUMI TAGGER_MODE BASEDIR_FIT JES_SCHEME PDF_MODE TAGGER_CAMPAIGN
     bash 07a_submit_templates_condor.sh || { echo "ERROR: HTCondor template creation failed"; exit 1; }
   fi
 
@@ -159,4 +161,3 @@
       --exclude "statistic"
   done
 )
-

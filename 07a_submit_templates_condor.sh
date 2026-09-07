@@ -27,12 +27,13 @@ PY=/cvmfs/sft.cern.ch/lcg/views/LCG_104/x86_64-el9-gcc13-opt/bin/python3
 # ── campaign settings ─────────────────────────────────────────────────────
 # When called from 07_run_fit.sh these are inherited via the environment.
 # When running standalone, the defaults below are used.
-# CAMPAIGN=Summer22; YEAR=2022; LUMI=7980;
-# CAMPAIGN=Summer22EE; YEAR=2022; LUMI=26670;
-# CAMPAIGN=Summer23; YEAR=2023; LUMI=17794;
-# CAMPAIGN=Summer23BPix; YEAR=2023; LUMI=9451;
-# CAMPAIGN=Summer24; YEAR=2024; LUMI=106188;
+# CAMPAIGN=Summer22; YEAR=2022; LUMI=7565;
+# CAMPAIGN=Summer22EE; YEAR=2022; LUMI=26594;
+# CAMPAIGN=Summer23; YEAR=2023; LUMI=17964;
+# CAMPAIGN=Summer23BPix; YEAR=2023; LUMI=9692;
+# CAMPAIGN=Summer24; YEAR=2024; LUMI=107968;
 CAMPAIGN=${CAMPAIGN:-Prompt25}; YEAR=${YEAR:-2025}; LUMI=${LUMI:-110717};
+TAGGER_CAMPAIGN=${TAGGER_CAMPAIGN:-Summer24}
 JES_SCHEME=${JES_SCHEME:-reduced}
 PDF_MODE=${PDF_MODE:-split}
 
@@ -45,13 +46,13 @@ TAGGER_MODE=${TAGGER_MODE:-btag}
 
 if [[ "$TAGGER_MODE" == "ctag" ]]; then
   TAGGER_KEY="btagUParTAK4CvL_CvB"
-  TAGGER_JSON="metadata/charm_taggers_${CAMPAIGN}.json"
+  TAGGER_JSON="metadata/charm_taggers_${TAGGER_CAMPAIGN}.json"
 elif [[ "$CAMPAIGN" == *"-UL" ]]; then
   TAGGER_KEY="btagDeepFlavB"
-  TAGGER_JSON="metadata/taggers_${CAMPAIGN}.json"
+  TAGGER_JSON="metadata/taggers_${TAGGER_CAMPAIGN}.json"
 else
   TAGGER_KEY="btagUParTAK4B"
-  TAGGER_JSON="metadata/taggers_${CAMPAIGN}.json"
+  TAGGER_JSON="metadata/taggers_${TAGGER_CAMPAIGN}.json"
 fi
 
 source 000_common.sh
@@ -297,6 +298,7 @@ echo "════════════════════════�
 rm -f "$CONDOR_DIR"/logs/*.out "$CONDOR_DIR"/logs/*.err "$CONDOR_DIR"/logs/condor.log 2>/dev/null || true
 # Clean old outputs
 rm -f "$CONDOR_DIR"/output/templates_*.root 2>/dev/null || true
+touch "$CONDOR_DIR/logs/condor.log"
 
 SUBMIT_OUTPUT=$(condor_submit "$CONDOR_DIR/submit.sub")
 echo "$SUBMIT_OUTPUT"
