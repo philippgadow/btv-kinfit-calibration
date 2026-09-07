@@ -317,8 +317,8 @@ echo "════════════════════════�
 
 cat > "$CONDOR_DIR/wrapper_bdt.sh" <<WEOF
 #!/bin/bash
-<<<<<<< HEAD
-export HOME=/afs/desy.de/user/p/pgadow
+USER_ID="\${USER:?USER is not set}"
+export HOME="/afs/desy.de/user/\${USER_ID:0:1}/\${USER_ID}"
 # Pin BLAS/OpenMP/XGBoost to the single requested slot CPU.  Without this,
 # XGBoost sees the full core count of the execute node (e.g. 48 on batch10xx)
 # and its per-thread buffers can blow the 4 GB request -> HOLD code 26.
@@ -327,12 +327,8 @@ export OPENBLAS_NUM_THREADS=1
 export MKL_NUM_THREADS=1
 export NUMEXPR_NUM_THREADS=1
 export XGBOOST_NTHREAD=1
-=======
-USER_ID="\${USER:?USER is not set}"
-export HOME="/afs/desy.de/user/\${USER_ID:0:1}/\${USER_ID}"
 CONFIG="\$1"
 shift
->>>>>>> 7b8028ec3fd4e72ab756efacfa474f816e701ec9
 source "${CONDA_ACTIVATE}"
 conda activate "${CONDA_ENV}"
 

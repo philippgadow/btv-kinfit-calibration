@@ -21,24 +21,13 @@
 # ============================================================
 
 # Campaign / year / lumi — uncomment the one you want
-<<<<<<< HEAD:08_run_fit_combine.sh
 # CAMPAIGN=Summer22; YEAR=2022; LUMI=7980
 # CAMPAIGN=Summer22EE; YEAR=2022; LUMI=26670
 # CAMPAIGN=Summer23; YEAR=2023; LUMI=17794
 # CAMPAIGN=Summer23BPix; YEAR=2023; LUMI=9451
 # CAMPAIGN=Prompt25; YEAR=2025; LUMI=110026
 CAMPAIGN=Summer24; YEAR=2024; LUMI=109634
-=======
-# CAMPAIGN=Summer22; YEAR=2022; LUMI=530;  # Test lumi
-# CAMPAIGN=Summer22; YEAR=2022; LUMI=7565; # Full 2022 preEE
-# CAMPAIGN=Summer22EE; YEAR=2022; LUMI=26594;
-CAMPAIGN=Summer23; YEAR=2023; LUMI=17964;
-# CAMPAIGN=Summer23BPix; YEAR=2023; LUMI=9692;
-# CAMPAIGN=Summer24; YEAR=2024; LUMI=107968;
-# CAMPAIGN=Prompt25; YEAR=2025; LUMI=110717;
-# CAMPAIGN=Prompt25; YEAR=2025; LUMI=110026
 TAGGER_CAMPAIGN=${TAGGER_CAMPAIGN:-Summer24}
->>>>>>> 7b8028ec3fd4e72ab756efacfa474f816e701ec9:07_run_fit_combine.sh
 
 # ── Tagger — uncomment ONE line ───────────────────────────────────────────────
 # b-tagging SF  (Run 2 UL — DeepJet)
@@ -213,13 +202,8 @@ if $USE_HTCONDOR; then
   # own paths, slice count and flags from the environment, so omitting them makes
   # the condor flow silently fall back to a 7-bin ttbar-only fit.
   export CAMPAIGN YEAR LUMI TAGGER_KEY TAGGER_SHORT CORR_NAME NWP \
-<<<<<<< HEAD:08_run_fit_combine.sh
       TAGGER_BASE TAGGER_JSON TAGGER_WPS_STR LOWPT INCLUDE_MINOR FAKE_FILE FAKE_UNC RAILED_SYST RAILED_SYST_DIR \
-      HDAMP_SOURCE PDF_MODE JES_SCHEME RUN_DIAGNOSTICS FLOAT_NONB
-=======
-      TAGGER_BASE TAGGER_JSON TAGGER_WPS_STR \
       TAGGER_CAMPAIGN HDAMP_SOURCE PDF_MODE JES_SCHEME RUN_DIAGNOSTICS FLOAT_NONB
->>>>>>> 7b8028ec3fd4e72ab756efacfa474f816e701ec9:07_run_fit_combine.sh
   setup_combine  # ensure CMSSW is built before submitting
   bash "${SCRIPTDIR}/08a_submit_combine_condor.sh"
   exit $?
