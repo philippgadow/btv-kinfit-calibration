@@ -15,30 +15,32 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+USER_ID="${USER:?USER is not set}"
+USER_HOME="/afs/desy.de/user/${USER_ID:0:1}/${USER_ID}"
 
-CAMPAIGN=${CAMPAIGN:-Prompt25}
-YEAR=${YEAR:-2025}
+CAMPAIGN=${CAMPAIGN:-Summer24}
+YEAR=${YEAR:-2024}
 CAMPAIGN_MC=${CAMPAIGN_MC:-Summer24}
 YEAR_MC=${YEAR_MC:-2024}
 
 source "${SCRIPT_DIR}/000_common.sh"
 
-if [[ "$CAMPAIGN" == *"-UL" ]]; then
+if [[ "$CAMPAIGN_MC" == *"-UL" ]]; then
   TT_SAMPLE="TTTo2L2Nu_TuneCP5_13TeV-powheg-pythia8"
 else
   TT_SAMPLE="TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8"
 fi
 
-BASEDIR_ARRAYS_DATA="${BASEDIR_ARRAYS}/arrays_sf_ttdilep_kin_data_${CAMPAIGN}_${YEAR}_sf_ttdilep_kin"
-BASEDIR_ARRAYS_MC="${BASEDIR_ARRAYS}/arrays_sf_ttdilep_kin_MC_${CAMPAIGN}_${YEAR}_sf_ttdilep_kin"
-BASEDIR_ARRAYS_SYST="${BASEDIR_ARRAYS}/arrays_sf_ttdilep_kin_syst_MC_${CAMPAIGN}_${YEAR}_sf_ttdilep_kin"
-BASEDIR_ARRAYS_MINOR="${BASEDIR_ARRAYS}/arrays_sf_ttdilep_kin_minor_MC_${CAMPAIGN}_${YEAR}_sf_ttdilep_kin"
-MODEL_BASE="${BASEDIR_BDT}/${CAMPAIGN}_xgboost${LOWPT_TAG}"
-BASEDIR_FIT="${BASEDIR_ARRAYS_BDT}/${CAMPAIGN}_${YEAR}_xgboost${LOWPT_TAG}"
-CONDOR_DIR="${BASEDIR}/condor_bdt/${CAMPAIGN}_${YEAR}"
+BASEDIR_ARRAYS_DATA="${BASEDIR_ARRAYS}/arrays_sf_ttdilep_kin_data_${CAMPAIGN_MC}_${YEAR}_sf_ttdilep_kin"
+BASEDIR_ARRAYS_MC="${BASEDIR_ARRAYS}/arrays_sf_ttdilep_kin_MC_${CAMPAIGN_MC}_${YEAR}_sf_ttdilep_kin"
+BASEDIR_ARRAYS_SYST="${BASEDIR_ARRAYS}/arrays_sf_ttdilep_kin_syst_MC_${CAMPAIGN_MC}_${YEAR}_sf_ttdilep_kin"
+BASEDIR_ARRAYS_MINOR="${BASEDIR_ARRAYS}/arrays_sf_ttdilep_kin_minor_MC_${CAMPAIGN_MC}_${YEAR}_sf_ttdilep_kin"
+MODEL_BASE="${BASEDIR_BDT}/${CAMPAIGN_MC}_xgboost${LOWPT_TAG}"
+BASEDIR_FIT="${BASEDIR_ARRAYS_BDT}/${CAMPAIGN_MC}_${YEAR_MC}_xgboost${LOWPT_TAG}"
+CONDOR_DIR="${BASEDIR}/condor_bdt/${CAMPAIGN_MC}_${YEAR_MC}"
 APPLY_SCRIPT="${SCRIPT_DIR}/scripts/bdt_xgboost/apply_kin_bdt.py"
-CONDA_ACTIVATE="/afs/desy.de/user/p/pgadow/miniforge3/bin/activate"
-CONDA_ENV="btv_coffea"
+CONDA_ACTIVATE="${CONDA_ACTIVATE:-${USER_HOME}/miniforge3/bin/activate}"
+CONDA_ENV="${CONDA_ENV:-btv_coffea}" # set the enviroment path and name
 FILES_PER_JOB=${FILES_PER_JOB:-10}   # ROOT files processed per condor job
 CONDOR_BATCH_JOBS=${CONDOR_BATCH_JOBS:-500}  # condor jobs per submit batch
 
@@ -80,16 +82,16 @@ done
 # Regrouped JES sources
 SYSTEMATICS_REGROUPED=(
   "JESRegrouped_AbsoluteDown"             "JESRegrouped_AbsoluteUp"
-  "JESRegrouped_Absolute_${YEAR}Down"  "JESRegrouped_Absolute_${YEAR}Up"
+  "JESRegrouped_Absolute_${YEAR_MC}Down"  "JESRegrouped_Absolute_${YEAR_MC}Up"
   "JESRegrouped_BBEC1Down"                "JESRegrouped_BBEC1Up"
-  "JESRegrouped_BBEC1_${YEAR}Down"     "JESRegrouped_BBEC1_${YEAR}Up"
+  "JESRegrouped_BBEC1_${YEAR_MC}Down"     "JESRegrouped_BBEC1_${YEAR_MC}Up"
   "JESRegrouped_EC2Down"                  "JESRegrouped_EC2Up"
-  "JESRegrouped_EC2_${YEAR}Down"       "JESRegrouped_EC2_${YEAR}Up"
+  "JESRegrouped_EC2_${YEAR_MC}Down"       "JESRegrouped_EC2_${YEAR_MC}Up"
   "JESRegrouped_FlavorQCDDown"            "JESRegrouped_FlavorQCDUp"
   "JESRegrouped_HFDown"                   "JESRegrouped_HFUp"
-  "JESRegrouped_HF_${YEAR}Down"        "JESRegrouped_HF_${YEAR}Up"
+  "JESRegrouped_HF_${YEAR_MC}Down"        "JESRegrouped_HF_${YEAR_MC}Up"
   "JESRegrouped_RelativeBalDown"          "JESRegrouped_RelativeBalUp"
-  "JESRegrouped_RelativeSample_${YEAR}Down" "JESRegrouped_RelativeSample_${YEAR}Up"
+  "JESRegrouped_RelativeSample_${YEAR_MC}Down" "JESRegrouped_RelativeSample_${YEAR_MC}Up"
 )
 
 for SYS in "${SYSTEMATICS_REGROUPED[@]}"; do
@@ -315,6 +317,7 @@ echo "════════════════════════�
 
 cat > "$CONDOR_DIR/wrapper_bdt.sh" <<WEOF
 #!/bin/bash
+<<<<<<< HEAD
 export HOME=/afs/desy.de/user/p/pgadow
 # Pin BLAS/OpenMP/XGBoost to the single requested slot CPU.  Without this,
 # XGBoost sees the full core count of the execute node (e.g. 48 on batch10xx)
@@ -324,13 +327,19 @@ export OPENBLAS_NUM_THREADS=1
 export MKL_NUM_THREADS=1
 export NUMEXPR_NUM_THREADS=1
 export XGBOOST_NTHREAD=1
+=======
+USER_ID="\${USER:?USER is not set}"
+export HOME="/afs/desy.de/user/\${USER_ID:0:1}/\${USER_ID}"
+CONFIG="\$1"
+shift
+>>>>>>> 7b8028ec3fd4e72ab756efacfa474f816e701ec9
 source "${CONDA_ACTIVATE}"
 conda activate "${CONDA_ENV}"
-CONFIG="\$1"
+
 EXIT_CODE=0
 while IFS= read -r INPUT && IFS= read -r OUTPUT; do
   echo "[\$(date)] \$(hostname): \$(basename "\$INPUT")"
-  python3 "${APPLY_SCRIPT}" "\$INPUT" "\$OUTPUT" --model_base "${MODEL_BASE}" --campaign "${CAMPAIGN}" || EXIT_CODE=\$?
+  python3 "${APPLY_SCRIPT}" "\$INPUT" "\$OUTPUT" --model_base "${MODEL_BASE}" --campaign "${CAMPAIGN_MC}" || EXIT_CODE=\$?
 done < "\$CONFIG"
 echo "[\$(date)] exit \$EXIT_CODE"
 exit \$EXIT_CODE

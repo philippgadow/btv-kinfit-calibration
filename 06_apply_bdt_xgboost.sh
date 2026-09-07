@@ -36,7 +36,7 @@ fi
 echo ">>> Running BDT application locally (NJOBS=${NJOBS}) …"
 
 # MC sample name differs between Run 2 (13 TeV) and Run 3 (13.6 TeV)
-if [[ "$CAMPAIGN" == *"-UL" ]]; then
+if [[ "$CAMPAIGN_MC" == *"-UL" ]]; then
   TT_SAMPLE="TTTo2L2Nu_TuneCP5_13TeV-powheg-pythia8"
 else
   TT_SAMPLE="TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8"
@@ -44,11 +44,11 @@ fi
 
 # ── Paths ───────────────────────────────────────────────────────────────────
 BASEDIR_ARRAYS_DATA="${BASEDIR_ARRAYS}/arrays_sf_ttdilep_kin_data_${CAMPAIGN}_${YEAR}_sf_ttdilep_kin"
-BASEDIR_ARRAYS_MC="${BASEDIR_ARRAYS}/arrays_sf_ttdilep_kin_MC_${CAMPAIGN}_${YEAR}_sf_ttdilep_kin"
-BASEDIR_ARRAYS_SYST="${BASEDIR_ARRAYS}/arrays_sf_ttdilep_kin_syst_MC_${CAMPAIGN}_${YEAR}_sf_ttdilep_kin"
-BASEDIR_ARRAYS_MINOR="${BASEDIR_ARRAYS}/arrays_sf_ttdilep_kin_minor_MC_${CAMPAIGN}_${YEAR}_sf_ttdilep_kin"
-MODEL_BASE="${BASEDIR_BDT}/${CAMPAIGN}_xgboost${LOWPT_TAG}"
-BASEDIR_FIT="${BASEDIR_ARRAYS_BDT}/${CAMPAIGN}_${YEAR}_xgboost${LOWPT_TAG}"
+BASEDIR_ARRAYS_MC="${BASEDIR_ARRAYS}/arrays_sf_ttdilep_kin_MC_${CAMPAIGN_MC}_${YEAR_MC}_sf_ttdilep_kin"
+BASEDIR_ARRAYS_SYST="${BASEDIR_ARRAYS}/arrays_sf_ttdilep_kin_syst_MC_${CAMPAIGN_MC}_${YEAR_MC}_sf_ttdilep_kin"
+BASEDIR_ARRAYS_MINOR="${BASEDIR_ARRAYS}/arrays_sf_ttdilep_kin_minor_MC_${CAMPAIGN_MC}_${YEAR_MC}_sf_ttdilep_kin"
+MODEL_BASE="${BASEDIR_BDT}/${CAMPAIGN_MC}_xgboost${LOWPT_TAG}"
+BASEDIR_FIT="${BASEDIR_ARRAYS_BDT}/${CAMPAIGN_MC}_${YEAR_MC}_xgboost${LOWPT_TAG}"
 
 mkdir -p "$BASEDIR_FIT"
 
@@ -79,7 +79,7 @@ apply_bdt() {
   python scripts/bdt_xgboost/apply_kin_bdt.py \
     "$INPUT" "$OUTPUT" \
     --model_base "$MODEL_BASE" \
-    --campaign "$CAMPAIGN"
+    --campaign "$CAMPAIGN_MC"
 }
 
 # ── Throttle helper ─────────────────────────────────────────────────────────
@@ -148,16 +148,16 @@ done
 # Regrouped JES sources
 SYSTEMATICS_REGROUPED=(
   "JESRegrouped_AbsoluteDown"             "JESRegrouped_AbsoluteUp"
-  "JESRegrouped_Absolute_${YEAR}Down"  "JESRegrouped_Absolute_${YEAR}Up"
+  "JESRegrouped_Absolute_${YEAR_MC}Down"  "JESRegrouped_Absolute_${YEAR_MC}Up"
   "JESRegrouped_BBEC1Down"                "JESRegrouped_BBEC1Up"
-  "JESRegrouped_BBEC1_${YEAR}Down"     "JESRegrouped_BBEC1_${YEAR}Up"
+  "JESRegrouped_BBEC1_${YEAR_MC}Down"     "JESRegrouped_BBEC1_${YEAR_MC}Up"
   "JESRegrouped_EC2Down"                  "JESRegrouped_EC2Up"
-  "JESRegrouped_EC2_${YEAR}Down"       "JESRegrouped_EC2_${YEAR}Up"
+  "JESRegrouped_EC2_${YEAR_MC}Down"       "JESRegrouped_EC2_${YEAR_MC}Up"
   "JESRegrouped_FlavorQCDDown"            "JESRegrouped_FlavorQCDUp"
   "JESRegrouped_HFDown"                   "JESRegrouped_HFUp"
-  "JESRegrouped_HF_${YEAR}Down"        "JESRegrouped_HF_${YEAR}Up"
+  "JESRegrouped_HF_${YEAR_MC}Down"        "JESRegrouped_HF_${YEAR_MC}Up"
   "JESRegrouped_RelativeBalDown"          "JESRegrouped_RelativeBalUp"
-  "JESRegrouped_RelativeSample_${YEAR}Down" "JESRegrouped_RelativeSample_${YEAR}Up"
+  "JESRegrouped_RelativeSample_${YEAR_MC}Down" "JESRegrouped_RelativeSample_${YEAR_MC}Up"
 )
 
 # UES (unclustered energy scale)
@@ -228,6 +228,6 @@ fi
 
 echo ""
 echo "====== XGBoost BDT application complete ======"
-echo "  Models: ${MODEL_BASE}/${CAMPAIGN}/"
+echo "  Models: ${MODEL_BASE}/${CAMPAIGN_MC}/"
 echo "  Output: ${BASEDIR_FIT}/"
 echo "  Files:  $(ls -1 "${BASEDIR_FIT}"/*.root 2>/dev/null | wc -l) ROOT files"

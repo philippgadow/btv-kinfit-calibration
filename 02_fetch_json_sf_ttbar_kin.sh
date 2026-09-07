@@ -11,19 +11,19 @@ cd BTVNanoCommissioning
 # --------------------------------------------------------------------------------
 # CAMPAIGN=Summer22
 # YEAR=2022
-# DAS_STRING="Run2022C*NanoAODv15-v*,Run2022D*NanoAODv15-v*,Run3Summer22NanoAODv15-150X_mcRun3_2022_realistic_v*"
+# DAS_STRING="Run2022C*-NanoAODv15-v*,Run2022D*-NanoAODv15-v*,Run3Summer22NanoAODv15-150X_mcRun3_2022_realistic_v*"
 
 # CAMPAIGN=Summer22EE
 # YEAR=2022
-# DAS_STRING="Run2022E*NanoAODv15-v*,Run2022F*NanoAODv15-v*,Run2022G*NanoAODv15-v*,Run3Summer22EENanoAODv15-150X_mcRun3_2022_realistic_postEE_v*"
+# DAS_STRING="Run2022E*-NanoAODv15-v*,Run2022F*-NanoAODv15-v*,Run2022G*-NanoAODv15-v*,Run3Summer22EENanoAODv15-150X_mcRun3_2022_realistic_postEE_v*"
 
 # CAMPAIGN=Summer23
 # YEAR=2023
-# DAS_STRING="Run2023C*NanoAODv15-v*,Run3Summer23NanoAODv15-150X_mcRun3_2023_realistic_v*"
+# DAS_STRING="Run2023C*-NanoAODv15*,Run3Summer23NanoAODv15-150X_mcRun3_2023_realistic_v*"
 
 # CAMPAIGN=Summer23BPix
 # YEAR=2023
-# DAS_STRING="Run2023D*NanoAODv15-v*,Run3Summer23BPixNanoAODv15-150X_mcRun3_2023_realistic_postBPix_v*"
+# DAS_STRING="Run2023D*-NanoAODv15*,Run3Summer23BPixNanoAODv15-150X_mcRun3_2023_realistic_postBPix_v*"
 
 CAMPAIGN=Summer24
 YEAR=2024

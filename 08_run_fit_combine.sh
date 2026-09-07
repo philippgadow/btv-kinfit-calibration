@@ -21,18 +21,30 @@
 # ============================================================
 
 # Campaign / year / lumi — uncomment the one you want
+<<<<<<< HEAD:08_run_fit_combine.sh
 # CAMPAIGN=Summer22; YEAR=2022; LUMI=7980
 # CAMPAIGN=Summer22EE; YEAR=2022; LUMI=26670
 # CAMPAIGN=Summer23; YEAR=2023; LUMI=17794
 # CAMPAIGN=Summer23BPix; YEAR=2023; LUMI=9451
 # CAMPAIGN=Prompt25; YEAR=2025; LUMI=110026
 CAMPAIGN=Summer24; YEAR=2024; LUMI=109634
+=======
+# CAMPAIGN=Summer22; YEAR=2022; LUMI=530;  # Test lumi
+# CAMPAIGN=Summer22; YEAR=2022; LUMI=7565; # Full 2022 preEE
+# CAMPAIGN=Summer22EE; YEAR=2022; LUMI=26594;
+CAMPAIGN=Summer23; YEAR=2023; LUMI=17964;
+# CAMPAIGN=Summer23BPix; YEAR=2023; LUMI=9692;
+# CAMPAIGN=Summer24; YEAR=2024; LUMI=107968;
+# CAMPAIGN=Prompt25; YEAR=2025; LUMI=110717;
+# CAMPAIGN=Prompt25; YEAR=2025; LUMI=110026
+TAGGER_CAMPAIGN=${TAGGER_CAMPAIGN:-Summer24}
+>>>>>>> 7b8028ec3fd4e72ab756efacfa474f816e701ec9:07_run_fit_combine.sh
 
 # ── Tagger — uncomment ONE line ───────────────────────────────────────────────
 # b-tagging SF  (Run 2 UL — DeepJet)
 # TAGGER_KEY="btagDeepFlavB";     TAGGER_SHORT="DeepFlavB";     TAGGER_BASE="DeepFlav";  CORR_NAME="DeepFlav_kinfit";          TAGGER_JSON="metadata/taggers_${CAMPAIGN}.json";       NWP=5; TAGGER_WPS=(L M T XT XXT)
 # b-tagging SF  (Run 3 — UParT)
-TAGGER_KEY="btagUParTAK4B";     TAGGER_SHORT="UParTAK4B";     TAGGER_BASE="UParTAK4";  CORR_NAME="UParTAK4_kinfit";          TAGGER_JSON="metadata/taggers_${CAMPAIGN}.json";       NWP=5; TAGGER_WPS=(L M T XT XXT)
+TAGGER_KEY="btagUParTAK4B";     TAGGER_SHORT="UParTAK4B";     TAGGER_BASE="UParTAK4";  CORR_NAME="UParTAK4_kinfit";          TAGGER_JSON="metadata/taggers_${TAGGER_CAMPAIGN}.json";       NWP=5; TAGGER_WPS=(L M T XT XXT)
 # c-tagging b-efficiency  (Run 3 — UParT CvL+CvB)
 # TAGGER_KEY="btagUParTAK4CvL_CvB"; TAGGER_SHORT="UParTAK4CvL_CvB"; TAGGER_BASE="UParTAK4";  CORR_NAME="UParTAK4_ctag_beff_kinfit"; TAGGER_JSON="metadata/charm_taggers_${CAMPAIGN}.json"; NWP=4; TAGGER_WPS=(L M T XT)
 # ──────────────────────────────────────────────────────────────────────────────
@@ -49,11 +61,11 @@ USE_HTCONDOR=${USE_HTCONDOR:-true}
 # hdamp and PDF treatment (must match template creation)
 HDAMP_SOURCE=${HDAMP_SOURCE:-weight}
 PDF_MODE=${PDF_MODE:-split}
-JES_SCHEME=${JES_SCHEME:-reduced}
+JES_SCHEME=${JES_SCHEME:-total}
 
 # Let the non-b (c+light) normalisation float in the fit (SF_nonb rateParam).
 # Off by default (non-b fixed to MC); set FLOAT_NONB=true to test its impact.
-FLOAT_NONB=${FLOAT_NONB:-false}
+FLOAT_NONB=${FLOAT_NONB:-true}
 NONB_FLAG=""
 VARIANT=""
 if [[ "$FLOAT_NONB" == "true" ]]; then
@@ -201,8 +213,13 @@ if $USE_HTCONDOR; then
   # own paths, slice count and flags from the environment, so omitting them makes
   # the condor flow silently fall back to a 7-bin ttbar-only fit.
   export CAMPAIGN YEAR LUMI TAGGER_KEY TAGGER_SHORT CORR_NAME NWP \
+<<<<<<< HEAD:08_run_fit_combine.sh
       TAGGER_BASE TAGGER_JSON TAGGER_WPS_STR LOWPT INCLUDE_MINOR FAKE_FILE FAKE_UNC RAILED_SYST RAILED_SYST_DIR \
       HDAMP_SOURCE PDF_MODE JES_SCHEME RUN_DIAGNOSTICS FLOAT_NONB
+=======
+      TAGGER_BASE TAGGER_JSON TAGGER_WPS_STR \
+      TAGGER_CAMPAIGN HDAMP_SOURCE PDF_MODE JES_SCHEME RUN_DIAGNOSTICS FLOAT_NONB
+>>>>>>> 7b8028ec3fd4e72ab756efacfa474f816e701ec9:07_run_fit_combine.sh
   setup_combine  # ensure CMSSW is built before submitting
   bash "${SCRIPTDIR}/08a_submit_combine_condor.sh"
   exit $?
@@ -305,7 +322,7 @@ echo ">>> Step 4: Generating SF summary report ..."
     --version 1 \
     --eta-flow error \
     --pt-flow clamp \
-    --meta-file "metadata/taggers_${CAMPAIGN}.json" \
+    --meta-file "metadata/taggers_${TAGGER_CAMPAIGN}.json" \
     --meta-key "${TAGGER_KEY}" \
     --fill-20-30-from-30 \
     --unc-factor 2.0 \

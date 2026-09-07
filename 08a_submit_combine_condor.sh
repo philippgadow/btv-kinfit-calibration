@@ -22,10 +22,11 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 CAMPAIGN=${CAMPAIGN:-Prompt25}
 YEAR=${YEAR:-2025}
 LUMI=${LUMI:-110717}
+TAGGER_CAMPAIGN=${TAGGER_CAMPAIGN:-Summer24}
 TAGGER_KEY=${TAGGER_KEY:-btagUParTAK4B}
 TAGGER_SHORT=${TAGGER_SHORT:-UParTAK4B}
 TAGGER_BASE=${TAGGER_BASE:-UParTAK4}
-TAGGER_JSON=${TAGGER_JSON:-metadata/taggers_${CAMPAIGN}.json}
+TAGGER_JSON=${TAGGER_JSON:-metadata/taggers_${TAGGER_CAMPAIGN}.json}
 CORR_NAME=${CORR_NAME:-UParTAK4_kinfit}
 NWP=${NWP:-5}
 TAGGER_WPS_STR=${TAGGER_WPS_STR:-}
@@ -175,7 +176,8 @@ for wp in $(seq 1 $NWP); do
     JOB_FILE="$CONDOR_DIR/jobs/job_${tag}.sh"
     cat > "$JOB_FILE" <<JOBEOF
 #!/bin/bash
-export HOME=/afs/desy.de/user/p/pgadow
+USER_ID="\${USER:?USER is not set}"
+export HOME="/afs/desy.de/user/\${USER_ID:0:1}/\${USER_ID}"
 # run_combine_fit.py imports sfb_binning, which reads LOWPT from the environment
 # to pick the 7-bin or 9-bin slicing. The worker gets a fresh environment, so
 # this must be set explicitly or slices 7-8 fail with IndexError on SLICEBINS.

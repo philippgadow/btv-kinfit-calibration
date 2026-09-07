@@ -33,6 +33,8 @@ cd sfb-ttkinfit/
 
 # get commissioning framework
 git clone git@github.com:cms-btv-pog/BTVNanoCommissioning.git
+# alternatively, if this does not work because you don't have access configured
+git clone https://github.com/cms-btv-pog/BTVNanoCommissioning.git
 ```
 
 **Note:** until (including) commit `#ce133b8985ab7473ff335dcaa95b8d5cb87125a9` git submodules were used to keep track of the BTVNanoCommissioning framework version. After that commit, simply the current master version is used and one has to rely on the hope that the code in this git project works with the master.
