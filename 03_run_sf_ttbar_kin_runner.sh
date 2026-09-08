@@ -1,51 +1,57 @@
 #!/bin/bash
-DATA_CAMPAIGN=Summer23
-DATA_YEAR=2023
 MC_CAMPAIGN=Summer24
 MC_YEAR=2024
 
 # 2022 preEE
-# CAMPAIGN=Summer22
+# DATA_CAMPAIGN=Summer22
+# DATA_YEAR=2022
 # only need C and D data campaigns in 2022 preEE
-# YEAR=2022
 
 # 2022 postEE
-# CAMPAIGN=Summer22EE
+# DATA_CAMPAIGN=Summer22EE
 # only need E and F data campaigns in 2022 postEE
-# YEAR=2022
+# DATA_YEAR=2022
 
 # 2023 preBPix
-# CAMPAIGN=Summer23
-# YEAR=2023
+# DATA_CAMPAIGN=Summer23
+# DATA_YEAR=2023
 
 # 2023 postBPix
-# CAMPAIGN=Summer23BPix
-# YEAR=2023
+# DATA_CAMPAIGN=Summer23BPix
+# DATA_YEAR=2023
 
 # 2024
-CAMPAIGN=Summer24
-YEAR=2024
+DATA_CAMPAIGN=Summer24
+DATA_YEAR=2024
 
 # 2025
-# CAMPAIGN=Prompt25
-# YEAR=2025
+# DATA_CAMPAIGN=Prompt25
+# DATA_YEAR=2025
 
 # --- Run 2 UL NanoAODv15 reprocessing ---
 # 2016 preVFP (APV)
-# CAMPAIGN=2016preVFP-UL
-# YEAR=2016
+# DATA_CAMPAIGN=2016preVFP-UL
+# DATA_YEAR=2016
+# MC_CAMPAIGN=2016preVFP-UL
+# MC_YEAR=2016
 
 # 2016 postVFP
-# CAMPAIGN=2016postVFP-UL
-# YEAR=2016
+# DATA_CAMPAIGN=2016postVFP-UL
+# DATA_YEAR=2016
+# MC_CAMPAIGN=2016postVFP-UL
+# MC_YEAR=2016
 
 # 2017
-# CAMPAIGN=2017-UL
-# YEAR=2017
+# DATA_CAMPAIGN=2017D-UL
+# DATA_YEAR=2017
+# MC_CAMPAIGN=2017-UL
+# MC_YEAR=2017
 
 # 2018
-# CAMPAIGN=2018-UL
-# YEAR=2018
+# DATA_CAMPAIGN=2018-UL
+# DATA_YEAR=2018
+# MC_CAMPAIGN=2018-UL
+# MC_YEAR=2018
 
 WORKFLOW=sf_ttdilep_kin
 GRID_PROXY=$HOME/x509up_u`id -u`
@@ -125,7 +131,7 @@ if [ $RUN_DATA -eq 1 ]; then
         --json metadata/${DATA_CAMPAIGN}/data_${DATA_CAMPAIGN}_${DATA_YEAR}_sf_ttdilep_kin.json  --campaign ${DATA_CAMPAIGN} --year ${DATA_YEAR} \
         --isSyst=False --voms=${GRID_PROXY} --isArray \
         --executor=${EXECUTOR} --workers=1 --scaleout=${NJOBS} --memory=${DASK_MEMORY} --disk=${DASK_DISK} \
-    --chunk=${CHUNK_DATA} --retries=${RETRIES} --fsize=${FSIZE} --index=0,0 --skipbadfiles --skip-structure-validation --selectionModifier="${SELECTION_MODIFIER}"
+    --chunk=${CHUNK_DATA} --retries=${RETRIES} --fsize=${FSIZE} --index=0,0  --skip-structure-validation --selectionModifier="${SELECTION_MODIFIER}"
 fi
 
 # MAIN MC + JES/JER variations + ttbar systematics

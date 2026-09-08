@@ -2,10 +2,12 @@
 # common settings for all steps
 
 # Default settings (USER)
-BASEDIR="SET_ME"
-BASEDIR_ARRAYS="SET_ME"
-BASEDIR_ARRAYS_BDT="SET_ME"
-BASEDIR_BDT="SET_ME"
+# Left empty so the host blocks below can fill them via ${VAR:-default};
+# an exported BASEDIR from the environment still takes precedence.
+BASEDIR=""
+BASEDIR_ARRAYS=""
+BASEDIR_ARRAYS_BDT=""
+BASEDIR_BDT=""
 
 # LXPLUS
 if [[ $(hostname) == *"lxplus"* ]]; then
@@ -54,7 +56,7 @@ else
 fi
 
 # Fail spectacularly if base dir is not set ;-)
-if [[ "${BASEDIR}" == "SET_ME" ]] || [[ "${BASEDIR_ARRAYS}" == "SET_ME" ]] || [[ "${BASEDIR_ARRAYS_BDT}" == "SET_ME" ]] || [[ "${BASEDIR_BDT}" == "SET_ME" ]]; then
+if [[ -z "${BASEDIR}" ]] || [[ -z "${BASEDIR_ARRAYS}" ]] || [[ -z "${BASEDIR_ARRAYS_BDT}" ]] || [[ -z "${BASEDIR_BDT}" ]]; then
     echo "ERROR: BASEDIR not configured for this host: $(hostname)" >&2
     echo "Please set BASEDIR, BASEDIR_ARRAYS, BASEDIR_ARRAYS_BDT and BASEDIR_BDT manually or add configuration for this system" >&2
     exit 1
