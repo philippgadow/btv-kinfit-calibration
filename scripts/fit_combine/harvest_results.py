@@ -17,7 +17,12 @@ import math
 import os
 import pickle
 
-SLICEBINS = [(30, 50), (50, 70), (70, 100), (100, 140), (140, 200), (200, 300), (300, 600)]
+# pT slice binning — shared source of truth. This module writes 'slicebins' into
+# the results pickle, which is what createSFbSummaryReport.py and the POG JSON
+# use to label the pT ranges, so a stale copy here would mislabel every bin.
+import sys
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
+from sfb_binning import SLICEBINS_LIST as SLICEBINS  # noqa: E402
 
 
 def main():
@@ -26,6 +31,18 @@ def main():
     parser.add_argument('-t', '--taggers', required=True, help='Path to tagger JSON config')
     parser.add_argument('-k', '--tagger-key', required=True, help='Tagger key, e.g. btagUParTAK4B')
     parser.add_argument('-o', '--output', required=True, help='Output pickle file path')
+    parser.add_argument('--railed-syst', default='',
+                        help='One-sided systematic for bins where the fit is railed, as '
+                             '"WP:SLICE:FRACTION" entries separated by commas, e.g. '
+                             '"1:0:0.10,1:1:0.10" for a +-10%% one-sided uncertainty on '
+                             'WP1 slices 0 and 1. Use --railed-syst-dir to choose the '
+                             'direction. Applied only where the fit actually railed '
+                             '(stat error consistent with zero), so a typo cannot '
+                             'silently inflate a healthy bin.')
+    parser.add_argument('--railed-syst-dir', choices=('up', 'dn'), default='up',
+                        help='Direction of the one-sided railed systematic (default up). '
+                             'At a 1/eff_b ceiling the fit cannot go higher, so the true '
+                             'value lies ABOVE the reported one and "up" is correct.')
     parser.add_argument('--interpolate', action='store_true',
                         help='Interpolate pathological systematic shifts (>10x stat unc)')
     args = parser.parse_args()
@@ -92,6 +109,50 @@ def main():
                 # Propagate to efficiency: delta_eff = delta_sf * eff_mc
                 effSystUncs[iop][islice][syst_key] = delta_sf * eff_mc
 
+    # One-sided systematic for railed bins.
+    #
+    # Where the fit hits the 1/eff_b boundary (fail category emptied of b-jets)
+    # the reported SF is set by where the fit ran out of parameter space, not by
+    # the data: the uncertainty comes back as exactly zero on that side and no
+    # nuisance can move it. Assigning a large one-sided uncertainty records the
+    # honest statement "the value is at least this, and the measurement cannot
+    # say how much more".
+    #
+    # It is stored as an explicit up/dn PAIR with one side zero. getUpDn() in the
+    # report mirrors a missing side onto the other, so writing only one key would
+    # silently produce a symmetric band -- the opposite of the intent.
+    if args.railed_syst:
+        for spec in args.railed_syst.split(','):
+            spec = spec.strip()
+            if not spec:
+                continue
+            try:
+                wp_s, sl_s, frac_s = spec.split(':')
+                iop, islice, frac = int(wp_s), int(sl_s), float(frac_s)
+            except ValueError:
+                sys.exit(f"ERROR: bad --railed-syst entry {spec!r}; expected WP:SLICE:FRACTION")
+            if iop not in sfMeasurements or islice not in sfMeasurements[iop]:
+                print(f'  WARNING: railed-syst WP{iop} slice{islice} not in the results; skipped')
+                continue
+            sf, sf_stat = sfMeasurements[iop][islice]
+            # Guard: only apply where the fit is genuinely railed. A railed bin
+            # reports a vanishing statistical error because the likelihood cannot
+            # be scanned past the boundary.
+            if sf_stat > 1e-3:
+                print(f'  WARNING: WP{iop} slice{islice} has stat unc {sf_stat:.5f} '
+                      f'(not railed); refusing to add the one-sided systematic')
+                continue
+            delta = frac * sf
+            up = delta if args.railed_syst_dir == 'up' else 0.0
+            dn = 0.0 if args.railed_syst_dir == 'up' else -delta
+            systUncs[iop][islice]['railedup'] = up
+            systUncs[iop][islice]['raileddn'] = dn
+            eff_mc = effExpected[iop][islice][0] if islice in effExpected.get(iop, {}) else 0.0
+            effSystUncs[iop][islice]['railedup'] = up * eff_mc
+            effSystUncs[iop][islice]['raileddn'] = dn * eff_mc
+            print(f'  railed systematic: WP{iop} slice{islice} SF={sf:.4f} '
+                  f'-> {args.railed_syst_dir} {delta:+.4f} ({100*frac:.0f}% one-sided)')
+
     # Interpolate pathological shifts if requested
     if args.interpolate:
         for iop in systUncs:
@@ -102,6 +163,12 @@ def main():
                 all_systs.update(systUncs[iop][islice].keys())
 
             for syst in all_systs:
+                # The railed systematic is deliberately large -- that is its whole
+                # point -- so it must not be treated as a pathological shift and
+                # interpolated away. The interpolation exists to repair fit
+                # failures, not to overrule an assigned uncertainty.
+                if syst.startswith('railed'):
+                    continue
                 vals = {islice: systUncs[iop][islice].get(syst, 0.) for islice in range(nslices)}
                 bad = set()
                 for islice in range(nslices):
@@ -138,7 +205,7 @@ def main():
                     eff_mc = effExpected[iop][islice][0]
                     effSystUncs[iop][islice][syst] = interp * eff_mc
 
-    # Write pickle in the same format as Templated_btagEffFitter.py
+    # Write pickle in the same format as sfb_template_lib.py
     os.makedirs(os.path.dirname(os.path.abspath(args.output)), exist_ok=True)
     with open(args.output, 'wb') as pf:
         pickle.dump(fitInfo, pf, pickle.HIGHEST_PROTOCOL)

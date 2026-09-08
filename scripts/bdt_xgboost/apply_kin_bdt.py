@@ -38,6 +38,8 @@ import xgboost as xgb
 
 
 # ── Features (must match training) ──────────────────────────────────────────
+KINDISC_MIN_WIDTH = 16
+
 FEATURES = [
     "close_mlj", "close_dphi", "close_deta",
     "close_lj2ll_dphi", "close_lj2ll_deta",
@@ -281,10 +283,7 @@ def apply_bdt(input_path, output_path, models, cross_apply=True,
               f"(bypasses hadd)")
 
     # In multi-file mode, pre-scan all files to find the maximum inner shape
-    # for each branch.  Individual files may have different max-jet counts
-    # (e.g. one file has double[6], another double[8]), but uproot's
-    # extend() requires a consistent shape.  We pad narrower arrays to the
-    # global maximum so all chunks are shape-compatible.
+    # for each branch. 
     if n_files > 1:
         print(f"  Pre-scanning {n_files} files for array shapes ...",
               end="", flush=True)
@@ -292,6 +291,15 @@ def apply_bdt(input_path, output_path, models, cross_apply=True,
         print(" done")
     else:
         target_shapes = None
+
+    # Single-file mode (how the condor jobs run) has no cross-file pre-scan, so
+    # enforcing a floor makes every output at least KINDISC_MIN_WIDTH wide,
+    # such that merged files are shape-consistent.
+    target_shapes = dict(target_shapes or {})
+    kd_shape = target_shapes.get("kindisc")
+    kd_width = kd_shape[0] if kd_shape else 0
+    if kd_width < KINDISC_MIN_WIDTH:
+        target_shapes["kindisc"] = (KINDISC_MIN_WIDTH,)
 
     os.makedirs(os.path.dirname(output_path) or ".", exist_ok=True)
 
@@ -371,8 +379,12 @@ def apply_bdt(input_path, output_path, models, cross_apply=True,
                     valid = ~np.isnan(kindisc)
                     kindisc[valid] = 2.0 * kindisc[valid] - 1.0
 
-                # Build output dict for this chunk
+                # Build output dict for this chunk. kindisc is sized from the
+                # feature arrays, so it bypasses the per-branch padding above and
+                # must be widened explicitly if needed.
                 out_chunk = {b: chunk[b] for b in copy_branches if b in chunk}
+                if target_shapes and "kindisc" in target_shapes:
+                    kindisc = _pad_array(kindisc, target_shapes["kindisc"])
                 out_chunk["kindisc"] = kindisc
 
                 # Write / extend

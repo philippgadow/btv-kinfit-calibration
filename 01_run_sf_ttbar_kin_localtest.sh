@@ -4,15 +4,17 @@
 # Usage:
 #   ./01_run_sf_ttbar_kin_localtest.sh [CAMPAIGN]
 #
-# CAMPAIGN (default: Prompt25):
+# CAMPAIGN (default: Summer24):
 #   Run-2 UL:  2016preVFP-UL  2016postVFP-UL  2017-UL  2018-UL
 #   Run-3:     Summer22  Summer22EE  Summer23  Summer23BPix  Summer24  Prompt25
 #   Shortcuts: run2 (loops all UL), run3 (loops all Run-3), all (loops everything)
 
-CAMPAIGN="${1:-Prompt25}"
+CAMPAIGN="${1:-Summer24}"
 WORKFLOW=sf_ttdilep_kin
 GRID_PROXY=$HOME/x509up_u`id -u`
 TTBAR_REWEIGHTS=full
+SELECTION_MODIFIER="" # default (choose this for normal scale factors)
+# SELECTION_MODIFIER="lowpt" # special scale factors for jets starting at 15 GeV
 
 # ---------- per-campaign JSON and year lookup ----------
 get_config() {
@@ -44,6 +46,9 @@ run_campaign() {
     echo "  Testing campaign: $camp  (year=$YEAR)"
     echo "  JSON: $JSON"
     echo "=========================================================="
+    # Copy JSON from parent metadata/ to BTVNanoCommissioning/metadata/ (run_campaign() is called from BTVNanoCommissioning/).
+    cp ../"$JSON" metadata/
+
     python runner.py \
         --workflow  "$WORKFLOW" \
         --json      "$JSON" \
@@ -56,7 +61,8 @@ run_campaign() {
         --isArray \
         --isSyst=all \
         --skipbadfiles \
-        --ttbar-reweights "$TTBAR_REWEIGHTS"
+        --ttbar-reweights "$TTBAR_REWEIGHTS" \
+        --selectionModifier="$SELECTION_MODIFIER"
     local rc=$?
     if [[ $rc -ne 0 ]]; then
         echo "FAILED: $camp (exit $rc)" >&2

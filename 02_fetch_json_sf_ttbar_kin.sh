@@ -25,13 +25,13 @@ cd BTVNanoCommissioning
 # YEAR=2023
 # DAS_STRING="Run2023D*-NanoAODv15*,Run3Summer23BPixNanoAODv15-150X_mcRun3_2023_realistic_postBPix_v*"
 
-# CAMPAIGN=Summer24
-# YEAR=2024
-# DAS_STRING="Run2024C-MINIv6NANOv15-v1,Run2024D-MINIv6NANOv15-v1,Run2024E-MINIv6NANOv15-v1,Run2024F-MINIv6NANOv15-v2,Run2024G-MINIv6NANOv15-v3,Run2024H-MINIv6NANOv15-v2,Run2024I-MINIv6NANOv15-v2,Run2024I-MINIv6NANOv15_v2-v2,NanoAODv15-150X_mcRun3_2024_realistic_v2"
+CAMPAIGN=Summer24
+YEAR=2024
+DAS_STRING="Run2024C-MINIv6NANOv15-v1,Run2024D-MINIv6NANOv15-v1,Run2024E-MINIv6NANOv15-v1,Run2024F-MINIv6NANOv15-v2,Run2024G-MINIv6NANOv15-v3,Run2024H-MINIv6NANOv15-v2,Run2024I-MINIv6NANOv15-v2,Run2024I-MINIv6NANOv15_v2-v2,NanoAODv15-150X_mcRun3_2024_realistic_v2"
 
-CAMPAIGN=Prompt25
-YEAR=2025
-DAS_STRING="Run2025C-PromptReco-v1,Run2025C-PromptReco-v2,Run2025D-PromptReco-v1,Run2025E-PromptReco-v1,Run2025F-PromptReco-v1,Run2025F-PromptReco-v2,Run2025G-PromptReco-v1,RunIII2024Summer24NanoAODv15-150X_mcRun3_2024_realistic_v2"
+# CAMPAIGN=Prompt25
+# YEAR=2025
+# DAS_STRING="Run2025C-PromptReco-v1,Run2025C-PromptReco-v2,Run2025D-PromptReco-v1,Run2025E-PromptReco-v1,Run2025F-PromptReco-v1,Run2025F-PromptReco-v2,Run2025G-PromptReco-v1,RunIII2024Summer24NanoAODv15-150X_mcRun3_2024_realistic_v2"
 
 # --- Run 2 UL NanoAODv15 reprocessing ---
 # CAMPAIGN=2016preVFP-UL
@@ -59,4 +59,6 @@ python scripts/fetch.py \
     --overwrite \
     --skipvalidation
 cd -
+
+# you can use whitelist_sites to restrict the sites where jobs are submitted, e.g.:
 #     --whitelist_sites "T2_DE_DESY,T2_CH_CERN" \

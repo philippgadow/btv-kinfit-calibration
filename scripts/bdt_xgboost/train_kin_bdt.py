@@ -375,8 +375,8 @@ def run_optuna_tuning(df_sel, n_trials=100, seed=42):
 def run_all(args):
     df = load_data(args.input, tree_name="Events", max_files=args.max_files)
 
-    jet_ranks = [0, 1, 2]
-    splits = [0, 1]
+    jet_ranks = args.jet_ranks if args.jet_ranks else [0, 1, 2]
+    splits = args.splits if args.splits else [0, 1]
     total = len(jet_ranks) * len(splits)
 
     with Progress(
@@ -427,6 +427,19 @@ def run_all(args):
                     args.campaign,
                     f"bdt_{rank_name}_split{split}.json",
                 )
+
+                # Resume support: a finished combination writes the merged
+                # model next to its per-fold models. If it is already there,
+                # skip it instead of spending hours retraining it. Note this is
+                # per combination, not per fold — an interrupted combination
+                # restarts from fold 0.
+                if args.skip_existing and os.path.exists(out_path):
+                    console.print(
+                        f"[yellow]  [SKIP] {rank_name} split{split}: "
+                        f"{out_path} already exists[/yellow]"
+                    )
+                    progress.advance(task)
+                    continue
 
                 # Train
                 console.print(
@@ -482,6 +495,29 @@ def main():
         type=int,
         default=5,
         help="Number of folds for K-fold CV (default: 5)",
+    )
+    parser.add_argument(
+        "--jet-ranks",
+        type=int,
+        nargs="+",
+        choices=[0, 1, 2],
+        default=None,
+        help="Jet ranks to train (0=leading, 1=subleading, 2=others). "
+             "Default: all three.",
+    )
+    parser.add_argument(
+        "--splits",
+        type=int,
+        nargs="+",
+        choices=[0, 1],
+        default=None,
+        help="Hash splits to train (0=even, 1=odd). Default: both.",
+    )
+    parser.add_argument(
+        "--skip-existing",
+        action="store_true",
+        help="Skip a category/split whose merged model already exists. Use to "
+             "resume an interrupted run without redoing finished trainings.",
     )
     parser.add_argument(
         "--tune",

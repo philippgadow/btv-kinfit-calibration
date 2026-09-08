@@ -18,13 +18,22 @@ import subprocess
 import sys
 
 
-SLICEBINS = [(30, 50), (50, 70), (70, 100), (100, 140), (140, 200), (200, 300), (300, 600)]
+# pT slice binning — shared with create_datacards.py and the template step.
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
+from sfb_binning import SLICEBINS_LIST as SLICEBINS  # noqa: E402
 
 FREEZE_ALL_NUISANCES = '--freezeParameters allConstrainedNuisances'
 
 
 def parse_shape_nuisances_from_datacard(dc_path):
-    """Return nuisance names from '<name> shape ...' lines in a datacard."""
+    """Return nuisance names from a datacard's systematic lines.
+
+    Both 'shape' and 'lnN' rows are collected. The impact scan below shifts each
+    nuisance by +-1 sigma and records how SF_b moves, and a normalisation
+    nuisance moves it just as a shape one does -- reading only 'shape' rows would
+    silently drop the fake-normalisation uncertainty from the systematic budget
+    while it still floats in the fit.
+    """
     nuis = []
     with open(dc_path) as f:
         for line in f:
@@ -32,7 +41,7 @@ def parse_shape_nuisances_from_datacard(dc_path):
             if not s or s.startswith('#'):
                 continue
             toks = s.split()
-            if len(toks) >= 2 and toks[1] == 'shape':
+            if len(toks) >= 2 and toks[1] in ('shape', 'lnN'):
                 nuis.append(toks[0])
     return nuis
 
@@ -108,6 +117,11 @@ def run_single_fit(dc_path, meta, outdir, do_diagnostics=False, active_syst_name
         'wp': wp, 'islice': islice,
         'pt_lo': meta['pt_lo'], 'pt_hi': meta['pt_hi'],
         'eff_b_mc': meta['eff_b_mc'],
+        # Provenance: record whether the minor (non-ttbar) background was in the
+        # fit, so it is auditable from the results file alone.
+        'has_minor': meta.get('has_minor', False),
+        'n_minor_pass': meta.get('n_minor_pass', 0.0),
+        'n_minor_fail': meta.get('n_minor_fail', 0.0),
     }
 
     # Step 2: Best-fit value (algo=none)

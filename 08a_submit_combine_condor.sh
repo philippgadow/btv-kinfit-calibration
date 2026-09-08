@@ -42,14 +42,55 @@ if [[ "$FLOAT_NONB" == "true" ]]; then
   VARIANT="_floatnonb"   # keep floating-non-b outputs in a separate tree
 fi
 
+# Minor (non-ttbar) MC backgrounds as a fixed third process.
+INCLUDE_MINOR=${INCLUDE_MINOR:-true}
+MINOR_FLAG=""
+if [[ "$INCLUDE_MINOR" == "true" || "$INCLUDE_MINOR" == "1" ]]; then
+  MINOR_FLAG="--include-minor"
+  VARIANT="${VARIANT}_minor"
+fi
+
+# Low-pT variant. Exported because create_datacards.py, run_combine_fit.py and
+# harvest_results.py all import sfb_binning, which reads LOWPT from the
+# ENVIRONMENT to choose the 7-bin nominal or 9-bin low-pT slicing.
+LOWPT=${LOWPT:-false}
+export LOWPT
+if [[ "${LOWPT}" == "true" ]]; then
+  LOWPT_TAG="_lowpt"
+else
+  LOWPT_TAG=""
+fi
+
+# ---------- Data-driven fake-lepton background (low-pT slices only) ----------
+USE_FAKES=${USE_FAKES:-1}
+if [[ -z "${FAKE_FILE+x}" && "${LOWPT}" == "true" && "$USE_FAKES" -eq 1 ]]; then
+  FAKE_FILE="${SCRIPT_DIR}/output/fit_results/${CAMPAIGN}_${YEAR}_lowpt/fake_templates_${TAGGER_KEY}.root"
+  [[ -f "${FAKE_FILE}" ]] || FAKE_FILE=""
+fi
+FAKE_FILE=${FAKE_FILE:-}
+FAKE_FLAG=""
+if [[ -n "${FAKE_FILE}" ]]; then
+  FAKE_FLAG="--fake-file ${FAKE_FILE}"
+  echo ">>> Fake-lepton template ENABLED (${FAKE_FILE})"
+fi
+
+# Normalisation uncertainty on the fake template, as a fraction. Dominated by the
+# OS/SS transfer factor R (assumed 1, not measured), so 50% is a deliberately
+# conservative default. Enters the datacard as the "fake_norm" lnN nuisance.
+FAKE_UNC=${FAKE_UNC:-0.5}
+FAKE_UNC_FLAG=""
+if [[ -n "${FAKE_FLAG}" ]]; then
+  FAKE_UNC_FLAG="--fake-unc ${FAKE_UNC}"
+fi
+
 # Templates are method-independent and shared with the RooFit flow.
-TEMPLATE_FILE="${SCRIPT_DIR}/output/fit_results/${CAMPAIGN}_${YEAR}/fit_templates_${TAGGER_KEY}.root"
+TEMPLATE_FILE="${SCRIPT_DIR}/output/fit_results/${CAMPAIGN}_${YEAR}${LOWPT_TAG}/fit_templates_${TAGGER_KEY}.root"
 # The remaining outputs are Combine-specific and carry the fit VARIANT so that
 # e.g. fixed vs floating non-b runs never overwrite each other.
-DCDIR="${SCRIPT_DIR}/output/combine_datacards/${CAMPAIGN}_${YEAR}/${TAGGER_KEY}${VARIANT}"
-FITDIR="${SCRIPT_DIR}/output/combine_fits/${CAMPAIGN}_${YEAR}/${TAGGER_KEY}${VARIANT}"
-SFDIR="${SCRIPT_DIR}/output/scale_factors/${CAMPAIGN}_${YEAR}/${TAGGER_SHORT}_combine${VARIANT}"
-CONDOR_DIR="${SCRIPT_DIR}/output/condor_combine/${CAMPAIGN}_${YEAR}/${TAGGER_KEY}${VARIANT}"
+DCDIR="${SCRIPT_DIR}/output/combine_datacards/${CAMPAIGN}_${YEAR}${LOWPT_TAG}/${TAGGER_KEY}${VARIANT}"
+FITDIR="${SCRIPT_DIR}/output/combine_fits/${CAMPAIGN}_${YEAR}${LOWPT_TAG}/${TAGGER_KEY}${VARIANT}"
+SFDIR="${SCRIPT_DIR}/output/scale_factors/${CAMPAIGN}_${YEAR}${LOWPT_TAG}/${TAGGER_SHORT}_combine${VARIANT}"
+CONDOR_DIR="${SCRIPT_DIR}/output/condor_combine/${CAMPAIGN}_${YEAR}${LOWPT_TAG}/${TAGGER_KEY}${VARIANT}"
 
 CMSSW_AREA="${SCRIPT_DIR}/cmssw_combine/CMSSW_14_1_0_pre4"
 LCG_SETUP=/cvmfs/sft.cern.ch/lcg/views/LCG_104/x86_64-el9-gcc13-opt/setup.sh
@@ -64,7 +105,12 @@ echo " Step 1 – Create Combine datacards"
 echo "══════════════════════════════════════════════════════════════"
 
 # Check if all datacards already exist
-N_EXPECTED=$(( NWP * 7 ))  # 7 pT slices
+# The number of pT slices depends on LOWPT (7 nominal, 9 low-pT), so ask the
+# shared binning module rather than hard-coding it -- a stale count would either
+# re-create datacards needlessly or skip while some are still missing.
+N_SLICES=$(LOWPT="${LOWPT}" "$LCG_PY" "${SCRIPT_DIR}/scripts/sfb_binning.py" --count 2>/dev/null \
+           || echo 7)
+N_EXPECTED=$(( NWP * N_SLICES ))
 N_EXISTING=$(find "$DCDIR" -maxdepth 1 -type f -name 'datacard_wp*.txt' | wc -l)
 if [[ "$N_EXISTING" -ge "$N_EXPECTED" ]]; then
   echo "  [SKIP] All $N_EXISTING datacards already exist in $DCDIR"
@@ -84,7 +130,7 @@ else
       --hdamp-source "$HDAMP_SOURCE" \
       --pdf-mode "$PDF_MODE" \
       --jes-scheme "$JES_SCHEME" \
-      $NONB_FLAG
+      $NONB_FLAG $MINOR_FLAG $FAKE_FLAG $FAKE_UNC_FLAG
   )
 fi
 
@@ -117,7 +163,10 @@ N_JOBS=0
 N_SKIP=0
 
 for wp in $(seq 1 $NWP); do
-  for islice in $(seq 0 6); do
+  # N_SLICES, not a hard-coded 7: LOWPT adds the (15,20) and (20,30) bins, and a
+  # fixed range silently drops them -- the fits then "succeed" for 35 of 45 bins
+  # and harvest_results dies with KeyError on the first missing slice.
+  for islice in $(seq 0 $(( N_SLICES - 1 )) ); do
     tag="wp${wp}_slice${islice}"
     result_file="$FITDIR/${tag}/result_${tag}.json"
     if [[ -f "$result_file" ]]; then
@@ -129,6 +178,10 @@ for wp in $(seq 1 $NWP); do
 #!/bin/bash
 USER_ID="\${USER:?USER is not set}"
 export HOME="/afs/desy.de/user/\${USER_ID:0:1}/\${USER_ID}"
+# run_combine_fit.py imports sfb_binning, which reads LOWPT from the environment
+# to pick the 7-bin or 9-bin slicing. The worker gets a fresh environment, so
+# this must be set explicitly or slices 7-8 fail with IndexError on SLICEBINS.
+export LOWPT="${LOWPT}"
 # Activate CMSSW
 unset PYTHONHOME PYTHONPATH LD_LIBRARY_PATH ROOTSYS
 source /cvmfs/cms.cern.ch/cmsset_default.sh
@@ -237,11 +290,25 @@ echo " Step 7 – Harvest results + generate SF report"
 echo "══════════════════════════════════════════════════════════════"
 
 # Harvest (pure Python, no ROOT needed)
+# One-sided systematic for bins where the fit rails against the 1/eff_b ceiling.
+# At Loose WP below 30 GeV the b-jets are ~91% tagged, leaving too few in the
+# fail category for SF_b to be constrained; the fit stops at the boundary and
+# reports a vanishing uncertainty. RAILED_SYST assigns a large one-sided
+# uncertainty there instead, in the "up" direction because the ceiling can only
+# bias the value DOWNWARD. Format: WP:SLICE:FRACTION, comma-separated.
+RAILED_SYST=${RAILED_SYST:-}
+RAILED_SYST_FLAG=""
+if [[ -n "${RAILED_SYST}" ]]; then
+  RAILED_SYST_FLAG="--railed-syst ${RAILED_SYST} --railed-syst-dir ${RAILED_SYST_DIR:-up}"
+  echo ">>> Railed-bin systematic: ${RAILED_SYST} (${RAILED_SYST_DIR:-up})"
+fi
+
 python3 scripts/fit_combine/harvest_results.py \
   -i "${FITDIR}/combine_results.json" \
   -t "${TAGGER_JSON}" \
   -k "$TAGGER_KEY" \
   -o "$PICKLE_FILE" \
+  $RAILED_SYST_FLAG \
   --interpolate
 
 # Report + JSON + plots (needs LCG ROOT)
