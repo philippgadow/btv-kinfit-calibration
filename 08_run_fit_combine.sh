@@ -50,7 +50,7 @@ USE_HTCONDOR=${USE_HTCONDOR:-true}
 # hdamp and PDF treatment (must match template creation)
 HDAMP_SOURCE=${HDAMP_SOURCE:-weight}
 PDF_MODE=${PDF_MODE:-split}
-JES_SCHEME=${JES_SCHEME:-total}
+JES_SCHEME=${JES_SCHEME:-reduced}
 
 # Let the non-b (c+light) normalisation float in the fit (SF_nonb rateParam).
 # Off by default (non-b fixed to MC); set FLOAT_NONB=true to test its impact.
@@ -262,6 +262,26 @@ python3 scripts/fit_combine/compute_syst_impacts.py \
   --dcdir "$DCDIR" \
   --fitdir "$FITDIR" \
   --nwp "$NWP"
+
+# ----------------------------------------------------------
+# Step 2c: Create prefit/postfit plots from FitDiagnostics
+# ----------------------------------------------------------
+if $RUN_DIAGNOSTICS; then
+  echo ""
+  echo ">>> Step 2c: Creating prefit/postfit plots ..."
+  (
+    unset PYTHONHOME PYTHONPATH LD_LIBRARY_PATH ROOTSYS
+    unset CMSSW_BASE CMSSW_VERSION SCRAM_ARCH CMS_PATH CMSSW_RELEASE_BASE
+    unset ROOT_INCLUDE_PATH BOOST_ROOT HEPMC_ROOT
+    export PATH=/usr/bin:/bin
+    set +u; source "$LCG_SETUP"; set -u
+    "$LCG_PY" scripts/fit_combine/plot_postfit.py \
+      -i "$FITDIR" \
+      -o "${FITDIR}/postfit_plots" \
+      --prefit \
+      --format pdf
+  )
+fi
 
 # ----------------------------------------------------------
 # Step 3: Harvest results into pickle (pure Python, no ROOT)

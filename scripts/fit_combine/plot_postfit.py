@@ -72,7 +72,7 @@ def _get(chan, name):
     return v
 
 
-def plot_bin(path, wp, islice, outdir, which='fit_s', lumi=109.634, pt_label=''):
+def plot_bin(path, wp, islice, outdir, which='fit_s', lumi=109.634, pt_label='', fmt='png'):
     key = 'shapes_' + which
     with uproot.open(path) as f:
         if key not in [k.split(';')[0] for k in f.keys()]:
@@ -144,11 +144,12 @@ def plot_bin(path, wp, islice, outdir, which='fit_s', lumi=109.634, pt_label='')
         rax.axhline(1.0, color='red', lw=1)
         rax.set_ylim(0.5, 1.5)
         rax.set_ylabel('Data/MC')
-        rax.set_xlabel('bin index  (kindisc $\\in[-1,1]$ within each $n_j$ block)')
+        rax.set_xlabel('bin index  (kindisc $\\in[-1,1]$ within each $n_j$ block)', labelpad=10)
 
     hep.cms.label('Preliminary', data=True, lumi=lumi, ax=axes[0][0])
     tag = 'postfit' if which == 'fit_s' else 'prefit'
-    out = os.path.join(outdir, f'{tag}_wp{wp}_slice{islice}.png')
+    out = os.path.join(outdir, f'{tag}_wp{wp}_slice{islice}.{fmt}')
+    fig.subplots_adjust(left=0.07, right=0.98, bottom=0.16, top=0.92, wspace=0.18, hspace=0.08)
     fig.savefig(out, dpi=140, bbox_inches='tight')
     plt.close(fig)
     return out
@@ -164,6 +165,8 @@ def main():
     ap.add_argument('--lumi', type=float, default=109.634)
     ap.add_argument('--wp', type=int, default=None, help='Only this working point')
     ap.add_argument('--slice', type=int, default=None, help='Only this pT slice')
+    ap.add_argument('--format', dest='fmt', default='png', choices=['png', 'pdf'],
+                    help='Output image format. Default: png.')
     args = ap.parse_args()
 
     import sys
@@ -192,7 +195,7 @@ def main():
         pt = (f'{SLICEBINS[islice][0]}-{SLICEBINS[islice][1]} GeV'
               if islice < len(SLICEBINS) else '')
         for which in (('fit_s', 'prefit') if args.prefit else ('fit_s',)):
-            out = plot_bin(path, wp, islice, args.outdir, which, args.lumi, pt)
+            out = plot_bin(path, wp, islice, args.outdir, which, args.lumi, pt, args.fmt)
             if out:
                 made += 1
                 print(f'  wrote {out}')
