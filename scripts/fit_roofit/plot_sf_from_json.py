@@ -4,6 +4,14 @@ from pathlib import Path
 from typing import Dict, Any, List, Tuple
 import matplotlib.pyplot as plt
 
+def save_figure(fig, out_path: Path, dpi: int = 160) -> None:
+    """Save a figure as both PNG and PDF next to out_path."""
+    out_path = Path(out_path)
+    for suffix in (".png", ".pdf"):
+        target = out_path.with_suffix(suffix)
+        fig.savefig(target, dpi=dpi)
+        print(f"Wrote {target}")
+
 def load_json(path: Path) -> Dict[str, Any]:
     with path.open() as f:
         return json.load(f)
@@ -238,8 +246,7 @@ def plot_breakdown(bins, cvals, paired, wp, flavor, eta, out_path: Path, group_j
     ax.legend(fontsize=7, loc="best", ncol=3)
     ax.grid(True, alpha=0.3)
 
-    fig.savefig(out_path, dpi=160)
-    print(f"Wrote {out_path}")
+    save_figure(fig, out_path)
     plt.close(fig)
 
 
@@ -378,8 +385,7 @@ def plot_all_working_points(
               bbox_to_anchor=(0.03, 0.90))
     ax.grid(True, which="major", alpha=0.25)
 
-    fig.savefig(out_path, dpi=160)
-    print(f"Wrote {out_path}")
+    save_figure(fig, out_path)
     plt.close(fig)
 
 
@@ -454,8 +460,7 @@ def main():
     plt.title(f"SF, wp={args.wp}, flavor={args.flavor}, |eta|~{args.eta}")
     plt.grid(True)
     plt.tight_layout()
-    plt.savefig(args.out, dpi=160)
-    print(f"Wrote {args.out}")
+    save_figure(plt.gcf(), args.out)
 
     # Plot 2: breakdown of individual systematic contributions
     bins2, cvals2, paired = get_individual_syst_deltas(

@@ -187,12 +187,17 @@ if [[ -n "$SS_MODIFIER" ]]; then
     fi
     for SS_JSON in $SS_JSONS; do
         echo ">>> same-sign ${SS_JSON}"
-        # Data and MC use different chunk sizes in the nominal passes; mirror
-        # that here rather than applying CHUNK_MC to everything.
-        if [[ "$SS_JSON" == "data" ]]; then SS_CHUNK=${CHUNK_DATA}; else SS_CHUNK=${CHUNK_MC}; fi
+        # Data and MC use different chunk sizes and can live in different
+        # campaigns (e.g. 2025 data with Summer24 MC); mirror the nominal
+        # passes per sample rather than assuming one shared CAMPAIGN/YEAR.
+        if [[ "$SS_JSON" == "data" ]]; then
+            SS_CHUNK=${CHUNK_DATA}; SS_CAMPAIGN=${DATA_CAMPAIGN}; SS_YEAR=${DATA_YEAR}
+        else
+            SS_CHUNK=${CHUNK_MC}; SS_CAMPAIGN=${MC_CAMPAIGN}; SS_YEAR=${MC_YEAR}
+        fi
         python runner.py --wf $WORKFLOW \
-            --json metadata/${CAMPAIGN}/${SS_JSON}_${CAMPAIGN}_${YEAR}_sf_ttdilep_kin.json \
-            --campaign ${CAMPAIGN} --year ${YEAR} \
+            --json metadata/${SS_CAMPAIGN}/${SS_JSON}_${SS_CAMPAIGN}_${SS_YEAR}_sf_ttdilep_kin.json \
+            --campaign ${SS_CAMPAIGN} --year ${SS_YEAR} \
             --isSyst=False --voms=${GRID_PROXY} --workers=1 --isArray --executor=${EXECUTOR} \
             --scaleout=${NJOBS} --memory=${DASK_MEMORY} --disk=${DASK_DISK} \
             --chunk=${SS_CHUNK} --retries=${RETRIES} --fsize=${FSIZE} --index=0,0 \
