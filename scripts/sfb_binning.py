@@ -2,7 +2,7 @@
 """Single source of truth for the pT slice binning of the kinematic-fit SF measurement.
 
 The binning has to be identical in every stage of the pipeline — template
-creation (``fit_roofit``), the HTCondor template workers, and all three Combine
+creation (``scripts/templates``), the HTCondor template workers, and all three Combine
 scripts (``fit_combine``). 
 
 Two binnings are provided:
@@ -20,7 +20,7 @@ Import as::
 
     from sfb_binning import SLICEBINS, SLICEVAR, LOWPT, slice_count
 
-``SLICEBINS`` is the dict form keyed by slice variable (what ``fit_roofit``
+``SLICEBINS`` is the dict form keyed by slice variable (what ``scripts/templates``
 uses); ``SLICEBINS_LIST`` is the plain list for the chosen slice variable (what
 ``fit_combine`` uses).
 """

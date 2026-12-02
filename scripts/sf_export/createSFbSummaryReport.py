@@ -4,7 +4,9 @@ import pickle
 import math
 import getpass,socket
 import ROOT
-from sfb_template_lib import SLICEVARTITLES, _n_ops
+# The template library lives next door in scripts/templates.
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'templates'))
+from sfb_template_lib import SLICEVARTITLES, _n_ops  # noqa: E402
 
 
 SUMMARYCTR=0
@@ -505,13 +507,9 @@ def main():
     #prepare output
     os.system('mkdir -p %s'%opt.output)
 
-    #os.system('ln -s $CMSSW_RELEASE_BASE/src/RecoBTag/PerformanceDB/test/BTagCalibrationStandalone.cc')
-    #os.system('ln -s $CMSSW_RELEASE_BASE/src/RecoBTag/PerformanceDB/test/BTagCalibrationStandalone.h')
-    #ROOT.gROOT.ProcessLine('.L BTagCalibrationStandalone_CMSSW_8_0_2.cc+')
-    
-    # using standalone code:
-    # ROOT.gROOT.ProcessLine('.L BTagCalibrationStandalone.cpp+')
-    ROOT.gROOT.ProcessLine('.L scripts/fit_roofit/BTagCalibrationStandalone.cpp+')
+    # standalone BTagCalibration code, compiled on first use next to this script
+    _btvcalib = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'BTagCalibrationStandalone.cpp')
+    ROOT.gROOT.ProcessLine('.L %s+' % _btvcalib)
 
 
     allInputs=opt.input.split(',')

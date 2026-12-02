@@ -64,7 +64,7 @@ BASEDIR_FIT="${BASEDIR_FIT:-${BASEDIR_ARRAYS_BDT}/${CAMPAIGN}_${YEAR}_${KINDISC_
 OUTPUTDIR="${OUTPUTDIR:-output/fit_results/${CAMPAIGN}_${YEAR}${KINDISC_TAG}${LOWPT_TAG}}"
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-WORKER_SCRIPT="${SCRIPT_DIR}/scripts/fit_roofit/template_worker.py"
+WORKER_SCRIPT="${SCRIPT_DIR}/scripts/templates/template_worker.py"
 # NOTE: LOWPT_TAG is essential here, not cosmetic. $CONDOR_DIR/output holds the
 # per-job template fragments that step 5 merges with `hadd templates_*.root`.
 # Without the tag, a low-pT run would drop its fragments next to leftover

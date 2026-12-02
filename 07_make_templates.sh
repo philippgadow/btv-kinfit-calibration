@@ -120,11 +120,11 @@
   mkdir -p "$BASEDIR_FIT" "$OUTPUTDIR"
 
   # Clean up compiled artefacts (ignore errors if globs don't match)
-  rm -f scripts/fit_roofit/*.pcm scripts/fit_roofit/*.so scripts/fit_roofit/*.d 2>/dev/null || true
+  rm -f scripts/sf_export/*.pcm scripts/sf_export/*.so scripts/sf_export/*.d 2>/dev/null || true
 
   # # Count event yields
   # # TODO: update paths in my_config.yaml
-  "$PY" scripts/fit_roofit/getTotalEventWeigths.py \
+  "$PY" scripts/templates/getTotalEventWeigths.py \
     "${OUTPUTDIR}/eventyields_${CAMPAIGN}_${YEAR}.yaml" \
     --config my_config.yaml \
     --jes-scheme "$JES_SCHEME"
@@ -152,7 +152,7 @@
     XSEC_DIR="BTVNanoCommissioning/src/BTVNanoCommissioning/helpers"
     if [[ -d "$MINOR_ARRAYS" ]]; then
       echo ">>> Computing minor-background normalisation …"
-      "$PY" scripts/fit_roofit/compute_minor_norm.py \
+      "$PY" scripts/templates/compute_minor_norm.py \
         --minor-arrays "$MINOR_ARRAYS" \
         --ttbar-arrays "$TTBAR_ARRAYS" \
         --tt-sample "$TT_SAMPLE" \
@@ -192,7 +192,7 @@
     # --recycleTemplates makes this a no-op if the templates already exist;
     # delete the file (or drop the flag) to force a rebuild.
     echo ">>> Creating templates serially …"
-    "$PY" scripts/fit_roofit/make_templates.py \
+    "$PY" scripts/templates/make_templates.py \
       --threads 2 \
       --taggers "${TAGGER_JSON}" \
       --inDir "$BASEDIR_FIT" \

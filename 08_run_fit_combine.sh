@@ -322,13 +322,13 @@ echo ">>> Step 4: Generating SF summary report ..."
 
   mkdir -p "$SFDIR"
 
-  "$PY" scripts/fit_roofit/createSFbSummaryReport.py \
+  "$PY" scripts/sf_export/createSFbSummaryReport.py \
     -i "combine:${PICKLE_FILE}" \
     -o "$SFDIR" \
     --lumi "$LUMI"
 
   # Convert CSV to POG JSON
-  "$PY" scripts/fit_roofit/csv2jsonpog.py \
+  "$PY" scripts/sf_export/csv2jsonpog.py \
     "${SFDIR}/combine_calib.csv" \
     "${SFDIR}/${CORR_NAME}_combine_v0.json" \
     --tagger "${TAGGER_BASE}" \
@@ -345,7 +345,7 @@ echo ">>> Step 4: Generating SF summary report ..."
 
   # Plot SFs
   for wp in "${TAGGER_WPS[@]}"; do
-    "$PY" scripts/fit_roofit/plot_sf_from_json.py \
+    "$PY" scripts/sf_export/plot_sf_from_json.py \
       "${SFDIR}/${CORR_NAME}_combine_v0.json" \
       --out "${SFDIR}/plot_sf_${wp}.png" \
       --corr-name-contains "kinfit" \

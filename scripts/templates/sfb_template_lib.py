@@ -1,15 +1,12 @@
-"""Shared library for the kinematic-fit b-tagging SF measurement.
+"""Template creation for the kinematic-fit b-tagging SF measurement (step 06).
 
-Holds everything both pipeline steps need:
+``prepareTemplates`` fills the pass/fail histograms per working point, pT slice,
+flavour and systematic, and writes ``<outDir>/fit_templates_<TAGGER>.root``,
+which the Combine fit (step 07, scripts/fit_combine) reads.
 
-* template creation (``prepareTemplates`` and its helpers) — step 07
-* the RooFit template fit (``runSFFits``) — step 08
-
-The two steps are driven by the thin entry points ``make_templates.py`` and
-``run_roofit_fit.py``, which share the CLI defined here (``build_parser`` /
-``configure_from_opts``) so that the systematics configuration is guaranteed to
-be identical between them. Import this module rather than duplicating any of
-the systematics bookkeeping.
+Entry points: ``make_templates.py`` (serial / multiprocessing) and
+``template_worker.py`` (one HTCondor job). The systematics configuration lives
+here (``build_parser`` / ``configure_from_opts``) so it cannot drift between them.
 """
 import argparse
 import os, sys
@@ -411,11 +408,6 @@ def _apply_event_weight_normalisation(histos, taggerDef, files_by_key, total_eve
                         hfail = histos.get(f'{flav}_fail{i}_slice{islice}{systVar}')
                         if hfail:
                             hfail.Scale(sf)
-
-def checkTemplate(h, minVal=1e-5):
-    for xbin in range(1, h.GetNbinsX()+1):
-        if h.GetBinContent(xbin) <= 0:
-            h.SetBinContent(xbin, minVal)
 
 def _classify_key(filename):
     # ttbar signal MC: Run 3 uses 'TTto2L2Nu', Run 2 UL uses 'TTTo2L2Nu'.
@@ -939,273 +931,6 @@ def prepareTemplates(tagger, taggerDef, var, varRange, channelList, inDir, outDi
         outT = None
         gc.collect()
 
-def runSFFits(input_file, var, tagger, taggerDef, lumi, outDir):
-    flavourGroups = [['b'], ['c', 'other']]
-    ttFracFitter = ROOT.TTbarFracFitter()
-
-    logger.info(f'Running SF fits from: {input_file}')
-    
-    effMeasurements, effExpected, sfMeasurements, systUncs, effUncs = {}, {}, {}, {}, {}
-    
-    with root_file_context(input_file) as fIn:
-        # Discover all systematic suffixes available in the template file.
-        # This is required for reduced JES when templates are recycled, because
-        # split jes_* nuisances may not be present in static SYSTVARS.
-        key_names = [k.GetName() for k in fIn.GetListOfKeys()]
-
-        # Add the minor (non-ttbar) background as a fixed template group when
-        # its templates are present in the file and the feature is enabled.
-        if INCLUDE_MINOR and any(kn.startswith('minor_pass') for kn in key_names):
-            flavourGroups = flavourGroups + [['minor']]
-            logger.info('Including minor background as a fixed template in the fit')
-        dyn_systvars = set()
-        re_syst = re.compile(r'^b_pass\d+_slice\d+(.*)$')
-        for kn in key_names:
-            m = re_syst.match(kn)
-            if m:
-                dyn_systvars.add(m.group(1))
-        dyn_systvars.discard(None)
-
-        # Discover which syst vars are actually present in the template file
-        # by probing across all WP / slice combinations (a syst must exist
-        # everywhere to be included, not just in slice0).
-        available_systvars = []
-        _probe_wps = list(range(1, _n_ops(taggerDef)))
-        _probe_slices = list(range(len(SLICEBINS[SLICEVAR])))
-        syst_candidates = list(dict.fromkeys(list(SYSTVARS) + sorted(dyn_systvars)))
-        for sv in syst_candidates:
-            missing = False
-            for _wp in _probe_wps:
-                for _sl in _probe_slices:
-                    if not fIn.Get(f'b_pass{_wp}_slice{_sl}{sv}'):
-                        missing = True
-                        break
-                if missing:
-                    break
-            if not missing:
-                available_systvars.append(sv)
-            else:
-                if sv != '':
-                    logger.warning(f'Syst "{sv}" not found in all template slots – skipping')
-        if '' not in available_systvars:
-            available_systvars.insert(0, '')
-        logger.info(f'Active systs from template ({len(available_systvars)}): {available_systvars}')
-
-        total_fits = (_n_ops(taggerDef) - 1) * len(SLICEBINS[SLICEVAR]) * len(available_systvars)
-        fit_count = 0
-        
-        for iop_idx, _thr in _wp_thresholds(taggerDef):
-            for islice in range(len(SLICEBINS[SLICEVAR])):
-                baseNameNominal = f'{iop_idx}_slice{islice}'
-
-                # Load data histograms once
-                data = {}
-                for status in ['pass', 'fail']:
-                    dataname = f'data_{status}{baseNameNominal}'
-                    obj = fIn.Get(dataname)
-                    if not obj:
-                        keys = [k.GetName() for k in fIn.GetListOfKeys()]
-                        raise KeyError(f"Missing histogram '{dataname}' in {input_file}")
-                    data[status] = obj.Clone()
-                    data[status].SetDirectory(0)
-                    data[status].SetTitle('data')
-
-                pseudoData = {}
-
-                for syst in available_systvars:
-                    fit_count += 1
-                    print_progress(fit_count, total_fits, 'Running fits')
-                    
-                    baseName = baseNameNominal + syst
-                    mc = {'pass': ROOT.TObjArray(), 'fail': ROOT.TObjArray()}
-
-                    for flavGroup in flavourGroups:
-                        title = '+'.join(flavGroup)
-                        name  = f'{title}_{baseName}'
-
-                        flavTemplates = {}
-                        for status in mc:
-                            for flav in flavGroup:
-                                hname = f'{flav}_{status}{baseName}'
-                                # Minor is a fixed background with no systematic
-                                # variations: always read its nominal template.
-                                hname_read = (f'{flav}_{status}{baseNameNominal}'
-                                              if flav == 'minor' else hname)
-                                ihisto = fIn.Get(hname_read)
-                                if not ihisto:
-                                    keys = [k.GetName() for k in fIn.GetListOfKeys()]
-                                    raise KeyError(f"Missing histogram '{hname_read}'")
-                                ihisto = ihisto.Clone(f'{hname}_work')
-                                ihisto.SetDirectory(0)
-                                ihisto.Scale(lumi)
-
-                                hnomname = f'{flav}_{status}{baseNameNominal}'
-                                inomhisto = fIn.Get(hnomname)
-                                if not inomhisto:
-                                    raise KeyError(f"Missing nominal histogram '{hnomname}'")
-
-                                nom_int = inomhisto.Integral()
-                                var_int = ihisto.Integral()
-                                if nom_int == 0:
-                                    logger.warning(f'Nominal template {hnomname} has integral = 0')
-                                if var_int == 0:
-                                    logger.warning(f'Systematic template {hname} has integral = 0')
-                                if nom_int != 0 and var_int != 0:
-                                    ihisto.Scale(nom_int / var_int)
-
-                                if status not in flavTemplates:
-                                    tmp = ihisto.Clone(name)
-                                    tmp.SetDirectory(0)
-                                    tmp.SetTitle(title)
-                                    flavTemplates[status] = tmp
-                                else:
-                                    flavTemplates[status].Add(ihisto)
-                                
-                                # Clean up temporary histograms
-                                ihisto = None
-                                inomhisto = None
-
-                        for status in flavTemplates:
-                            checkTemplate(flavTemplates[status])
-                            mc[status].Add(flavTemplates[status])
-
-                            if syst == '':
-                                if status not in pseudoData:
-                                    tmp = flavTemplates[status].Clone(name.replace(title, 'total exp.'))
-                                    tmp.SetDirectory(0)
-                                    pseudoData[status] = tmp
-                                else:
-                                    pseudoData[status].Add(flavTemplates[status])
-
-                    if iop_idx not in effMeasurements:
-                        effMeasurements[iop_idx] = {}
-                        sfMeasurements[iop_idx] = {}
-                        effExpected[iop_idx] = {}
-                        systUncs[iop_idx] = {}
-                        effUncs[iop_idx] = {}
-
-                    if islice not in systUncs[iop_idx]:
-                        systUncs[iop_idx][islice] = {}
-                    if islice not in effUncs[iop_idx]:
-                        effUncs[iop_idx][islice] = {}
-
-                    Tagger = ROOT.TString(f'{tagger}')
-                    saveResultIn = ROOT.TString(f'{outDir}/{tagger}_{iop_idx}_slice{islice}') if syst == '' else ROOT.TString()
-
-                    if len(syst) == 0:
-                        res = ttFracFitter.fit(mc['pass'], data['pass'], mc['fail'], data['fail'], 
-                                             Tagger, 0, iop_idx, islice, 0, saveResultIn, lumi/1000.)
-                        sfMeasurements[iop_idx][islice] = (res.sf, res.sfUnc)
-                        effMeasurements[iop_idx][islice] = (res.eff, res.effUnc)
-                        effExpected[iop_idx][islice] = (res.effExp, res.effExpUnc)
-                        
-                        # Additional systematic fits
-                        res = ttFracFitter.fit(mc['pass'], data['pass'], mc['fail'], data['fail'], 
-                                             Tagger, 0, iop_idx, islice, 1)
-                        systUncs[iop_idx][islice]['closureup'] = res.sf - sfMeasurements[iop_idx][islice][0]
-                        effUncs[iop_idx][islice]['closureup']  = res.eff - effMeasurements[iop_idx][islice][0]
-                        systUncs[iop_idx][islice]['mistagup']  = res.sf - sfMeasurements[iop_idx][islice][0]
-                        effUncs[iop_idx][islice]['mistagup']   = res.eff - effMeasurements[iop_idx][islice][0]
-                        
-                        res = ttFracFitter.fit(mc['pass'], data['pass'], mc['fail'], data['fail'], 
-                                             Tagger, 0, iop_idx, islice, 2)
-                        systUncs[iop_idx][islice]['mistagdn']  = res.sf - sfMeasurements[iop_idx][islice][0]
-                        effUncs[iop_idx][islice]['mistagdn']   = res.eff - effMeasurements[iop_idx][islice][0]
-                        systUncs[iop_idx][islice]['closuredn'] = res.sf - sfMeasurements[iop_idx][islice][0]
-                        effUncs[iop_idx][islice]['closuredn']  = res.eff - effMeasurements[iop_idx][islice][0]
-                    else:
-                        res = ttFracFitter.fit(mc['pass'], data['pass'], mc['fail'], data['fail'], 
-                                             Tagger, 0, iop_idx, islice, 0)
-                        systUncs[iop_idx][islice][syst] = res.sf - sfMeasurements[iop_idx][islice][0]
-                        effUncs[iop_idx][islice][syst]  = res.eff - effMeasurements[iop_idx][islice][0]
-                    
-                    # Clean up MC arrays - don't use Delete()
-                    mc['pass'].Clear()
-                    mc['fail'].Clear()
-                    gc.collect()
-                
-                # Clean up data histograms after all systematics
-                data.clear()
-                pseudoData.clear()
-
-    # Post-processing: interpolate pathological systematic shifts
-    # A shift is considered pathological if it exceeds 10x the statistical
-    # uncertainty of the SF in that bin.  When detected, replace it with a
-    # linear interpolation from the nearest healthy neighbours (or nearest
-    # neighbour for edge bins).
-    for iop_idx in systUncs:
-        nslices = len(SLICEBINS[SLICEVAR])
-        stat_unc = {islice: sfMeasurements[iop_idx][islice][1] for islice in range(nslices)}
-        for syst in list(systUncs[iop_idx][0].keys()):
-            vals = {islice: systUncs[iop_idx][islice].get(syst, 0.) for islice in range(nslices)}
-            # Identify pathological bins: |shift| > 10 * stat_unc
-            bad = set()
-            for islice in range(nslices):
-                threshold = 10.0 * max(stat_unc[islice], 1e-6)
-                if abs(vals[islice]) > threshold:
-                    bad.add(islice)
-            if not bad:
-                continue
-            good = sorted(set(range(nslices)) - bad)
-            if len(good) < 2:
-                # Not enough healthy bins — fall back to zero (nominal)
-                for islice in bad:
-                    logger.warning(f'Syst {syst}, WP {iop_idx}, slice {islice}: '
-                                   f'pathological shift {vals[islice]:.4f} replaced with 0 '
-                                   f'(insufficient neighbours for interpolation)')
-                    systUncs[iop_idx][islice][syst] = 0.
-                    effUncs[iop_idx][islice][syst] = 0.
-                continue
-            # Build interpolator from healthy bins using pT bin centres
-            good_x = [0.5 * (SLICEBINS[SLICEVAR][i][0] + SLICEBINS[SLICEVAR][i][1]) for i in good]
-            good_y = [vals[i] for i in good]
-            for islice in sorted(bad):
-                x = 0.5 * (SLICEBINS[SLICEVAR][islice][0] + SLICEBINS[SLICEVAR][islice][1])
-                # Find bracketing good neighbours
-                below = [i for i in good if i < islice]
-                above = [i for i in good if i > islice]
-                if below and above:
-                    i_lo, i_hi = below[-1], above[0]
-                    x_lo = 0.5 * (SLICEBINS[SLICEVAR][i_lo][0] + SLICEBINS[SLICEVAR][i_lo][1])
-                    x_hi = 0.5 * (SLICEBINS[SLICEVAR][i_hi][0] + SLICEBINS[SLICEVAR][i_hi][1])
-                    frac = (x - x_lo) / (x_hi - x_lo)
-                    interp = vals[i_lo] + frac * (vals[i_hi] - vals[i_lo])
-                elif below:
-                    interp = vals[below[-1]]  # extrapolate from nearest below
-                else:
-                    interp = vals[above[0]]   # extrapolate from nearest above
-                logger.warning(f'Syst {syst}, WP {iop_idx}, slice {islice}: '
-                               f'pathological shift {vals[islice]:.4f} -> interpolated {interp:.4f} '
-                               f'(stat_unc={stat_unc[islice]:.4f})')
-                systUncs[iop_idx][islice][syst] = interp
-                # Apply same interpolation logic to efficiency uncertainties
-                eff_vals = {i: effUncs[iop_idx][i].get(syst, 0.) for i in range(nslices)}
-                if below and above:
-                    i_lo, i_hi = below[-1], above[0]
-                    eff_interp = eff_vals[i_lo] + frac * (eff_vals[i_hi] - eff_vals[i_lo])
-                elif below:
-                    eff_interp = eff_vals[below[-1]]
-                else:
-                    eff_interp = eff_vals[above[0]]
-                effUncs[iop_idx][islice][syst] = eff_interp
-
-    # Save results
-    cache = f'{outDir}/{var}_{tagger}_fits.pck'
-    with open(cache, 'wb') as cachefile:
-        fitInfo = {'var': var, 'tagger': tagger, 'taggerDef': taggerDef, 
-                  'slicevar': SLICEVAR, 'slicebins': SLICEBINS[SLICEVAR]}
-        logger.info('Fit Info:')
-        pprint(fitInfo)
-        pickle.dump(fitInfo, cachefile, pickle.HIGHEST_PROTOCOL)
-        pickle.dump(effExpected, cachefile, pickle.HIGHEST_PROTOCOL)
-        pickle.dump(effMeasurements, cachefile, pickle.HIGHEST_PROTOCOL)
-        pickle.dump(sfMeasurements, cachefile, pickle.HIGHEST_PROTOCOL)
-        pickle.dump(systUncs, cachefile, pickle.HIGHEST_PROTOCOL)
-        pickle.dump(effUncs, cachefile, pickle.HIGHEST_PROTOCOL)
-    
-    logger.info(f'✓ Fit results saved to {cache}')
-    gc.collect()
-
 def init_root():
     """ROOT global settings shared by both pipeline steps."""
     ROOT.gStyle.SetOptStat(0)
@@ -1222,13 +947,11 @@ def init_root():
 
 def build_parser(description="Process tagging analysis options.", need_lumi=True,
                  need_evtyield=True):
-    """Build the CLI shared by make_templates.py and run_roofit_fit.py.
+    """Build the template-creation CLI.
 
-    Both steps must agree on the systematics configuration (``--pdf-mode``,
-    ``--hdamp-source``, ``--jes-scheme``, ``--sliceVar``), so the options live
-    here rather than being duplicated per entry point. ``need_lumi`` /
-    ``need_evtyield`` mark the few arguments that only one of the two steps
-    actually requires.
+    The systematics options (``--pdf-mode``, ``--hdamp-source``,
+    ``--jes-scheme``, ``--sliceVar``) must match the ones the Combine datacards
+    (step 07) are built with: they decide which histograms are written.
     """
     parser = argparse.ArgumentParser(description=description)
     parser.add_argument('-t', '--taggers', help='json with list of taggers', 
@@ -1321,15 +1044,10 @@ def configure_from_opts(opt):
     SLICEVAR = opt.sliceVar
 
 
-def run_pipeline(opt, do_templates=True, do_fit=True, banner='Kinematic fit method'):
-    """Run the template creation and/or the RooFit fit.
+def run_pipeline(opt, banner='Template creation'):
+    """Create and verify ``<outDir>/fit_templates_<TAGGER>.root`` (step 06).
 
-    do_templates=True, do_fit=False  -> step 07 (make_templates.py)
-    do_templates=False, do_fit=True  -> step 08 (run_roofit_fit.py)
-
-    With do_fit=False the template file is created and verified but no fit is
-    run, so the same templates can be consumed by either the RooFit or the
-    Combine fit downstream.
+    With ``--recycleTemplates`` an existing template file is only verified.
     """
     with open(opt.taggers, 'r') as taggersFile:
         taggersList = json.load(taggersFile).items()
@@ -1346,27 +1064,6 @@ def run_pipeline(opt, do_templates=True, do_fit=True, banner='Kinematic fit meth
     console.print(f'[yellow]Luminosity:[/yellow] {opt.lumi} pb⁻¹')
     console.print(f'[yellow]Threads:[/yellow] {opt.threads}')
     console.print('[bold magenta]═══════════════════════════════════════════════════════════════[/bold magenta]\n')
-
-    # Load ROOT libraries
-    script_dir = Path(__file__).resolve().parent
-    fit_tools_path = str(script_dir / 'TTbarSFbFitTools.cc')
-    fit_tools_lib = str(script_dir / 'libTTbarSFbFitTools.so')
-    
-    if not os.path.exists(fit_tools_lib):
-        # console.print('[yellow]Compiling ROOT fit tools library...[/yellow]')
-        ROOT.gSystem.CompileMacro(fit_tools_path, "fk", str(script_dir / "libTTbarSFbFitTools"))
-    ROOT.gSystem.Load(fit_tools_lib)
-
-    # Overwrite the fitter's pT-slice captions from the shared binning. The C++
-    # defaults only cover the 7 nominal slices; without this a low-pT run (9
-    # slices) would draw the two extra fit plots with a blank pT caption, since
-    # jetptRange_labels is a std::map and a missing key yields an empty string.
-    try:
-        for _i, (_lo, _hi) in enumerate(SLICEBINS[SLICEVAR]):
-            ROOT.jetptRange_labels[_i] = f'({_lo} < p_{{T}} < {_hi} GeV)'
-        logger.info(f'Set {len(SLICEBINS[SLICEVAR])} pT-slice plot captions from the shared binning')
-    except Exception as e:  # non-fatal: plots would just lose the caption
-        logger.warning(f'Could not set pT-slice plot captions: {e}')
 
     channelList = [int(k) for k in opt.channels.split(',')]
     
@@ -1393,17 +1090,11 @@ def run_pipeline(opt, do_templates=True, do_fit=True, banner='Kinematic fit meth
                 varRange = (varMin, varMax)
 
                 template_file = os.path.join(opt.outDir, f'fit_templates_{tagger}.root')
-                create_templates = do_templates
+                create_templates = True
 
-                if do_templates and opt.recycleTemplates and os.path.exists(template_file):
+                if opt.recycleTemplates and os.path.exists(template_file):
                     console.print(f"[green]✓ Using existing template file: {template_file}[/green]")
                     create_templates = False
-
-                if not do_templates and not os.path.exists(template_file):
-                    console.print(f"[red]Template file not found: {template_file}[/red]")
-                    console.print("[red]Run step 07 (07_make_templates.sh) first.[/red]")
-                    main_progress.update(main_task, advance=1)
-                    continue
 
                 if create_templates:
                     console.print(f"[yellow]Creating new templates for {tagger} tagger...[/yellow]")
@@ -1449,15 +1140,7 @@ def run_pipeline(opt, do_templates=True, do_fit=True, banner='Kinematic fit meth
                     logger.exception("Template verification failed")
                     continue
 
-                # Run the fits
-                if do_fit:
-                    try:
-                        runSFFits(template_file, var, tagger, taggerDef, opt.lumi, opt.outDir)
-                    except Exception as e:
-                        console.print(f"[red]Error running fits: {e}[/red]")
-                        logger.exception("Fit execution failed")
-                else:
-                    console.print(f"[green]✓ Templates written: {template_file}[/green]")
+                console.print(f"[green]✓ Templates written: {template_file}[/green]")
 
                 main_progress.update(main_task, advance=1)
                 
@@ -1472,16 +1155,14 @@ def run_pipeline(opt, do_templates=True, do_fit=True, banner='Kinematic fit meth
     return 0
 
 
-def cli_main(do_templates, do_fit, description, banner):
-    """Shared entry point body for make_templates.py / run_roofit_fit.py."""
+def cli_main(description, banner):
+    """Entry point body of make_templates.py."""
     init_root()
-    parser = build_parser(description=description,
-                          need_evtyield=do_templates)
+    parser = build_parser(description=description)
     opt = parser.parse_args()
     configure_from_opts(opt)
-    return run_pipeline(opt, do_templates=do_templates, do_fit=do_fit, banner=banner)
+    return run_pipeline(opt, banner=banner)
 
 
 if __name__ == "__main__":
-    sys.exit("This module is a library. Use make_templates.py (step 07) "
-             "or run_roofit_fit.py (step 08).")
+    sys.exit("This module is a library. Use make_templates.py (step 06).")

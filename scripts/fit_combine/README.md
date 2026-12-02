@@ -14,10 +14,10 @@ Listed in the order they run in the pipeline. All are driven by
 | `sfb_model.py` | Custom Combine `PhysicsModel` (`SFbModel`) defining `SF_b` as the POI and the pass/fail linkage; loaded via `text2workspace.py -P sfb_model:SFbModel` |
 | `run_combine_fit.py` | Build the workspace and run `combine` for all (or one `--wp/--islice`) WP × pT bins; `--collect` merges per-bin `result_*.json` into `combine_results.json` |
 | `compute_syst_impacts.py` | Recompute per-syst SF impacts from shape templates (exclusive-impact method) |
-| `harvest_results.py` | Collect results into the pickle format consumed by `fit_roofit/createSFbSummaryReport.py` |
+| `harvest_results.py` | Collect results into the pickle format consumed by `sf_export/createSFbSummaryReport.py` |
 
 The final SF report, POG JSON and plots are produced by scripts in
-`../fit_roofit/` (`createSFbSummaryReport.py`, `csv2jsonpog.py`,
+`../sf_export/` (`createSFbSummaryReport.py`, `csv2jsonpog.py`,
 `plot_sf_from_json.py`), invoked automatically by the driver script.
 
 ## Fit model
