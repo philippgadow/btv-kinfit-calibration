@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # ─────────────────────────────────────────────────────────────────────────
-# 06a_submit_bdt_condor.sh
+# 05a_submit_bdt_condor.sh
 #
 # Parallelises the BDT application step via HTCondor — one job per
 # individual ROOT file, so all files run truly in parallel.
@@ -92,7 +92,7 @@ for SYS in "UESDown" "UESUp"; do
   [[ -d "${BASEDIR_ARRAYS_MC}/${SYS}/${TT_SAMPLE}" ]] && SYSTEMATICS+=("$SYS")
 done
 
-# Lepton energy scale / resolution. Produced by step 03 alongside the JES and JER
+# Lepton energy scale / resolution. Produced by step 02 alongside the JES and JER
 # variations; each is added only if its array directory exists, so a campaign
 # without them degrades gracefully instead of failing.
 for SYS in "ElectronScaleUp" "ElectronScaleDown" "ElectronSmearUp" "ElectronSmearDown" \

@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 #
-# 07_make_templates.sh — create the fit templates (step 07)
+# 06_make_templates.sh — create the fit templates (step 06)
 #
-# Produces the single, fit-method-independent input for step 08:
+# Produces the single, fit-method-independent input for step 07:
 #
 #   output/fit_results/<CAMPAIGN>_<YEAR>/fit_templates_<TAGGER_KEY>.root
 #
@@ -10,10 +10,10 @@
 # normalisation, and fills the pass/fail histograms (serially or via HTCondor).
 # No fit is run here; afterwards run the Combine fit:
 #
-#   bash 08_run_fit_combine.sh
+#   bash 07_run_fit_combine.sh
 #
 # The systematics options below (JES_SCHEME, PDF_MODE, INCLUDE_MINOR) decide
-# which histograms are written, so the step-08 script must be configured to
+# which histograms are written, so the step-07 script must be configured to
 # match. KINDISC_MODEL=nn uses the NN-scored arrays (see 000_common.sh).
 
 # Everything that needs LCG, ROOT, and the CVMFS Python runs in a subshell
@@ -54,19 +54,19 @@
   # ---------- Toggle: include minor (non-ttbar) MC backgrounds ----------
   # When true, minor backgrounds (single top, VV, semileptonic ttbar, ...) are
   # added as a fixed template in the fit, normalised relative to ttbar via
-  # cross sections. Requires their BDT arrays (step 06). Set false for a
+  # cross sections. Requires their BDT arrays (step 05). Set false for a
   # ttbar-only fit.
   INCLUDE_MINOR=${INCLUDE_MINOR:-true}
 
   # This will define BASEDIR_ARRAYS_BDT, KINDISC_MODEL and KINDISC_TAG
   source 000_common.sh
 
-  # Scored arrays from step 06: "..._xgboost" (BDT) or "..._nn" (KINDISC_MODEL=nn)
+  # Scored arrays from step 05: "..._xgboost" (BDT) or "..._nn" (KINDISC_MODEL=nn)
   BASEDIR_FIT="${BASEDIR_ARRAYS_BDT}/${CAMPAIGN}_${YEAR}_${KINDISC_MODEL}"
   echo ">>> kindisc model: ${KINDISC_MODEL}  (scored arrays: ${BASEDIR_FIT})"
 
   OUTPUTDIR="output/fit_results/${CAMPAIGN}_${YEAR}${KINDISC_TAG}"
-  # Scale-factor outputs are written by step 08, not here.
+  # Scale-factor outputs are written by step 07, not here.
   mkdir -p "$BASEDIR_FIT" "$OUTPUTDIR"
 
   # Clean up compiled artefacts (ignore errors if globs don't match)
@@ -120,7 +120,7 @@
     # ── HTCondor path: create templates in parallel, then merge ──
     echo ">>> Using HTCondor for template creation …"
     export CAMPAIGN YEAR LUMI BASEDIR_FIT JES_SCHEME PDF_MODE INCLUDE_MINOR MINOR_NORM_YAML
-    bash 07a_submit_templates_condor.sh || { echo "ERROR: HTCondor template creation failed"; exit 1; }
+    bash 06a_submit_templates_condor.sh || { echo "ERROR: HTCondor template creation failed"; exit 1; }
   fi
 
   # ---------- Serial template creation (when not using HTCondor) ----------
@@ -156,7 +156,7 @@
   echo " Templates ready:"
   echo "   ${TEMPLATE_FILE}"
   echo ""
-  echo " Next: KINDISC_MODEL=${KINDISC_MODEL} bash 08_run_fit_combine.sh"
+  echo " Next: KINDISC_MODEL=${KINDISC_MODEL} bash 07_run_fit_combine.sh"
   echo " Keep PDF_MODE / JES_SCHEME / INCLUDE_MINOR consistent with this run."
   echo "============================================"
 )

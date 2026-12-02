@@ -14,8 +14,8 @@
 # ```
 ### ------------------------------------------------
 
-# Input coffea histograms written by step 03 (in BTVNanoCommissioning/).
-#   default:  full Summer24 production (step 03)
+# Input coffea histograms written by step 02 (in BTVNanoCommissioning/).
+#   default:  full Summer24 production (step 02)
 #   TEST=1:   output of the local test (step 01)
 if [[ "${TEST:-0}" == "1" ]]; then
     CAMPAIGN="test_Summer24"
@@ -35,7 +35,7 @@ echo ">>> plotting ${CAMPAIGN} into output/plots/input_features_${CAMPAIGN}"
 # ---------------------------------------------------------------------------
 # Optionally include minor (non-ttbar) MC backgrounds (single top, diboson,
 # semileptonic ttbar) in the data/MC comparison. Their histograms come from
-# step 03 (RUN_MINOR_MC). The minor-MC coffea path is derived automatically
+# step 02 (RUN_MINOR_MC). The minor-MC coffea path is derived automatically
 # from the signal-MC entry in INPUT_FILES. Set to false to plot ttbar only.
 # plotdataMC.py normalises each sample to lumi via its cross section.
 # ---------------------------------------------------------------------------

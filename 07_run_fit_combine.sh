@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 #
-# 08_run_fit_combine.sh — b-tagging SF measurement with CMS Combine
+# 07_run_fit_combine.sh — b-tagging SF measurement with CMS Combine
 #
-# Fits the templates of step 07 with CMS Combine (HiggsAnalysis/CombinedLimit).
+# Fits the templates of step 06 with CMS Combine (HiggsAnalysis/CombinedLimit).
 #
 # Prerequisites:
-#   - Templates must already exist (run 07_make_templates.sh first)
+#   - Templates must already exist (run 06_make_templates.sh first)
 #   - CMSSW + Combine must be available (set up below)
 #
 # Steps:
@@ -137,7 +137,7 @@ echo "============================================"
 # Check that templates exist
 if [[ ! -f "$TEMPLATE_FILE" ]]; then
   echo "ERROR: Template file not found: $TEMPLATE_FILE"
-  echo "Run 07_make_templates.sh first to create templates."
+  echo "Run 06_make_templates.sh first to create templates."
   exit 1
 fi
 
@@ -152,7 +152,7 @@ if $USE_HTCONDOR; then
       TAGGER_BASE TAGGER_JSON TAGGER_WPS_STR INCLUDE_MINOR RAILED_SYST RAILED_SYST_DIR \
       HDAMP_SOURCE PDF_MODE JES_SCHEME RUN_DIAGNOSTICS FLOAT_NONB
   setup_combine  # ensure CMSSW is built before submitting
-  bash "${SCRIPTDIR}/08a_submit_combine_condor.sh"
+  bash "${SCRIPTDIR}/07a_submit_combine_condor.sh"
   exit $?
 fi
 

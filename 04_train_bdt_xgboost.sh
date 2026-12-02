@@ -13,9 +13,9 @@ INPUTDIR="${BASEDIR_ARRAYS}/arrays_sf_ttdilep_kin_MC_${CAMPAIGN}_${YEAR}_sf_ttdi
 OUTDIR_BDT="${BASEDIR_BDT}/${CAMPAIGN}_xgboost"
 PLOT_DIR="${OUTDIR_BDT}/plots"
 
-# Fail early: the arrays only exist after step 03.
+# Fail early: the arrays only exist after step 02.
 if [[ ! -d "${INPUTDIR}" ]]; then
-  echo "ERROR: input array directory does not exist (run step 03 first):" >&2
+  echo "ERROR: input array directory does not exist (run step 02 first):" >&2
   echo "  ${INPUTDIR}" >&2
   # These scripts are documented as "source"d, so do not exit the user's shell.
   return 1 2>/dev/null || exit 1
@@ -37,7 +37,7 @@ mkdir -p "${OUTDIR_BDT}" "${PLOT_DIR}"
 #   --jet-ranks / --splits: train only a subset, e.g. --jet-ranks 0 --splits 1
 #
 # Example — resume after an interruption, keeping what already finished:
-#   bash 05_train_bdt_xgboost.sh --skip-existing
+#   bash 04_train_bdt_xgboost.sh --skip-existing
 python scripts/bdt_xgboost/train_kin_bdt.py \
     "${INPUTDIR}" \
     --campaign "${CAMPAIGN}" \

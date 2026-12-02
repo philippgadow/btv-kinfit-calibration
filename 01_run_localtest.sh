@@ -3,7 +3,7 @@
 # and one ttbar file (metadata/test_sfbttkinfit_Summer24.json), max 10 chunks.
 #
 # Usage:
-#   bash 01_run_sf_ttbar_kin_localtest.sh
+#   bash 01_run_localtest.sh
 
 CAMPAIGN=Summer24
 YEAR=2024

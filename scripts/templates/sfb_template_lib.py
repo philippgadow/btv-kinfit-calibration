@@ -1,8 +1,8 @@
-"""Template creation for the kinematic-fit b-tagging SF measurement (step 07).
+"""Template creation for the kinematic-fit b-tagging SF measurement (step 06).
 
 ``prepareTemplates`` fills the pass/fail histograms per working point, pT slice,
 flavour and systematic, and writes ``<outDir>/fit_templates_<TAGGER>.root``,
-which the Combine fit (step 08, scripts/fit_combine) reads.
+which the Combine fit (step 07, scripts/fit_combine) reads.
 
 Entry points: ``make_templates.py`` (serial / multiprocessing) and
 ``template_worker.py`` (one HTCondor job). The systematics configuration lives
@@ -202,7 +202,7 @@ SYSTS_PER_KEY = {
 
 # Include minor (non-ttbar) MC as a fixed background template in the fit.
 # Off by default; enabled via the INCLUDE_MINOR environment variable so the
-# step-07 driver can toggle it. When off, minor files are ignored entirely.
+# step-06 driver can toggle it. When off, minor files are ignored entirely.
 INCLUDE_MINOR = os.environ.get('INCLUDE_MINOR', '0').lower() in ('1', 'true', 'yes', 'on')
 
 # JES scheme:
@@ -947,7 +947,7 @@ def build_parser(description="Process tagging analysis options.", need_lumi=True
 
     The systematics options (``--pdf-mode``, ``--hdamp-source``,
     ``--jes-scheme``, ``--sliceVar``) must match the ones the Combine datacards
-    (step 08) are built with: they decide which histograms are written.
+    (step 07) are built with: they decide which histograms are written.
     """
     parser = argparse.ArgumentParser(description=description)
     parser.add_argument('-t', '--taggers', help='json with list of taggers', 
@@ -1041,7 +1041,7 @@ def configure_from_opts(opt):
 
 
 def run_pipeline(opt, banner='Template creation'):
-    """Create and verify ``<outDir>/fit_templates_<TAGGER>.root`` (step 07).
+    """Create and verify ``<outDir>/fit_templates_<TAGGER>.root`` (step 06).
 
     With ``--recycleTemplates`` an existing template file is only verified.
     """
@@ -1161,4 +1161,4 @@ def cli_main(description, banner):
 
 
 if __name__ == "__main__":
-    sys.exit("This module is a library. Use make_templates.py (step 07).")
+    sys.exit("This module is a library. Use make_templates.py (step 06).")

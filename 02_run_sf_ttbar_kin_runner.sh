@@ -45,7 +45,7 @@ cd BTVNanoCommissioning
 # The arrays also carry the raw inputs of the per-jet NN (kinfit_nn_training):
 # jetphi/jetmass (next to jetpt/jeteta), lep_{pt,eta,phi,mass,pdgId,charge}
 # (2 leptons, leading pT first) and met_pt/met_phi. One production serves both
-# the BDT (06_apply_bdt_xgboost.sh) and the NN (06_apply_nn_onnx.sh).
+# the BDT (05_apply_bdt_xgboost.sh) and the NN (05_apply_nn_onnx.sh).
 # When producing the inputs for the BDT training and the final fit, we need to run the main MC and data samples, plus the alternative systematic MC samples (ttbar variations). The minor MC backgrounds (single top, diboson, semileptonic ttbar) are optional, but can be included in the data/MC comparison plots and in the fit if desired. Only the nominal main ttbar sample is used for the BDT training. Therefore, the default configuration is to run data, the main MC (just ttbar) and the alternative systematic MC samples. The minor MC backgrounds are optional and can be run by setting RUN_MINOR_MC=1 below.
 
 # DATA

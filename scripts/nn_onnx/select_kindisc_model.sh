@@ -1,5 +1,5 @@
 #!/bin/bash
-# Sourced by 06_apply_bdt_xgboost.sh and 06a_submit_bdt_condor.sh after
+# Sourced by 05_apply_bdt_xgboost.sh and 05a_submit_bdt_condor.sh after
 # 000_common.sh. Selects what fills 'kindisc' from KINDISC_MODEL.
 #
 # In : KINDISC_MODEL, KINDISC_TAG, BASEDIR_BDT, BASEDIR_ARRAYS_BDT,

@@ -4,7 +4,7 @@
 # MC systematics, alternative MC), producing output files with a 'kindisc'
 # branch.
 #
-# With KINDISC_MODEL=nn (see 000_common.sh, or use 06_apply_nn_onnx.sh) the
+# With KINDISC_MODEL=nn (see 000_common.sh, or use 05_apply_nn_onnx.sh) the
 # per-jet NN from kinfit_nn_training (ONNX) fills 'kindisc' instead, in the
 # same format, into "<campaign>_<year>_nn" instead of "..._xgboost".
 
@@ -23,7 +23,7 @@ source 000_common.sh
 if $USE_HTCONDOR; then
   echo ">>> Using HTCondor for BDT application …"
   export CAMPAIGN YEAR
-  bash 06a_submit_bdt_condor.sh
+  bash 05a_submit_bdt_condor.sh
   exit $?
 fi
 

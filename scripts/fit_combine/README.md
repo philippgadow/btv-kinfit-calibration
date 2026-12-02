@@ -1,12 +1,12 @@
 # CMS Combine fit for b-tagging SFs
 
 This directory contains scripts to perform the b-tagging SF measurement
-using CMS Combine instead of the custom RooFit fitter.
+using CMS Combine.
 
 ## Scripts
 
 Listed in the order they run in the pipeline. All are driven by
-`08_run_fit_combine.sh` (and its HTCondor variant `08a_submit_combine_condor.sh`).
+`07_run_fit_combine.sh` (and its HTCondor variant `07a_submit_combine_condor.sh`).
 
 | Script | Purpose |
 |---|---|
@@ -22,7 +22,7 @@ The final SF report, POG JSON and plots are produced by scripts in
 
 ## Fit model
 
-The Combine fit mirrors the RooFit approach:
+The fit model:
 
 - **Categories**: `pass` and `fail` (per WP, per pT slice)
 - **Processes**: `b` (signal), `nonb` (c + other jets, merged) and — with
@@ -43,11 +43,11 @@ The Combine fit mirrors the RooFit approach:
 - **Minor (non-tt̄) background**: enabled with `create_datacards.py --include-minor`
   (driver flag `INCLUDE_MINOR=true`). It enters as a third, **fixed** process:
   - its normalisation relative to tt̄, `s_m = (xsec_m/sumw_m)/(xsec_tt/sumw_tt)`, is
-    already baked into the templates by step 07, so **no**
+    already baked into the templates by step 06, so **no**
     normalisation step runs in this flow (`compute_minor_norm.py` is not used here)
   - **nominal-only**: no shape systematics (every `shape` line carries `-` for
-    `minor`), matching the RooFit fitter, which reads the nominal minor template
-    under every systematic variation
+    `minor`): the nominal minor template is used under every systematic
+    variation
   - **no rateParam**: `SF_nonb` names `nonb` explicitly, so `--float-nonb` does *not*
     scale minor. Its normalisation is an external cross-section constraint and must
     stay fixed — this is why minor is a separate process rather than being merged
@@ -88,21 +88,21 @@ are silently wrong; the existing `py-nominal vs stored` warning is the tripwire.
 ## Usage
 
 ```bash
-bash 07_make_templates.sh    # once: build the templates (step 07)
-bash 08_run_fit_combine.sh   # then: fit them with Combine (step 08)
+bash 06_make_templates.sh    # once: build the templates (step 06)
+bash 07_run_fit_combine.sh   # then: fit them with Combine (step 07)
 ```
 
 Campaign, tagger and options (`HDAMP_SOURCE`, `PDF_MODE`, `JES_SCHEME`,
 `RUN_DIAGNOSTICS`, `USE_HTCONDOR`, `FLOAT_NONB`, `INCLUDE_MINOR`) are set at the top
 of the driver script. By default `USE_HTCONDOR=true`, so the fit step is delegated to
-`08a_submit_combine_condor.sh` (one job per WP × pT bin).
+`07a_submit_combine_condor.sh` (one job per WP × pT bin).
 
 The Combine-specific outputs (datacards, fits, condor jobs and scale factors)
 are written under `output/.../<TAGGER>[_floatnonb][_minor]`, i.e. `FLOAT_NONB=true`
 and `INCLUDE_MINOR=true` runs each land in a separate tree (composing to
 `_floatnonb_minor`) and never overwrite the default outputs. This also means
 minor and non-minor datacards cannot be served from each other's cache. The
-step-07 templates are read-only inputs.
+step-06 templates are read-only inputs.
 
 > **Note:** datacards and per-bin fit results are cached and skipped if they
 > already exist. `FLOAT_NONB` is encoded in the output path, but other options
@@ -112,10 +112,10 @@ step-07 templates are read-only inputs.
 > regenerated.
 
 This requires:
-1. Templates already created by step 07 (`07_make_templates.sh` /
-   `07a_submit_templates_condor.sh`), i.e. the file
+1. Templates already created by step 06 (`06_make_templates.sh` /
+   `06a_submit_templates_condor.sh`), i.e. the file
    `output/fit_results/<CAMPAIGN>_<YEAR>/fit_templates_<TAGGER_KEY>.root`.
-   `INCLUDE_MINOR=true` additionally requires that step 07 was run with
+   `INCLUDE_MINOR=true` additionally requires that step 06 was run with
    `INCLUDE_MINOR=true`, so that it contains `minor_*` histograms;
    older files degrade to a tt̄-only fit with a warning
 2. CMSSW + Combine available via CVMFS (auto-setup on first run in `cmssw_combine/`)

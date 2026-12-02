@@ -1,5 +1,5 @@
 # =============================================================================
-# Configuration for getTotalEventWeigths.py  (step 07, 07_make_templates.sh)
+# Configuration for getTotalEventWeigths.py  (step 06, 06_make_templates.sh)
 #
 # Maps the ttbar process to the array directories whose TotalEventWeight trees
 # are summed. The resulting eventyields_<CAMPAIGN>_<YEAR>.yaml normalises the

@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # ─────────────────────────────────────────────────────────────────────────
-# 07a_submit_templates_condor.sh
+# 06a_submit_templates_condor.sh
 #
 # Parallelises the slow template-creation step via HTCondor at DESY bird.
-# Replaces the single-machine multiprocessing.Pool in 07_make_templates.sh.
+# Replaces the single-machine multiprocessing.Pool in 06_make_templates.sh.
 #
 # Workflow:
 #   1. Classify BDT ROOT files by key (data, mc, mcjesup, …)
@@ -13,7 +13,7 @@
 #   5. Merge per-job ROOT files with hadd → final template file
 #
 # Usage:
-#   bash 07a_submit_templates_condor.sh
+#   bash 06a_submit_templates_condor.sh
 # ─────────────────────────────────────────────────────────────────────────
 
 # ── LCG environment ──────────────────────────────────────────────────────
@@ -25,7 +25,7 @@ set -u
 PY=/cvmfs/sft.cern.ch/lcg/views/LCG_104/x86_64-el9-gcc13-opt/bin/python3
 
 # ── campaign settings ─────────────────────────────────────────────────────
-# When called from 07_make_templates.sh, JES_SCHEME / PDF_MODE (and BASEDIR_FIT,
+# When called from 06_make_templates.sh, JES_SCHEME / PDF_MODE (and BASEDIR_FIT,
 # INCLUDE_MINOR, MINOR_NORM_YAML) are inherited via the environment.
 CAMPAIGN=Summer24; YEAR=2024; LUMI=109634;
 JES_SCHEME=${JES_SCHEME:-reduced}
@@ -38,7 +38,7 @@ TAGGER_KEY="btagUParTAK4B"
 TAGGER_JSON="metadata/taggers_${CAMPAIGN}.json"
 
 source 000_common.sh
-# Inherit BASEDIR_FIT from 07_make_templates.sh if exported, otherwise default to
+# Inherit BASEDIR_FIT from 06_make_templates.sh if exported, otherwise default to
 # the scored arrays of KINDISC_MODEL (xgboost or nn, see 000_common.sh)
 BASEDIR_FIT="${BASEDIR_FIT:-${BASEDIR_ARRAYS_BDT}/${CAMPAIGN}_${YEAR}_${KINDISC_MODEL}}"
 # OUTPUTDIR / CONDOR_DIR can be overridden via the environment (e.g. for

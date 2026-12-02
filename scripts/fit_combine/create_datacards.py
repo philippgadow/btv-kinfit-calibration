@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 """
-Create CMS Combine datacards and shape files from the RooFit template ROOT file.
+Create CMS Combine datacards and shape files from the template ROOT file (step 06).
 
 For each (WP, pT-slice), produces:
   - A shapes ROOT file with pass/fail histograms for b, nonb (=c+other), data_obs
     and, with --include-minor, the minor (non-ttbar) background
   - A text datacard referencing the shapes and defining the SF_b rate parameter
 
-The fit model mirrors the RooFit approach:
+The fit model:
   - Two categories: pass and fail
   - Two processes: b (signal-like, index 0) and nonb (c+other, index 1), plus an
     optional third fixed process minor (non-ttbar MC, index 2) via --include-minor
@@ -138,8 +138,8 @@ def get_minor(f, status, wp, islice, lumi=1.0):
     Minor backgrounds are nominal-only by construction: they enter the fit as a
     single fixed template whose normalisation relative to ttbar (s_m) is already
     baked in by the template creation step. There is therefore no systematic
-    suffix argument — this mirrors the RooFit fitter, which always reads the
-    nominal minor template even when looping over systematic variations.
+    suffix argument: the nominal minor template is read even when looping over
+    systematic variations.
     """
     return get_hist(f, f'minor_{status}{wp}_slice{islice}', lumi)
 
@@ -539,7 +539,7 @@ def check_template_binning(template_file):
     if stamped_str is None:
         print(f'  WARNING: {template_file} carries no binning stamp (created before '
               f'this check existed). Assuming it matches the configured binning '
-              f'({expected}). Rerun step 07 to add the stamp.')
+              f'({expected}). Rerun step 06 to add the stamp.')
         return
     if stamped_str != expected:
         raise SystemExit(
@@ -547,7 +547,7 @@ def check_template_binning(template_file):
             f'  template file : {stamped_str}\n'
             f'  configured    : {expected}\n'
             f'The slice indices in the histogram names would be misinterpreted. '
-            f'Rebuild the templates (step 07) with the current binning.'
+            f'Rebuild the templates (step 06) with the current binning.'
         )
     print(f'  Binning check OK: {stamped_str}')
 
