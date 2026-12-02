@@ -75,8 +75,8 @@
     FILL2030_FLAG="--fill-20-30-from-30"
   fi
 
-  OUTPUTDIR="output/fit_results/${CAMPAIGN}_${YEAR}${LOWPT_TAG}"
-  SCALEFACTOR_DIR="output/scale_factors/${CAMPAIGN}_${YEAR}${LOWPT_TAG}/${TAGGER_SHORT}_roofit"
+  OUTPUTDIR="output/fit_results/${CAMPAIGN}_${YEAR}${KINDISC_TAG}${LOWPT_TAG}"
+  SCALEFACTOR_DIR="output/scale_factors/${CAMPAIGN}_${YEAR}${KINDISC_TAG}${LOWPT_TAG}/${TAGGER_SHORT}_roofit"
   mkdir -p "$OUTPUTDIR" "$SCALEFACTOR_DIR"
 
   # Clean up compiled artefacts (ignore errors if globs don't match)

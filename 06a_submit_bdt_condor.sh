@@ -10,6 +10,10 @@
 #   2. Write one condor job per file (input → per-sample tmp dir)
 #   3. Submit to HTCondor and wait
 #   4. hadd per-sample tmp outputs → single merged BDT file
+#
+# KINDISC_MODEL (000_common.sh) selects the model: xgboost (default) or nn
+# (ONNX per-jet NN, scripts/nn_onnx/apply_kin_nn.py). Both write 'kindisc' in
+# the same format; the NN goes to its own scored-array and condor directories.
 # ─────────────────────────────────────────────────────────────────────────
 
 set -euo pipefail
@@ -35,10 +39,13 @@ BASEDIR_ARRAYS_DATA="${BASEDIR_ARRAYS}/arrays_sf_ttdilep_kin_data_${CAMPAIGN_MC}
 BASEDIR_ARRAYS_MC="${BASEDIR_ARRAYS}/arrays_sf_ttdilep_kin_MC_${CAMPAIGN_MC}_${YEAR}_sf_ttdilep_kin"
 BASEDIR_ARRAYS_SYST="${BASEDIR_ARRAYS}/arrays_sf_ttdilep_kin_syst_MC_${CAMPAIGN_MC}_${YEAR}_sf_ttdilep_kin"
 BASEDIR_ARRAYS_MINOR="${BASEDIR_ARRAYS}/arrays_sf_ttdilep_kin_minor_MC_${CAMPAIGN_MC}_${YEAR}_sf_ttdilep_kin"
-MODEL_BASE="${BASEDIR_BDT}/${CAMPAIGN_MC}_xgboost${LOWPT_TAG}"
-BASEDIR_FIT="${BASEDIR_ARRAYS_BDT}/${CAMPAIGN_MC}_${YEAR_MC}_xgboost${LOWPT_TAG}"
-CONDOR_DIR="${BASEDIR}/condor_bdt/${CAMPAIGN_MC}_${YEAR_MC}"
-APPLY_SCRIPT="${SCRIPT_DIR}/scripts/bdt_xgboost/apply_kin_bdt.py"
+# APPLY_SCRIPT, APPLY_ARGS, MODEL_BASE and BASEDIR_FIT depend on KINDISC_MODEL
+source "${SCRIPT_DIR}/scripts/nn_onnx/select_kindisc_model.sh"
+# Per-file tmp outputs are reused when they exist, so every model and pT
+# variant needs its own condor dir: otherwise a run would merge files scored by
+# another model (or, for LOWPT, from the nominal arrays). Both tags are empty for
+# the nominal XGBoost chain, whose path is unchanged.
+CONDOR_DIR="${BASEDIR}/condor_bdt/${CAMPAIGN_MC}_${YEAR_MC}${KINDISC_TAG}${LOWPT_TAG}"
 CONDA_ACTIVATE="${CONDA_ACTIVATE:-${USER_HOME}/miniforge3/bin/activate}"
 CONDA_ENV="${CONDA_ENV:-btv_coffea}" # set the enviroment path and name
 FILES_PER_JOB=${FILES_PER_JOB:-10}   # ROOT files processed per condor job
@@ -335,7 +342,7 @@ conda activate "${CONDA_ENV}"
 EXIT_CODE=0
 while IFS= read -r INPUT && IFS= read -r OUTPUT; do
   echo "[\$(date)] \$(hostname): \$(basename "\$INPUT")"
-  python3 "${APPLY_SCRIPT}" "\$INPUT" "\$OUTPUT" --model_base "${MODEL_BASE}" --campaign "${CAMPAIGN_MC}" || EXIT_CODE=\$?
+  python3 "${APPLY_SCRIPT}" "\$INPUT" "\$OUTPUT" ${APPLY_ARGS} || EXIT_CODE=\$?
 done < "\$CONFIG"
 echo "[\$(date)] exit \$EXIT_CODE"
 exit \$EXIT_CODE
@@ -624,8 +631,8 @@ if [[ "${LOWPT}" == "true" && -d "$SS_BASE" ]]; then
   echo "══════════════════════════════════════════════════════════════"
   echo " Step 7 – BDT for the same-sign control region"
   echo "══════════════════════════════════════════════════════════════"
-  SS_OUT_DATA="${BASEDIR}/ss_bdt/data"
-  SS_OUT_MC="${BASEDIR}/ss_bdt/mc"
+  SS_OUT_DATA="${BASEDIR}/ss_bdt${KINDISC_TAG}/data"
+  SS_OUT_MC="${BASEDIR}/ss_bdt${KINDISC_TAG}/mc"
   mkdir -p "$SS_OUT_DATA" "$SS_OUT_MC"
   set +u; source "${CONDA_ACTIVATE}"; conda activate "${CONDA_ENV}"; set -u
   export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 XGBOOST_NTHREAD=1
@@ -652,8 +659,7 @@ if [[ "${LOWPT}" == "true" && -d "$SS_BASE" ]]; then
     # prompt subtraction of the fake estimate.
     tmp="${out}.partial"
     rm -f "$tmp"
-    if python3 "${APPLY_SCRIPT}" "$sdir" "$tmp" \
-         --model_base "${MODEL_BASE}" --campaign "${CAMPAIGN}" >/dev/null 2>&1; then
+    if python3 "${APPLY_SCRIPT}" "$sdir" "$tmp" ${APPLY_ARGS} >/dev/null 2>&1; then
       mv -f "$tmp" "$out"
       echo "    -> $(basename "$out")"
     else

@@ -117,7 +117,10 @@ def buildSFbSummary(inF,title,outDir):
             sfb,sfbStatUnc   = sfbMeasurement[iop][islice]
             sfbSystUnc       = 0#sfbStatUnc**2
             effSystUnc = 0
-            base_systs = {'jes','jer','pileup','mass','tune','hdamp', 'fsrDef', 'isrDef', 'PDFaS', 'PDF', 'aS', 'muR', 'muF'}
+            # Sources written individually to the CSV/JSON. Anything else in systUncs
+            # (e.g. fragmentation/decay) still enters the total up/down, just not by name.
+            base_systs = {'jes','jer','pileup','mass','tune','hdamp', 'fsrDef', 'isrDef', 'PDFaS', 'PDF', 'aS', 'muR', 'muF',
+                          'toppt', 'eleScale', 'eleSmear', 'muScale', 'muResol'}
             
             for syst in effsystUncs[iop][islice]:
                 if len(syst)==0 : continue

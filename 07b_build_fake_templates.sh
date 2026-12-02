@@ -37,9 +37,11 @@ export LOWPT=${LOWPT:-true}
 source 000_common.sh
 
 SS_BASE=${SS_BASE:-${BASEDIR}/arrays_lowpt_samesign}
-SS_BDT_DATA=${SS_BDT_DATA:-${BASEDIR}/ss_bdt/data}
-SS_BDT_MC=${SS_BDT_MC:-${BASEDIR}/ss_bdt/mc}
-OUTFILE=${OUTFILE:-output/fit_results/${CAMPAIGN}_${YEAR}_lowpt/fake_templates_${TAGGER_KEY}.root}
+# Same-sign scores and the output follow KINDISC_MODEL (000_common.sh): the NN
+# chain reads ss_bdt_nn/ and writes to <campaign>_<year>_nn_lowpt/.
+SS_BDT_DATA=${SS_BDT_DATA:-${BASEDIR}/ss_bdt${KINDISC_TAG}/data}
+SS_BDT_MC=${SS_BDT_MC:-${BASEDIR}/ss_bdt${KINDISC_TAG}/mc}
+OUTFILE=${OUTFILE:-output/fit_results/${CAMPAIGN}_${YEAR}${KINDISC_TAG}_lowpt/fake_templates_${TAGGER_KEY}.root}
 
 XSEC_DIR=BTVNanoCommissioning/src/BTVNanoCommissioning/helpers
 LCG_SETUP=/cvmfs/sft.cern.ch/lcg/views/LCG_104/x86_64-el9-gcc13-opt/setup.sh
@@ -91,4 +93,4 @@ echo "════════════════════════�
 )
 echo ""
 echo "  Fake templates: $OUTFILE"
-echo "  Use them with:  FAKE_FILE=$OUTFILE LOWPT=true bash 08_run_fit_combine.sh"
+echo "  Use them with:  FAKE_FILE=$OUTFILE LOWPT=true KINDISC_MODEL=${KINDISC_MODEL} bash 08_run_fit_combine.sh"

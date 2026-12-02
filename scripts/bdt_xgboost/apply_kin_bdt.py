@@ -34,7 +34,8 @@ import argparse
 
 import uproot
 import numpy as np
-import xgboost as xgb
+# xgboost is imported where it is used, so that the I/O in apply_bdt() can be
+# reused without it (scripts/nn_onnx/apply_kin_nn.py).
 
 
 # ── Features (must match training) ──────────────────────────────────────────
@@ -85,6 +86,7 @@ def load_models(model_base, campaign):
             for p in paths:
                 if not os.path.exists(p):
                     continue
+                import xgboost as xgb
                 bst = xgb.Booster()
                 bst.load_model(p)
                 boosters.append(bst)
@@ -214,6 +216,7 @@ def _score_chunk(chunk_data, models, cross_apply):
                 continue
 
             X_group = X_all[mask]
+            import xgboost as xgb
             dmatrix = xgb.DMatrix(X_group, feature_names=FEATURES)
             preds = predict_averaged(models[key], dmatrix)
             kindisc[mask] = preds
@@ -255,7 +258,8 @@ def _resolve_input_files(input_path):
 
 
 def apply_bdt(input_path, output_path, models, cross_apply=True,
-              chunk_size=DEFAULT_CHUNK_SIZE, remap=True):
+              chunk_size=DEFAULT_CHUNK_SIZE, remap=True,
+              score_fn=None, required=None):
     """
     Read input ROOT file(s) in chunks, compute kindisc per jet, write output.
 
@@ -272,7 +276,19 @@ def apply_bdt(input_path, output_path, models, cross_apply=True,
         If True (default), remap XGBoost probabilities [0,1] → [-1,1] via
         ``kindisc = 2*p - 1`` so the output range matches TMVA and the
         fitter's histogram binning (VARSTOFIT = ('kindisc', -1, 1)).
+    score_fn : callable, optional
+        ``score_fn(chunk) -> (kindisc[n_events, n_slots], n_scored)`` with
+        probabilities in [0, 1] and NaN for empty slots. Default: the XGBoost
+        BDT (``_score_chunk`` with *models* / *cross_apply*). Used by
+        ``scripts/nn_onnx/apply_kin_nn.py`` to reuse this I/O for the NN.
+    required : list of str, optional
+        Branches that must be readable in every chunk (default: FEATURES).
     """
+    if score_fn is None:
+        def score_fn(chunk):
+            return _score_chunk(chunk, models, cross_apply)
+    if required is None:
+        required = FEATURES
     input_files = _resolve_input_files(input_path)
     n_files = len(input_files)
 
@@ -360,7 +376,7 @@ def apply_bdt(input_path, output_path, models, cross_apply=True,
                                   file=sys.stderr)
 
                 # Verify required feature branches were read
-                missing = [f for f in FEATURES if f not in chunk]
+                missing = [f for f in required if f not in chunk]
                 if missing:
                     print(f"\n  ERROR: required feature branches missing "
                           f"from {fpath}: {missing}",
@@ -371,7 +387,7 @@ def apply_bdt(input_path, output_path, models, cross_apply=True,
                     sys.exit(1)
 
                 # Score this chunk
-                kindisc, n_scored = _score_chunk(chunk, models, cross_apply)
+                kindisc, n_scored = score_fn(chunk)
                 total_scored += n_scored
 
                 # Remap [0,1] → [-1,1] to match TMVA convention

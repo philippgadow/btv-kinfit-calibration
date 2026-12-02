@@ -56,11 +56,12 @@ else
 fi
 
 source 000_common.sh
-# Inherit BASEDIR_FIT from 07_make_templates.sh if exported, otherwise default to xgboost path
-BASEDIR_FIT="${BASEDIR_FIT:-${BASEDIR_ARRAYS_BDT}/${CAMPAIGN}_${YEAR}_xgboost${LOWPT_TAG}}"
+# Inherit BASEDIR_FIT from 07_make_templates.sh if exported, otherwise default to
+# the scored arrays of KINDISC_MODEL (xgboost or nn, see 000_common.sh)
+BASEDIR_FIT="${BASEDIR_FIT:-${BASEDIR_ARRAYS_BDT}/${CAMPAIGN}_${YEAR}_${KINDISC_MODEL}${LOWPT_TAG}}"
 # OUTPUTDIR / CONDOR_DIR can be overridden via the environment (e.g. for
 # side-by-side validation runs); otherwise default to the per-campaign paths.
-OUTPUTDIR="${OUTPUTDIR:-output/fit_results/${CAMPAIGN}_${YEAR}${LOWPT_TAG}}"
+OUTPUTDIR="${OUTPUTDIR:-output/fit_results/${CAMPAIGN}_${YEAR}${KINDISC_TAG}${LOWPT_TAG}}"
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 WORKER_SCRIPT="${SCRIPT_DIR}/scripts/fit_roofit/template_worker.py"
@@ -68,7 +69,8 @@ WORKER_SCRIPT="${SCRIPT_DIR}/scripts/fit_roofit/template_worker.py"
 # per-job template fragments that step 5 merges with `hadd templates_*.root`.
 # Without the tag, a low-pT run would drop its fragments next to leftover
 # nominal ones and hadd would merge both into a single, silently wrong template.
-CONDOR_DIR="${CONDOR_DIR:-${SCRIPT_DIR}/condor_templates/${CAMPAIGN}_${YEAR}${LOWPT_TAG}}"
+# KINDISC_TAG is essential for the same reason (BDT vs NN fragments).
+CONDOR_DIR="${CONDOR_DIR:-${SCRIPT_DIR}/condor_templates/${CAMPAIGN}_${YEAR}${KINDISC_TAG}${LOWPT_TAG}}"
 
 mkdir -p "$OUTPUTDIR" "$CONDOR_DIR"/{configs,logs,output}
 

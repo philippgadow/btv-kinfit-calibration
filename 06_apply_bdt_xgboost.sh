@@ -3,6 +3,10 @@
 # Apply pre-trained XGBoost BDT models to all ROOT files (data, MC nominal,
 # MC systematics, alternative MC), producing output files with a 'kindisc'
 # branch — the XGBoost equivalent of 06_apply_bdt_tmva.sh.
+#
+# With KINDISC_MODEL=nn (see 000_common.sh, or use 06_apply_nn_onnx.sh) the
+# per-jet NN from kinfit_nn_training (ONNX) fills 'kindisc' instead, in the
+# same format, into "<campaign>_<year>_nn" instead of "..._xgboost".
 
 # ── Config ──────────────────────────────────────────────────────────────────
 # CAMPAIGN=Summer22; YEAR=2022; CAMPAIGN_MC=Summer22; YEAR_MC=2022
@@ -43,12 +47,12 @@ else
 fi
 
 # ── Paths ───────────────────────────────────────────────────────────────────
+# APPLY_SCRIPT, APPLY_ARGS, MODEL_BASE and BASEDIR_FIT depend on KINDISC_MODEL
+source scripts/nn_onnx/select_kindisc_model.sh
 BASEDIR_ARRAYS_DATA="${BASEDIR_ARRAYS}/arrays_sf_ttdilep_kin_data_${CAMPAIGN}_${YEAR}_sf_ttdilep_kin"
 BASEDIR_ARRAYS_MC="${BASEDIR_ARRAYS}/arrays_sf_ttdilep_kin_MC_${CAMPAIGN_MC}_${YEAR_MC}_sf_ttdilep_kin"
 BASEDIR_ARRAYS_SYST="${BASEDIR_ARRAYS}/arrays_sf_ttdilep_kin_syst_MC_${CAMPAIGN_MC}_${YEAR_MC}_sf_ttdilep_kin"
 BASEDIR_ARRAYS_MINOR="${BASEDIR_ARRAYS}/arrays_sf_ttdilep_kin_minor_MC_${CAMPAIGN_MC}_${YEAR_MC}_sf_ttdilep_kin"
-MODEL_BASE="${BASEDIR_BDT}/${CAMPAIGN_MC}_xgboost${LOWPT_TAG}"
-BASEDIR_FIT="${BASEDIR_ARRAYS_BDT}/${CAMPAIGN_MC}_${YEAR_MC}_xgboost${LOWPT_TAG}"
 
 mkdir -p "$BASEDIR_FIT"
 
@@ -75,11 +79,11 @@ apply_bdt() {
     return 1
   fi
 
-  echo "[BDT]  ${INPUT} -> ${FINAL}"
-  python scripts/bdt_xgboost/apply_kin_bdt.py \
+  echo "[${KINDISC_MODEL}]  ${INPUT} -> ${FINAL}"
+  # APPLY_ARGS is unquoted on purpose: it holds several arguments
+  python "${APPLY_SCRIPT}" \
     "$INPUT" "$OUTPUT" \
-    --model_base "$MODEL_BASE" \
-    --campaign "$CAMPAIGN_MC"
+    ${APPLY_ARGS}
 }
 
 # ── Throttle helper ─────────────────────────────────────────────────────────
@@ -227,7 +231,7 @@ else
 fi
 
 echo ""
-echo "====== XGBoost BDT application complete ======"
-echo "  Models: ${MODEL_BASE}/${CAMPAIGN_MC}/"
+echo "====== kindisc application (${KINDISC_MODEL}) complete ======"
+echo "  Models: ${MODEL_BASE}"
 echo "  Output: ${BASEDIR_FIT}/"
 echo "  Files:  $(ls -1 "${BASEDIR_FIT}"/*.root 2>/dev/null | wc -l) ROOT files"

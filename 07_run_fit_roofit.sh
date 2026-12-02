@@ -63,6 +63,11 @@
   # TODO: change path in 000_common.sh
   # This will define BASEDIR_ARRAYS_BDT
   source 000_common.sh
+  if [[ "${KINDISC_MODEL}" != "xgboost" ]]; then
+    echo "ERROR: 07_run_fit_roofit.sh supports only the XGBoost chain (KINDISC_MODEL=xgboost)." >&2
+    echo "       For the NN use: KINDISC_MODEL=nn bash 07_make_templates.sh, then step 08." >&2
+    exit 1
+  fi
 
   # ---------- BDT input path selection ----------
   case "$BDT_BACKEND" in

@@ -73,7 +73,11 @@
   # ---------- Toggle: BDT backend ----------
   #   tmva    -> input arrays in ${BASEDIR_ARRAYS_BDT}/${CAMPAIGN}_${YEAR}
   #   xgboost -> input arrays in ${BASEDIR_ARRAYS_BDT}/${CAMPAIGN}_${YEAR}_xgboost
-  BDT_BACKEND="xgboost"
+  #   nn      -> input arrays in ${BASEDIR_ARRAYS_BDT}/${CAMPAIGN}_${YEAR}_nn
+  # Default: KINDISC_MODEL from 000_common.sh (xgboost unless KINDISC_MODEL=nn).
+  # Select the NN with KINDISC_MODEL=nn, not BDT_BACKEND=nn: KINDISC_MODEL also
+  # tags the outputs here and in steps 07b/08, so the chains cannot mix.
+  BDT_BACKEND="${BDT_BACKEND:-}"
 
   # ---------- Toggle: include minor (non-ttbar) MC backgrounds ----------
   # When true, minor backgrounds (single top, VV, semileptonic ttbar, ...) are
@@ -85,6 +89,13 @@
   # TODO: change path in 000_common.sh
   # This will define BASEDIR_ARRAYS_BDT
   source 000_common.sh
+  BDT_BACKEND="${BDT_BACKEND:-${KINDISC_MODEL}}"
+  if { [[ "$BDT_BACKEND" == "nn" ]] && [[ "$KINDISC_MODEL" != "nn" ]]; } || \
+     { [[ "$BDT_BACKEND" != "nn" ]] && [[ "$KINDISC_MODEL" == "nn" ]]; }; then
+    echo "ERROR: BDT_BACKEND='${BDT_BACKEND}' but KINDISC_MODEL='${KINDISC_MODEL}'." >&2
+    echo "       Select the NN with KINDISC_MODEL=nn only (it also tags the outputs)." >&2
+    exit 1
+  fi
 
   # ---------- BDT input path selection ----------
   case "$BDT_BACKEND" in
@@ -94,14 +105,17 @@
     xgboost)
       BASEDIR_FIT="${BASEDIR_ARRAYS_BDT}/${CAMPAIGN}_${YEAR}_xgboost${LOWPT_TAG}"
       ;;
+    nn)
+      BASEDIR_FIT="${BASEDIR_ARRAYS_BDT}/${CAMPAIGN}_${YEAR}_nn${LOWPT_TAG}"
+      ;;
     *)
-      echo "ERROR: Unsupported BDT_BACKEND='${BDT_BACKEND}'. Use 'tmva' or 'xgboost'." >&2
+      echo "ERROR: Unsupported BDT_BACKEND='${BDT_BACKEND}'. Use 'tmva', 'xgboost' or 'nn'." >&2
       exit 1
       ;;
   esac
   echo ">>> Using BDT backend: ${BDT_BACKEND}"
 
-  OUTPUTDIR="output/fit_results/${CAMPAIGN}_${YEAR}${LOWPT_TAG}"
+  OUTPUTDIR="output/fit_results/${CAMPAIGN}_${YEAR}${KINDISC_TAG}${LOWPT_TAG}"
   # Scale-factor outputs are written by step 08, not here.
   mkdir -p "$BASEDIR_FIT" "$OUTPUTDIR"
 
@@ -206,7 +220,7 @@
     if CAMPAIGN="$CAMPAIGN" YEAR="$YEAR" LUMI="$LUMI" \
        TAGGER_KEY="$TAGGER_KEY" TAGGER_JSON="$TAGGER_JSON" LOWPT=true \
        bash 07b_build_fake_templates.sh; then
-      FAKE_TEMPLATE="output/fit_results/${CAMPAIGN}_${YEAR}_lowpt/fake_templates_${TAGGER_KEY}.root"
+      FAKE_TEMPLATE="output/fit_results/${CAMPAIGN}_${YEAR}${KINDISC_TAG}_lowpt/fake_templates_${TAGGER_KEY}.root"
     else
       echo ">>> [WARN] fake-template build failed; step 08 will run without them"
     fi
@@ -227,7 +241,7 @@
   if [[ -n "$FAKE_TEMPLATE" ]]; then
     echo ""
     echo " To include the fake-lepton background:"
-    echo "   FAKE_FILE=${FAKE_TEMPLATE} LOWPT=true bash 08_run_fit_combine.sh"
+    echo "   FAKE_FILE=${FAKE_TEMPLATE} LOWPT=true KINDISC_MODEL=${KINDISC_MODEL} bash 08_run_fit_combine.sh"
   fi
   echo "============================================"
 )

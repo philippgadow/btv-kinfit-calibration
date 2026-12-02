@@ -84,6 +84,17 @@ else
   LOWPT_TAG=""
 fi
 
+# Kinematic discriminant: XGBoost BDT or NN (KINDISC_MODEL, see 000_common.sh;
+# re-derived here with the same logic because this script does not source it).
+# KINDISC_TAG selects the templates of that chain and tags every output below.
+KINDISC_MODEL=${KINDISC_MODEL:-xgboost}
+export KINDISC_MODEL
+case "${KINDISC_MODEL}" in
+  xgboost) KINDISC_TAG="" ;;
+  nn)      KINDISC_TAG="_nn" ;;
+  *) echo "ERROR: KINDISC_MODEL='${KINDISC_MODEL}' (use 'xgboost' or 'nn')" >&2; exit 1 ;;
+esac
+
 # ---------- Data-driven fake-lepton background (low-pT slices only) ----------
 # Built by 07b_build_fake_templates.sh from the same-sign control region. With
 # LOWPT=true the template written by step 07 is picked up automatically; an
@@ -91,7 +102,7 @@ fi
 # slices carry templates, so all other slices are unaffected either way.
 USE_FAKES=${USE_FAKES:-1}
 if [[ -z "${FAKE_FILE+x}" && "${LOWPT}" == "true" && "$USE_FAKES" -eq 1 ]]; then
-  FAKE_FILE="output/fit_results/${CAMPAIGN}_${YEAR}_lowpt/fake_templates_${TAGGER_KEY}.root"
+  FAKE_FILE="output/fit_results/${CAMPAIGN}_${YEAR}${KINDISC_TAG}_lowpt/fake_templates_${TAGGER_KEY}.root"
   if [[ ! -f "${FAKE_FILE}" ]]; then
     echo ">>> No fake-lepton template found; continuing without it."
     echo "    Build it with: LOWPT=true bash 07b_build_fake_templates.sh"
@@ -124,12 +135,12 @@ fi
 # ============================================================
 SCRIPTDIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # Templates are method-independent and shared with the RooFit flow.
-TEMPLATE_FILE="output/fit_results/${CAMPAIGN}_${YEAR}${LOWPT_TAG}/fit_templates_${TAGGER_KEY}.root"
+TEMPLATE_FILE="output/fit_results/${CAMPAIGN}_${YEAR}${KINDISC_TAG}${LOWPT_TAG}/fit_templates_${TAGGER_KEY}.root"
 # The remaining outputs are Combine-specific and carry the fit VARIANT so that
 # e.g. fixed vs floating non-b runs never overwrite each other.
-DCDIR="output/combine_datacards/${CAMPAIGN}_${YEAR}${LOWPT_TAG}/${TAGGER_KEY}${VARIANT}"
-FITDIR="output/combine_fits/${CAMPAIGN}_${YEAR}${LOWPT_TAG}/${TAGGER_KEY}${VARIANT}"
-SFDIR="output/scale_factors/${CAMPAIGN}_${YEAR}${LOWPT_TAG}/${TAGGER_SHORT}_combine${VARIANT}"
+DCDIR="output/combine_datacards/${CAMPAIGN}_${YEAR}${KINDISC_TAG}${LOWPT_TAG}/${TAGGER_KEY}${VARIANT}"
+FITDIR="output/combine_fits/${CAMPAIGN}_${YEAR}${KINDISC_TAG}${LOWPT_TAG}/${TAGGER_KEY}${VARIANT}"
+SFDIR="output/scale_factors/${CAMPAIGN}_${YEAR}${KINDISC_TAG}${LOWPT_TAG}/${TAGGER_SHORT}_combine${VARIANT}"
 
 # ============================================================
 # Environment: CMSSW + Combine

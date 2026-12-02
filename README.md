@@ -244,6 +244,33 @@ every minor sample found under `nominal/<SAMPLE>/` (single top, WW/WZ/ZZ, semile
 tt̄, …) and write `<SAMPLE>_BDT.root` into the fit-input directory. These are used as
 fixed background templates in step 07 when `INCLUDE_MINOR` is enabled.
 
+#### Alternative: per-jet NN instead of the BDT (`KINDISC_MODEL=nn`)
+
+`kindisc` can instead be filled by the per-jet b-vs-non-b NN from
+[`kinfit_nn_training`](../kinfit_nn_training), exported to ONNX. It uses the same step-03 arrays
+(they carry the NN inputs `jetphi`, `jetmass`, `lep_*`, `met_*` next to the BDT features), and it
+writes the same output format to `arrays_bdt/<CAMPAIGN>_<YEAR>_nn[_lowpt]/`:
+
+```bash
+# export the model(s) with the standardisation included
+python ../kinfit_nn_training/export_onnx.py runs/<split0>/best.pt model_split0.onnx
+python ../kinfit_nn_training/export_onnx.py runs/<split1>/best.pt model_split1.onnx
+
+bash 06_apply_nn_onnx.sh                      # HTCondor by default, like the BDT
+KINDISC_MODEL=nn bash 07_make_templates.sh
+KINDISC_MODEL=nn bash 08_run_fit_combine.sh
+```
+
+With `model_split0.onnx` and `model_split1.onnx` present, every event is scored by the model
+trained on the other `event_number` parity. With a single `model.onnx`, all events are scored by
+that model, and a warning is printed (its training events are scored too). Other files can be selected
+with `NN_MODEL="a.onnx [b.onnx]"`. A model exported without the standardisation is refused
+unless `NN_SCALER=<scaler.json>` is given (`export_onnx.py ... --scaler-only`).
+
+`KINDISC_MODEL` (defined in `000_common.sh`, default `xgboost`) tags every output of steps 06–08
+with `_nn` (scored arrays, condor dirs, same-sign scores, templates, datacards, fits, SFs), so
+the NN chain never overwrites the BDT chain. Use the same setting for all of 06–08, like `LOWPT`.
+
 **Note:** The Summer24 array output of this step (as of 07.10.2025, without lepton corrections) has been replicated at
 
 ```bash
@@ -306,11 +333,13 @@ TAGGER_KEY="btagUParTAK4CvL_CvB"; ...   ← active
 
 #### BDT arrays path
 
-The BDT arrays path is selected by uncommenting one line in the path toggle block:
+The scored arrays are selected by `BDT_BACKEND` in `07_make_templates.sh`, which defaults to
+`KINDISC_MODEL` from `000_common.sh`:
 
 ```bash
-#  BASEDIR_FIT="${BASEDIR_ARRAYS_BDT}/${CAMPAIGN}_${YEAR}"           # TMVA BDT
-BASEDIR_FIT="${BASEDIR_ARRAYS_BDT}/${CAMPAIGN}_${YEAR}_xgboost" # XGBoost BDT
+#  tmva    -> ${BASEDIR_ARRAYS_BDT}/${CAMPAIGN}_${YEAR}
+#  xgboost -> ${BASEDIR_ARRAYS_BDT}/${CAMPAIGN}_${YEAR}_xgboost   (default)
+#  nn      -> ${BASEDIR_ARRAYS_BDT}/${CAMPAIGN}_${YEAR}_nn        (KINDISC_MODEL=nn)
 ```
 
 This setting is automatically propagated to the HTCondor template creation script.

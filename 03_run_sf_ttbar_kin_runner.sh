@@ -71,6 +71,7 @@ if [[ "${LOWPT}" == "true" ]]; then
 else
     SELECTION_MODIFIER=""       # default, jets from 30 GeV
 fi
+
 echo ">>> LOWPT=${LOWPT}  ->  selectionModifier='${SELECTION_MODIFIER}'"
 
 # ---------------- Same-sign control region (low-pT only) ----------------
@@ -122,10 +123,14 @@ fi
 
 cd BTVNanoCommissioning
 
+# The arrays also carry the raw inputs of the per-jet NN (kinfit_nn_training):
+# jetphi/jetmass (next to jetpt/jeteta), lep_{pt,eta,phi,mass,pdgId,charge}
+# (2 leptons, leading pT first) and met_pt/met_phi. One production serves both
+# the BDT (06_apply_bdt_xgboost.sh) and the NN (06_apply_nn_onnx.sh).
 # When producing the inputs for the BDT training and the final fit, we need to run the main MC and data samples, plus the alternative systematic MC samples (ttbar variations). The minor MC backgrounds (single top, diboson, semileptonic ttbar) are optional, but can be included in the data/MC comparison plots and in the fit if desired. Only the nominal main ttbar sample is used for the BDT training. Therefore, the default configuration is to run data, the main MC (just ttbar) and the alternative systematic MC samples. The minor MC backgrounds are optional and can be run by setting RUN_MINOR_MC=1 below.
 
 # DATA
-RUN_DATA=1
+RUN_DATA=0
 if [ $RUN_DATA -eq 1 ]; then
     python runner.py --wf $WORKFLOW \
         --json metadata/${DATA_CAMPAIGN}/data_${DATA_CAMPAIGN}_${DATA_YEAR}_sf_ttdilep_kin.json  --campaign ${DATA_CAMPAIGN} --year ${DATA_YEAR} \
@@ -141,14 +146,14 @@ RUN_MC=1
 if [ $RUN_MC -eq 1 ]; then
     python runner.py --wf $WORKFLOW \
         --json metadata/${MC_CAMPAIGN}/MC_${MC_CAMPAIGN}_${MC_YEAR}_sf_ttdilep_kin.json  --campaign ${MC_CAMPAIGN} --year ${MC_YEAR} \
-        --isSyst=JEC_reduced --voms=${GRID_PROXY} --skipbadfiles --executor=${EXECUTOR} \
+        --isSyst=False --voms=${GRID_PROXY} --skipbadfiles --executor=${EXECUTOR} \
         --workers=1 --scaleout=${NJOBS} --memory=${DASK_MEMORY} --disk=${DASK_DISK} --isArray \
         --ttbar-reweights full \
         --chunk=${CHUNK_MC} --retries=${RETRIES} --fsize=${FSIZE} --index=0,0 --skip-structure-validation --skipbadfiles --selectionModifier="${SELECTION_MODIFIER}"
 fi
 
 # MINOR MC
-RUN_MINOR_MC=1
+RUN_MINOR_MC=0
 if [ $RUN_MINOR_MC -eq 1 ]; then
     python runner.py --wf $WORKFLOW \
         --json metadata/${MC_CAMPAIGN}/minor_MC_${MC_CAMPAIGN}_${MC_YEAR}_sf_ttdilep_kin.json  --campaign ${MC_CAMPAIGN} --year ${MC_YEAR} \
@@ -157,7 +162,7 @@ if [ $RUN_MINOR_MC -eq 1 ]; then
 fi
 
 # SYST MC (alternative samples)
-RUN_SYST_MC=1
+RUN_SYST_MC=0
 if [ $RUN_SYST_MC -eq 1 ]; then 
     python runner.py --wf $WORKFLOW \
         --json metadata/${MC_CAMPAIGN}/syst_MC_${MC_CAMPAIGN}_${MC_YEAR}_sf_ttdilep_kin.json  --campaign ${MC_CAMPAIGN} --year ${MC_YEAR} \
