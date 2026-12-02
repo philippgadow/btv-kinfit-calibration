@@ -29,14 +29,15 @@ fi
 # Step 05 has one script per model, each writing its own scored arrays:
 #   05_apply_bdt_xgboost.sh -> "<campaign>_<year>_xgboost"
 #   05_apply_nn_onnx.sh     -> "<campaign>_<year>_nn"
-# KINDISC_MODEL selects which of the two steps 06 and 07 read. KINDISC_TAG
-# ("" or "_nn") suffixes their outputs (templates, datacards, fits, SFs), so the
-# NN chain never overwrites the BDT chain. The step-07 Combine scripts do not
+# KINDISC_MODEL selects which of the two steps 06, 07 and 08 read. KINDISC_TAG
+# ("" or "_nn") suffixes their outputs (templates, plots, datacards, fits, SFs), so the
+# NN chain never overwrites the BDT chain. The step-08 Combine scripts do not
 # source this file and re-derive KINDISC_TAG locally with the same logic.
 #
 # Usage:  bash 05_apply_nn_onnx.sh
 #         KINDISC_MODEL=nn bash 06_make_templates.sh
-#         KINDISC_MODEL=nn bash 07_run_fit_combine.sh
+#         KINDISC_MODEL=nn bash 07_plot_templates.sh
+#         KINDISC_MODEL=nn bash 08_run_fit_combine.sh
 KINDISC_MODEL=${KINDISC_MODEL:-xgboost}
 case "${KINDISC_MODEL}" in
     xgboost) KINDISC_TAG="" ;;

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# 07_run_fit_combine.sh — b-tagging SF measurement with CMS Combine
+# 08_run_fit_combine.sh — b-tagging SF measurement with CMS Combine
 #
 # Fits the templates of step 06 with CMS Combine (HiggsAnalysis/CombinedLimit).
 #
@@ -152,7 +152,7 @@ if $USE_HTCONDOR; then
       TAGGER_BASE TAGGER_JSON TAGGER_WPS_STR INCLUDE_MINOR RAILED_SYST RAILED_SYST_DIR \
       HDAMP_SOURCE PDF_MODE JES_SCHEME RUN_DIAGNOSTICS FLOAT_NONB
   setup_combine  # ensure CMSSW is built before submitting
-  bash "${SCRIPTDIR}/07a_submit_combine_condor.sh"
+  bash "${SCRIPTDIR}/08a_submit_combine_condor.sh"
   exit $?
 fi
 

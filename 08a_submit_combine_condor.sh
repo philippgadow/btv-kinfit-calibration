@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # ─────────────────────────────────────────────────────────────────────────
-# 07a_submit_combine_condor.sh
+# 08a_submit_combine_condor.sh
 #
 # Parallelises the CMS Combine fit step via HTCondor — one job per
 # (WP, pT-slice) bin (35 bins total for NWP=5, 7 slices).
@@ -18,7 +18,7 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
-# ── Config (inherited from 07_run_fit_combine.sh or set defaults) ─────────
+# ── Config (inherited from 08_run_fit_combine.sh or set defaults) ─────────
 CAMPAIGN=Summer24
 YEAR=2024
 LUMI=${LUMI:-109634}
@@ -117,7 +117,7 @@ echo " Step 2 – Verify CMSSW + Combine setup"
 echo "══════════════════════════════════════════════════════════════"
 if [[ ! -d "${CMSSW_AREA}/src/HiggsAnalysis/CombinedLimit" ]]; then
   echo "ERROR: Combine not found in ${CMSSW_AREA}"
-  echo "Run 07_run_fit_combine.sh once (its setup_combine builds CMSSW) first."
+  echo "Run 08_run_fit_combine.sh once (its setup_combine builds CMSSW) first."
   exit 1
 fi
 echo "  ✓ CMSSW area: ${CMSSW_AREA}"

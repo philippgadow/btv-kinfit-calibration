@@ -6,7 +6,7 @@ using CMS Combine.
 ## Scripts
 
 Listed in the order they run in the pipeline. All are driven by
-`07_run_fit_combine.sh` (and its HTCondor variant `07a_submit_combine_condor.sh`).
+`08_run_fit_combine.sh` (and its HTCondor variant `08a_submit_combine_condor.sh`).
 
 | Script | Purpose |
 |---|---|
@@ -89,13 +89,13 @@ are silently wrong; the existing `py-nominal vs stored` warning is the tripwire.
 
 ```bash
 bash 06_make_templates.sh    # once: build the templates (step 06)
-bash 07_run_fit_combine.sh   # then: fit them with Combine (step 07)
+bash 08_run_fit_combine.sh   # then: fit them with Combine (step 08)
 ```
 
 Campaign, tagger and options (`HDAMP_SOURCE`, `PDF_MODE`, `JES_SCHEME`,
 `RUN_DIAGNOSTICS`, `USE_HTCONDOR`, `FLOAT_NONB`, `INCLUDE_MINOR`) are set at the top
 of the driver script. By default `USE_HTCONDOR=true`, so the fit step is delegated to
-`07a_submit_combine_condor.sh` (one job per WP × pT bin).
+`08a_submit_combine_condor.sh` (one job per WP × pT bin).
 
 The Combine-specific outputs (datacards, fits, condor jobs and scale factors)
 are written under `output/.../<TAGGER>[_floatnonb][_minor]`, i.e. `FLOAT_NONB=true`

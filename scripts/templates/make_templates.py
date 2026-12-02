@@ -6,10 +6,10 @@ systematic) from the BDT/NN-scored arrays and writes
 
     <outDir>/fit_templates_<TAGGER>.root
 
-which the Combine fit (step 07, scripts/fit_combine/create_datacards.py) reads.
+which the Combine fit (step 08, scripts/fit_combine/create_datacards.py) reads.
 
 All systematics options (``--pdf-mode``, ``--hdamp-source``, ``--jes-scheme``)
-must match those used in step 07 — they determine which histograms are written
+must match those used in step 08 — they determine which histograms are written
 here and which are read back there.
 
 Example:

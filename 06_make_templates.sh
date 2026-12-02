@@ -2,18 +2,19 @@
 #
 # 06_make_templates.sh — create the fit templates (step 06)
 #
-# Produces the single, fit-method-independent input for step 07:
+# Produces the input of the data/MC plots (step 07) and of the fit (step 08):
 #
 #   output/fit_results/<CAMPAIGN>_<YEAR>/fit_templates_<TAGGER_KEY>.root
 #
 # It counts event yields, optionally computes the minor-background
 # normalisation, and fills the pass/fail histograms (serially or via HTCondor).
-# No fit is run here; afterwards run the Combine fit:
+# No fit is run here; afterwards plot the templates and run the Combine fit:
 #
-#   bash 07_run_fit_combine.sh
+#   bash 07_plot_templates.sh
+#   bash 08_run_fit_combine.sh
 #
 # The systematics options below (JES_SCHEME, PDF_MODE, INCLUDE_MINOR) decide
-# which histograms are written, so the step-07 script must be configured to
+# which histograms are written, so the step-08 script must be configured to
 # match. KINDISC_MODEL=nn uses the NN-scored arrays (see 000_common.sh).
 
 # Everything that needs LCG, ROOT, and the CVMFS Python runs in a subshell
@@ -66,7 +67,7 @@
   echo ">>> kindisc model: ${KINDISC_MODEL}  (scored arrays: ${BASEDIR_FIT})"
 
   OUTPUTDIR="output/fit_results/${CAMPAIGN}_${YEAR}${KINDISC_TAG}"
-  # Scale-factor outputs are written by step 07, not here.
+  # Scale-factor outputs are written by step 08, not here.
   mkdir -p "$BASEDIR_FIT" "$OUTPUTDIR"
 
   # Clean up compiled artefacts (ignore errors if globs don't match)
@@ -156,7 +157,8 @@
   echo " Templates ready:"
   echo "   ${TEMPLATE_FILE}"
   echo ""
-  echo " Next: KINDISC_MODEL=${KINDISC_MODEL} bash 07_run_fit_combine.sh"
+  echo " Next: KINDISC_MODEL=${KINDISC_MODEL} bash 07_plot_templates.sh   (data/MC plots)"
+  echo "       KINDISC_MODEL=${KINDISC_MODEL} bash 08_run_fit_combine.sh  (fit)"
   echo " Keep PDF_MODE / JES_SCHEME / INCLUDE_MINOR consistent with this run."
   echo "============================================"
 )

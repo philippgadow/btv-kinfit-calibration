@@ -53,7 +53,8 @@ called automatically and do not need to be run by hand.
 | 05 | `05_apply_bdt_xgboost.sh` (+`05a`) | add `kindisc` to all samples | `arrays_bdt/Summer24_2024_xgboost/` |
 | 05 | `05_apply_nn_onnx.sh` (+`05a`) | same, with the NN instead of the BDT | `arrays_bdt/Summer24_2024_nn/` |
 | 06 | `06_make_templates.sh` (+`06a`) | fill pass/fail `kindisc` templates | `output/fit_results/Summer24_2024/` |
-| 07 | `07_run_fit_combine.sh` (+`07a`) | Combine fit, SF tables, POG JSON, plots | `output/scale_factors/Summer24_2024/` |
+| 07 | `07_plot_templates.sh` | data/MC plots of `kindisc` (pre-fit) | `output/plots/kindisc_datamc/` |
+| 08 | `08_run_fit_combine.sh` (+`08a`) | Combine fit, SF tables, POG JSON, plots | `output/scale_factors/Summer24_2024/` |
 
 `arrays/`, `arrays_bdt/` and `bdt/` are relative to `BASEDIR`, which is set in
 `000_common.sh`: `/data/dust/user/$USER/btv/phys_btag/sfb-ttkinfit` at DESY. `output/`
@@ -67,7 +68,8 @@ bash 03_plot_sf_ttbar_kin.sh          # TEST=1 to plot the step-01 output
 bash 04_train_bdt_xgboost.sh
 bash 05_apply_bdt_xgboost.sh
 bash 06_make_templates.sh
-bash 07_run_fit_combine.sh
+bash 07_plot_templates.sh
+bash 08_run_fit_combine.sh
 ```
 
 ### 01. Local test
@@ -136,14 +138,15 @@ python ../kinfit_nn_training/export_onnx.py runs/<split1>/best.pt model_split1.o
 
 bash 05_apply_nn_onnx.sh
 KINDISC_MODEL=nn bash 06_make_templates.sh
-KINDISC_MODEL=nn bash 07_run_fit_combine.sh
+KINDISC_MODEL=nn bash 07_plot_templates.sh
+KINDISC_MODEL=nn bash 08_run_fit_combine.sh
 ```
 
 With `model_split0.onnx` and `model_split1.onnx` in this directory, each event is scored by
 the model trained on the other parity. With a single `model.onnx`, all events are scored by
 it, and a warning is printed. `NN_MODEL="a.onnx [b.onnx]"` selects other files.
 
-The NN scores go to `arrays_bdt/Summer24_2024_nn/`. For steps 06 and 07, `KINDISC_MODEL=nn`
+The NN scores go to `arrays_bdt/Summer24_2024_nn/`. For steps 06–08, `KINDISC_MODEL=nn`
 (default `xgboost`, defined in `000_common.sh`) selects those arrays and adds `_nn` to every
 output, so the NN chain never overwrites the BDT chain.
 
@@ -170,7 +173,27 @@ Options at the top of the script:
 The event-weight sums needed for the normalisation are read from the directories in
 `my_config.yaml`. Its paths use `${BASEDIR_ARRAYS}`, so they follow the user running the step.
 
-### 07. Combine fit
+### 07. Data/MC plots of the discriminant
+
+Draws the templates of step 06 before the fit (`scripts/templates/plot_templates.py`):
+
+- `kindisc_inclusive_slice<i>`: all selected jets in pT slice *i*, no b-tagging requirement
+- `kindisc_<WP>_slice<i>`: jets that pass (left) and fail (right) the working point. The x axis
+  shows the discriminant in three blocks for events with 2, 3 and ≥ 4 jets, exactly as it
+  enters the fit.
+
+The MC is stacked by jet flavour (b, c, light) plus the minor backgrounds. As in the fit, the total
+MC is normalised to data with one factor per working point and pT slice, common to pass and fail.
+The pass/fail split therefore shows the simulation's prediction, which the fit corrects with SF_b.
+
+The hatched band shows the shape systematics. Each variation of the total MC is normalised to the
+nominal total, the larger of up/down is taken, and the systematics are added in quadrature. The band
+is dominated by the hdamp, top-mass and tune variations.
+
+Output goes to `output/plots/kindisc_datamc/Summer24_2024[_nn]/`: one PNG per plot and one multi-page
+PDF per working point. It takes a few minutes. Use `KINDISC_MODEL=nn` for the NN templates.
+
+### 08. Combine fit
 
 Builds one datacard per working point × pT slice (`scripts/fit_combine/create_datacards.py`).
 It fits SF_b with Combine (on HTCondor by default) and collects the results. It then writes:
@@ -207,7 +230,7 @@ metadata/                Summer24 sample lists, test files, tagger working point
 my_config.yaml           directories for the event-weight sums (step 06)
 scripts/bdt_xgboost/     BDT training, evaluation, application
 scripts/nn_onnx/         NN (ONNX) application and model selection
-scripts/templates/       template creation (serial and HTCondor worker)
+scripts/templates/       template creation (serial and HTCondor worker), data/MC plots
 scripts/fit_combine/     datacards, Combine fit, result harvesting, post-fit plots
 scripts/sf_export/       SF summary, POG JSON, SF plots
 scripts/sfb_binning.py   pT slice binning shared by all stages

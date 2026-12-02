@@ -2,7 +2,7 @@
 
 ``prepareTemplates`` fills the pass/fail histograms per working point, pT slice,
 flavour and systematic, and writes ``<outDir>/fit_templates_<TAGGER>.root``,
-which the Combine fit (step 07, scripts/fit_combine) reads.
+which the Combine fit (step 08, scripts/fit_combine) reads.
 
 Entry points: ``make_templates.py`` (serial / multiprocessing) and
 ``template_worker.py`` (one HTCondor job). The systematics configuration lives
@@ -947,7 +947,7 @@ def build_parser(description="Process tagging analysis options.", need_lumi=True
 
     The systematics options (``--pdf-mode``, ``--hdamp-source``,
     ``--jes-scheme``, ``--sliceVar``) must match the ones the Combine datacards
-    (step 07) are built with: they decide which histograms are written.
+    (step 08) are built with: they decide which histograms are written.
     """
     parser = argparse.ArgumentParser(description=description)
     parser.add_argument('-t', '--taggers', help='json with list of taggers', 

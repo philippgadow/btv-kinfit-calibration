@@ -4,7 +4,7 @@
 # as branch 'kindisc' to every sample (data, nominal ttbar, its systematic
 # variations, the alternative ttbar samples and the minor backgrounds).
 # This is the alternative to 05_apply_bdt_xgboost.sh; the output has the same
-# format, so steps 06 and 07 work unchanged.
+# format, so steps 06–08 work unchanged.
 #
 #   input   the step-02 arrays (they carry the NN inputs jetphi, jetmass,
 #           lep_*, met_*)
@@ -23,7 +23,8 @@
 #
 # Then run the next steps with the same switch:
 #   KINDISC_MODEL=nn bash 06_make_templates.sh
-#   KINDISC_MODEL=nn bash 07_run_fit_combine.sh
+#   KINDISC_MODEL=nn bash 07_plot_templates.sh
+#   KINDISC_MODEL=nn bash 08_run_fit_combine.sh
 #
 # Usage:  bash 05_apply_nn_onnx.sh                          (HTCondor)
 #         USE_HTCONDOR=false NJOBS=4 bash 05_apply_nn_onnx.sh   (local)

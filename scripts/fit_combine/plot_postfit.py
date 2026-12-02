@@ -181,7 +181,7 @@ def main():
     if not found:
         raise SystemExit(
             f'ERROR: no fitDiagnostics*.root under {args.fitdir}.\n'
-            '       Rerun step 07 with RUN_DIAGNOSTICS=true.')
+            '       Rerun step 08 with RUN_DIAGNOSTICS=true.')
     made = 0
     for path in sorted(found):
         m = re.search(r'wp(\d+)_slice(\d+)', path)
