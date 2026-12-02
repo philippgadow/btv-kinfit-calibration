@@ -51,7 +51,7 @@ called automatically and do not need to be run by hand.
 | 03 | `03_plot_sf_ttbar_kin.sh` | data/MC plots of the input variables | `output/plots/` |
 | 04 | `04_train_bdt_xgboost.sh` | train the XGBoost BDT on tt̄ MC | `bdt/Summer24_xgboost/` |
 | 05 | `05_apply_bdt_xgboost.sh` (+`05a`) | add `kindisc` to all samples | `arrays_bdt/Summer24_2024_xgboost/` |
-| 05 | `05_apply_nn_onnx.sh` | same, with the NN instead of the BDT | `arrays_bdt/Summer24_2024_nn/` |
+| 05 | `05_apply_nn_onnx.sh` (+`05a`) | same, with the NN instead of the BDT | `arrays_bdt/Summer24_2024_nn/` |
 | 06 | `06_make_templates.sh` (+`06a`) | fill pass/fail `kindisc` templates | `output/fit_results/Summer24_2024/` |
 | 07 | `07_run_fit_combine.sh` (+`07a`) | Combine fit, SF tables, POG JSON, plots | `output/scale_factors/Summer24_2024/` |
 
@@ -120,10 +120,11 @@ plots are written next to the models. Extra options are passed through, e.g.
 
 Adds the `kindisc` branch (in [-1, 1]) to every sample: data, nominal tt̄, its
 JES/JER/UES/lepton variations, the alternative tt̄ samples and, if present, the minor
-backgrounds. By default this runs as HTCondor jobs (`05a_submit_bdt_condor.sh`);
-`USE_HTCONDOR=false NJOBS=4` runs locally.
+backgrounds. There is one script per model: `05_apply_bdt_xgboost.sh` (BDT) and
+`05_apply_nn_onnx.sh` (NN, below). Both run as HTCondor jobs by default, through the shared,
+model-agnostic `05a_submit_kindisc_condor.sh`; `USE_HTCONDOR=false NJOBS=4` runs locally.
 
-#### NN instead of the BDT (`KINDISC_MODEL=nn`)
+#### NN instead of the BDT (`05_apply_nn_onnx.sh`)
 
 `kindisc` can instead come from the per-jet NN of
 [`kinfit_nn_training`](../kinfit_nn_training), exported to ONNX **with the input
@@ -142,9 +143,9 @@ With `model_split0.onnx` and `model_split1.onnx` in this directory, each event i
 the model trained on the other parity. With a single `model.onnx`, all events are scored by
 it, and a warning is printed. `NN_MODEL="a.onnx [b.onnx]"` selects other files.
 
-`KINDISC_MODEL` (default `xgboost`, defined in `000_common.sh`) adds `_nn` to every output of
-steps 05–07, so the NN chain never overwrites the BDT chain. Use the same value in all
-three steps.
+The NN scores go to `arrays_bdt/Summer24_2024_nn/`. For steps 06 and 07, `KINDISC_MODEL=nn`
+(default `xgboost`, defined in `000_common.sh`) selects those arrays and adds `_nn` to every
+output, so the NN chain never overwrites the BDT chain.
 
 ### 06. Templates
 

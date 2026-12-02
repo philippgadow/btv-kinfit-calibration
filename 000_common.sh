@@ -26,19 +26,17 @@ if [[ $(hostname) == *"desy"* ]]; then
 fi
 
 # ── Kinematic discriminant: XGBoost BDT or per-jet NN ───────────────────────
-# KINDISC_MODEL selects which model fills 'kindisc' in step 05 and which scored
-# arrays steps 06/07 read:
-#   xgboost (default) -> 05_apply_bdt_xgboost.sh, scored arrays "..._xgboost"
-#   nn                -> 05_apply_nn_onnx.sh (ONNX model from kinfit_nn_training),
-#                        scored arrays "..._nn"
-# KINDISC_TAG ("" or "_nn") suffixes every output of steps 05-07 (scored arrays,
-# templates, datacards, fits, SFs), so the NN chain never overwrites the BDT
-# chain. Both use the same step-02 arrays. This is the only place it is
-# defined; the step-07 Combine scripts re-derive KINDISC_TAG locally with the
-# same logic.
+# Step 05 has one script per model, each writing its own scored arrays:
+#   05_apply_bdt_xgboost.sh -> "<campaign>_<year>_xgboost"
+#   05_apply_nn_onnx.sh     -> "<campaign>_<year>_nn"
+# KINDISC_MODEL selects which of the two steps 06 and 07 read. KINDISC_TAG
+# ("" or "_nn") suffixes their outputs (templates, datacards, fits, SFs), so the
+# NN chain never overwrites the BDT chain. The step-07 Combine scripts do not
+# source this file and re-derive KINDISC_TAG locally with the same logic.
 #
-# Usage:  KINDISC_MODEL=nn bash 05_apply_nn_onnx.sh
-#         KINDISC_MODEL=nn bash 06_make_templates.sh   ... and step 07
+# Usage:  bash 05_apply_nn_onnx.sh
+#         KINDISC_MODEL=nn bash 06_make_templates.sh
+#         KINDISC_MODEL=nn bash 07_run_fit_combine.sh
 KINDISC_MODEL=${KINDISC_MODEL:-xgboost}
 case "${KINDISC_MODEL}" in
     xgboost) KINDISC_TAG="" ;;

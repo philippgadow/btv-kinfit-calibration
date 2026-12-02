@@ -1,19 +1,25 @@
 #!/usr/bin/env bash
 # ─────────────────────────────────────────────────────────────────────────
-# 05a_submit_bdt_condor.sh
+# 05a_submit_kindisc_condor.sh
 #
-# Parallelises the BDT application step via HTCondor — one job per
-# individual ROOT file, so all files run truly in parallel.
+# HTCondor back-end of step 05. Not run by hand: it is called by
+#   05_apply_bdt_xgboost.sh   (XGBoost BDT)
+#   05_apply_nn_onnx.sh       (per-jet NN, ONNX)
+# with USE_HTCONDOR=true. It does not know which model it runs; the caller
+# passes everything model-specific through these environment variables:
+#
+#   APPLY_SCRIPT  python script called as  APPLY_SCRIPT INPUT OUTPUT APPLY_ARGS
+#   APPLY_ARGS    model arguments of that script
+#   MODEL_LABEL   short name for the log output ("xgboost", "nn")
+#   BASEDIR_FIT   where the merged <sample>_BDT.root files are written
+#   CONDOR_DIR    job configs, logs and per-file outputs. Per-file outputs are
+#                 reused when they exist, so every model needs its own dir.
 #
 # Workflow:
 #   1. Enumerate all individual UUID ROOT files across all samples
-#   2. Write one condor job per file (input → per-sample tmp dir)
+#   2. Write one condor job per FILES_PER_JOB files (input → per-sample tmp dir)
 #   3. Submit to HTCondor and wait
-#   4. hadd per-sample tmp outputs → single merged BDT file
-#
-# KINDISC_MODEL (000_common.sh) selects the model: xgboost (default) or nn
-# (ONNX per-jet NN, scripts/nn_onnx/apply_kin_nn.py). Both write 'kindisc' in
-# the same format; the NN goes to its own scored-array and condor directories.
+#   4. hadd per-sample tmp outputs → single merged file with 'kindisc'
 # ─────────────────────────────────────────────────────────────────────────
 
 set -euo pipefail
@@ -33,12 +39,17 @@ BASEDIR_ARRAYS_DATA="${BASEDIR_ARRAYS}/arrays_sf_ttdilep_kin_data_${CAMPAIGN}_${
 BASEDIR_ARRAYS_MC="${BASEDIR_ARRAYS}/arrays_sf_ttdilep_kin_MC_${CAMPAIGN}_${YEAR}_sf_ttdilep_kin"
 BASEDIR_ARRAYS_SYST="${BASEDIR_ARRAYS}/arrays_sf_ttdilep_kin_syst_MC_${CAMPAIGN}_${YEAR}_sf_ttdilep_kin"
 BASEDIR_ARRAYS_MINOR="${BASEDIR_ARRAYS}/arrays_sf_ttdilep_kin_minor_MC_${CAMPAIGN}_${YEAR}_sf_ttdilep_kin"
-# APPLY_SCRIPT, APPLY_ARGS, MODEL_BASE and BASEDIR_FIT depend on KINDISC_MODEL
-source "${SCRIPT_DIR}/scripts/nn_onnx/select_kindisc_model.sh"
-# Per-file tmp outputs are reused when they exist, so every model needs its own
-# condor dir: otherwise a run would merge files scored by another model.
-# KINDISC_TAG is empty for the XGBoost chain.
-CONDOR_DIR="${BASEDIR}/condor_bdt/${CAMPAIGN}_${YEAR}${KINDISC_TAG}"
+
+# Model-specific settings, provided by the calling 05_apply_*.sh script
+for _var in APPLY_SCRIPT APPLY_ARGS MODEL_LABEL BASEDIR_FIT CONDOR_DIR; do
+  if [[ -z "${!_var:-}" ]]; then
+    echo "ERROR: ${_var} is not set. Run 05_apply_bdt_xgboost.sh or 05_apply_nn_onnx.sh instead." >&2
+    exit 1
+  fi
+done
+echo ">>> model:         ${MODEL_LABEL}  (${APPLY_SCRIPT##*/} ${APPLY_ARGS})"
+echo ">>> scored arrays: ${BASEDIR_FIT}"
+echo ">>> condor dir:    ${CONDOR_DIR}"
 # conda used inside the jobs: MINIFORGE if set, else ~/miniforge3, else the one on dust
 if [[ -z "${MINIFORGE:-}" ]]; then
   if [[ -d "${USER_HOME}/miniforge3" ]]; then
@@ -301,7 +312,7 @@ echo "════════════════════════�
 echo " Step 2 – Write HTCondor submit files"
 echo "══════════════════════════════════════════════════════════════"
 
-cat > "$CONDOR_DIR/wrapper_bdt.sh" <<WEOF
+cat > "$CONDOR_DIR/wrapper_kindisc.sh" <<WEOF
 #!/bin/bash
 USER_ID="\${USER:?USER is not set}"
 export HOME="/afs/desy.de/user/\${USER_ID:0:1}/\${USER_ID}"
@@ -326,11 +337,11 @@ done < "\$CONFIG"
 echo "[\$(date)] exit \$EXIT_CODE"
 exit \$EXIT_CODE
 WEOF
-chmod +x "$CONDOR_DIR/wrapper_bdt.sh"
+chmod +x "$CONDOR_DIR/wrapper_kindisc.sh"
 
 cat > "$CONDOR_DIR/submit.sub" <<SEOF
 universe       = vanilla
-executable     = ${CONDOR_DIR}/wrapper_bdt.sh
+executable     = ${CONDOR_DIR}/wrapper_kindisc.sh
 arguments      = \$(config_path)
 
 output         = ${CONDOR_DIR}/logs/\$(Cluster).\$(Process).out
@@ -367,7 +378,7 @@ else
 
     cat > "$batch_submit" <<SEOF
 universe       = vanilla
-executable     = ${CONDOR_DIR}/wrapper_bdt.sh
+executable     = ${CONDOR_DIR}/wrapper_kindisc.sh
 arguments      = \$(config_path)
 
 output         = ${CONDOR_DIR}/logs/${batch_name}.\$(Cluster).\$(Process).out
@@ -594,7 +605,7 @@ PYEOF
 
 echo ""
 echo "══════════════════════════════════════════════════════════════"
-echo " ✓ BDT application complete"
+echo " ✓ kindisc application (${MODEL_LABEL}) complete"
 echo "══════════════════════════════════════════════════════════════"
 echo "  Output: ${BASEDIR_FIT}/"
 echo "  Files : $(ls -1 "${BASEDIR_FIT}"/*.root 2>/dev/null | wc -l) ROOT files"
