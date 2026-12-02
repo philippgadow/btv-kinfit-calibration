@@ -11,10 +11,6 @@
 
 CAMPAIGN="${1:-Summer24}"
 WORKFLOW=sf_ttdilep_kin
-GRID_PROXY=$HOME/x509up_u`id -u`
-TTBAR_REWEIGHTS=full
-SELECTION_MODIFIER="" # default (choose this for normal scale factors)
-# SELECTION_MODIFIER="lowpt" # special scale factors for jets starting at 15 GeV
 
 # ---------- per-campaign JSON and year lookup ----------
 get_config() {
@@ -54,15 +50,12 @@ run_campaign() {
         --json      "$JSON" \
         --campaign  "$camp" \
         --year      "$YEAR" \
-        --voms      "$GRID_PROXY" \
         --overwrite \
         --workers   4 \
         --max       10 \
         --isArray \
-        --isSyst=all \
-        --skipbadfiles \
-        --ttbar-reweights "$TTBAR_REWEIGHTS" \
-        --selectionModifier="$SELECTION_MODIFIER"
+        --isSyst=False \
+        --skipbadfiles
     local rc=$?
     if [[ $rc -ne 0 ]]; then
         echo "FAILED: $camp (exit $rc)" >&2

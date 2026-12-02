@@ -1,8 +1,8 @@
 {
     "MuonEGRun2024C": [
-        "root://cms-xrd-global.cern.ch//store/data/Run2024C/MuonEG/NANOAOD/BTVNANOv15-v2/120000/1b8752d6-80e4-45ab-9f41-d32ebd807a8b.root"
+        "/pnfs/desy.de/cms/tier2/store/data/Run2024C/MuonEG/NANOAOD/MINIv6NANOv15-v1/2530000/694ee48f-c22e-4ae3-83f8-19f98edb481b.root"
     ],
     "TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8": [
-        "root://cms-xrd-global.cern.ch//store/mc/RunIII2024Summer24NanoAODv15/TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8/NANOAODSIM/BTVNanoV15_150X_mcRun3_2024_realistic_v2-v1/90001/bf7cfb40-cf7c-459c-8740-ef103868eba7.root"
+        "/pnfs/desy.de/cms/tier2/store/mc/RunIII2024Summer24NanoAODv15/TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8/NANOAODSIM/150X_mcRun3_2024_realistic_v2-v3/2810000/f60b4a6c-2801-43b0-b542-6d933a71a396.root"
     ]
 }

@@ -130,7 +130,7 @@ cd BTVNanoCommissioning
 # When producing the inputs for the BDT training and the final fit, we need to run the main MC and data samples, plus the alternative systematic MC samples (ttbar variations). The minor MC backgrounds (single top, diboson, semileptonic ttbar) are optional, but can be included in the data/MC comparison plots and in the fit if desired. Only the nominal main ttbar sample is used for the BDT training. Therefore, the default configuration is to run data, the main MC (just ttbar) and the alternative systematic MC samples. The minor MC backgrounds are optional and can be run by setting RUN_MINOR_MC=1 below.
 
 # DATA
-RUN_DATA=0
+RUN_DATA=1
 if [ $RUN_DATA -eq 1 ]; then
     python runner.py --wf $WORKFLOW \
         --json metadata/${DATA_CAMPAIGN}/data_${DATA_CAMPAIGN}_${DATA_YEAR}_sf_ttdilep_kin.json  --campaign ${DATA_CAMPAIGN} --year ${DATA_YEAR} \

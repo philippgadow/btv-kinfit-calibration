@@ -68,10 +68,10 @@ LUMI=109634
 # LUMI=59830
 
 
-# Testing Run 3
-# CAMPAIGN="test_run3"
-# INPUT_FILES="hists_sf_ttdilep_kin_test_sfbttkinfit_run3/hists_sf_ttdilep_kin_test_sfbttkinfit_run3.coffea"
-# LUMI=530
+# Testing Summer24
+CAMPAIGN="test_Summer24"
+INPUT_FILES="hists_sf_ttdilep_kin_test_sfbttkinfit_Summer24/hists_sf_ttdilep_kin_test_sfbttkinfit_Summer24.coffea"
+LUMI=94.7
 
 # Testing Run 2 UL
 # CAMPAIGN="test_run2"
