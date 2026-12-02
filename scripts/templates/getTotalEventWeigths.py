@@ -110,6 +110,26 @@ def sum_weights_in_directory(directory):
     return total
 
 
+def _expand_paths(node):
+    """Expand ${VAR} in every string of the config (e.g. ${BASEDIR_ARRAYS}).
+
+    An unset variable would leave a literal '$' in the path, which then only
+    shows up as a 'directory not found' warning and a silent 0.0 sum, so fail
+    loudly instead.
+    """
+    if isinstance(node, dict):
+        return {k: _expand_paths(v) for k, v in node.items()}
+    if isinstance(node, list):
+        return [_expand_paths(v) for v in node]
+    if isinstance(node, str):
+        expanded = os.path.expandvars(node)
+        if "$" in expanded:
+            raise SystemExit(f"ERROR: unset environment variable in config path: {node}\n"
+                             f"       (source 000_common.sh, which exports BASEDIR_ARRAYS)")
+        return expanded
+    return node
+
+
 def main(config, output_yaml, jes_scheme="total"):
     """
     Given a configuration dictionary mapping process names to
@@ -175,5 +195,6 @@ if __name__ == "__main__":
     # Load config from YAML file
     with open(args.config, "r") as cf:
         config = yaml.safe_load(cf)
+    config = _expand_paths(config)
 
     main(config, output_yaml, jes_scheme=args.jes_scheme)

@@ -5,8 +5,8 @@
 #
 # Runs exactly the same samples, condor jobs and merging as
 # 06_apply_bdt_xgboost.sh / 06a_submit_bdt_condor.sh, with KINDISC_MODEL=nn:
-#   scored arrays -> ${BASEDIR_ARRAYS_BDT}/<campaign>_<year>_nn[_lowpt]/
-#   condor dir    -> ${BASEDIR}/condor_bdt/<campaign>_<year>_nn[_lowpt]/
+#   scored arrays -> ${BASEDIR_ARRAYS_BDT}/<campaign>_<year>_nn/
+#   condor dir    -> ${BASEDIR}/condor_bdt/<campaign>_<year>_nn/
 # Input are the normal step-03 arrays (they carry the NN inputs).
 #
 # Models (see scripts/nn_onnx/select_kindisc_model.sh):
@@ -23,7 +23,6 @@
 #
 # Usage:  bash 06_apply_nn_onnx.sh
 #         USE_HTCONDOR=false NJOBS=4 bash 06_apply_nn_onnx.sh
-#         LOWPT=true bash 06_apply_nn_onnx.sh
 
 cd "$(dirname "${BASH_SOURCE[0]}")" || exit 1
 export KINDISC_MODEL=nn

@@ -25,52 +25,33 @@ set -u
 PY=/cvmfs/sft.cern.ch/lcg/views/LCG_104/x86_64-el9-gcc13-opt/bin/python3
 
 # ── campaign settings ─────────────────────────────────────────────────────
-# When called from 07_make_templates.sh these are inherited via the environment.
-# When running standalone, the defaults below are used.
-# CAMPAIGN=Summer22; YEAR=2022; LUMI=7565;
-# CAMPAIGN=Summer22EE; YEAR=2022; LUMI=26594;
-# CAMPAIGN=Summer23; YEAR=2023; LUMI=17964;
-# CAMPAIGN=Summer23BPix; YEAR=2023; LUMI=9692;
-# CAMPAIGN=Summer24; YEAR=2024; LUMI=107968;
-CAMPAIGN=${CAMPAIGN:-Prompt25}; YEAR=${YEAR:-2025}; LUMI=${LUMI:-110717};
-TAGGER_CAMPAIGN=${TAGGER_CAMPAIGN:-Summer24}
+# When called from 07_make_templates.sh, JES_SCHEME / PDF_MODE (and BASEDIR_FIT,
+# INCLUDE_MINOR, MINOR_NORM_YAML) are inherited via the environment.
+CAMPAIGN=Summer24; YEAR=2024; LUMI=109634;
 JES_SCHEME=${JES_SCHEME:-reduced}
 PDF_MODE=${PDF_MODE:-split}
 
 echo "JES scheme: ${JES_SCHEME}"
 echo "PDF mode: ${PDF_MODE}"
 
-# Set TAGGER_MODE=ctag to run the charm-tagger b-efficiency measurement.
-# Default is btag (standard b-tagger scale factor derivation).
-TAGGER_MODE=${TAGGER_MODE:-btag}
-
-if [[ "$TAGGER_MODE" == "ctag" ]]; then
-  TAGGER_KEY="btagUParTAK4CvL_CvB"
-  TAGGER_JSON="metadata/charm_taggers_${TAGGER_CAMPAIGN}.json"
-elif [[ "$CAMPAIGN" == *"-UL" ]]; then
-  TAGGER_KEY="btagDeepFlavB"
-  TAGGER_JSON="metadata/taggers_${TAGGER_CAMPAIGN}.json"
-else
-  TAGGER_KEY="btagUParTAK4B"
-  TAGGER_JSON="metadata/taggers_${TAGGER_CAMPAIGN}.json"
-fi
+TAGGER_KEY="btagUParTAK4B"
+TAGGER_JSON="metadata/taggers_${CAMPAIGN}.json"
 
 source 000_common.sh
 # Inherit BASEDIR_FIT from 07_make_templates.sh if exported, otherwise default to
 # the scored arrays of KINDISC_MODEL (xgboost or nn, see 000_common.sh)
-BASEDIR_FIT="${BASEDIR_FIT:-${BASEDIR_ARRAYS_BDT}/${CAMPAIGN}_${YEAR}_${KINDISC_MODEL}${LOWPT_TAG}}"
+BASEDIR_FIT="${BASEDIR_FIT:-${BASEDIR_ARRAYS_BDT}/${CAMPAIGN}_${YEAR}_${KINDISC_MODEL}}"
 # OUTPUTDIR / CONDOR_DIR can be overridden via the environment (e.g. for
 # side-by-side validation runs); otherwise default to the per-campaign paths.
-OUTPUTDIR="${OUTPUTDIR:-output/fit_results/${CAMPAIGN}_${YEAR}${KINDISC_TAG}${LOWPT_TAG}}"
+OUTPUTDIR="${OUTPUTDIR:-output/fit_results/${CAMPAIGN}_${YEAR}${KINDISC_TAG}}"
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 WORKER_SCRIPT="${SCRIPT_DIR}/scripts/templates/template_worker.py"
-# NOTE: LOWPT_TAG is essential here, not cosmetic. $CONDOR_DIR/output holds the
-# per-job template fragments that step 5 merges with `hadd templates_*.root`.
-# Without the tag, a low-pT run would drop its fragments next to leftover
-# nominal ones and hadd would merge both into a single, silently wrong template.
-# KINDISC_TAG is essential for the same reason (BDT vs NN fragments).
-CONDOR_DIR="${CONDOR_DIR:-${SCRIPT_DIR}/condor_templates/${CAMPAIGN}_${YEAR}${KINDISC_TAG}${LOWPT_TAG}}"
+# NOTE: KINDISC_TAG is essential here, not cosmetic. $CONDOR_DIR/output holds
+# the per-job template fragments that step 5 merges with `hadd templates_*.root`.
+# Without the tag, an NN run would drop its fragments next to leftover BDT ones
+# and hadd would merge both into a single, silently wrong template.
+CONDOR_DIR="${CONDOR_DIR:-${SCRIPT_DIR}/condor_templates/${CAMPAIGN}_${YEAR}${KINDISC_TAG}}"
 
 mkdir -p "$OUTPUTDIR" "$CONDOR_DIR"/{configs,logs,output}
 
@@ -336,12 +317,6 @@ source /cvmfs/sft.cern.ch/lcg/views/LCG_104/x86_64-el9-gcc13-opt/setup.sh
 CONFIG="\$1"
 echo "[\$(date)] Starting worker for config: \$CONFIG"
 echo "[\$(date)] Hostname: \$(hostname)"
-
-# The pT slice binning is chosen by LOWPT (see scripts/sfb_binning.py). The
-# worker imports that module, so the flag must be re-exported here — condor
-# jobs do not inherit the submitting shell's environment.
-export LOWPT="${LOWPT:-false}"
-echo "[\$(date)] LOWPT=\$LOWPT"
 
 python3 ${WORKER_SCRIPT} --config "\$CONFIG"
 EXIT_CODE=\$?

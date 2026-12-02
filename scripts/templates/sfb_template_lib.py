@@ -1,8 +1,8 @@
-"""Template creation for the kinematic-fit b-tagging SF measurement (step 06).
+"""Template creation for the kinematic-fit b-tagging SF measurement (step 07).
 
 ``prepareTemplates`` fills the pass/fail histograms per working point, pT slice,
 flavour and systematic, and writes ``<outDir>/fit_templates_<TAGGER>.root``,
-which the Combine fit (step 07, scripts/fit_combine) reads.
+which the Combine fit (step 08, scripts/fit_combine) reads.
 
 Entry points: ``make_templates.py`` (serial / multiprocessing) and
 ``template_worker.py`` (one HTCondor job). The systematics configuration lives
@@ -112,11 +112,10 @@ logger = logging.getLogger(__name__)
 # Initial definitions
 VARSTOFIT  = [('kindisc', -1, 1)]
 # pT slice binning — single source of truth, shared with the Combine scripts and
-# the HTCondor template workers. Set LOWPT=true to add the (15,20) and (20,30)
-# GeV bins; see scripts/sfb_binning.py.
+# the HTCondor template workers; see scripts/sfb_binning.py.
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
 from sfb_binning import (  # noqa: E402
-    SLICEBINS, SLICEVAR, SLICEVARTITLES, LOWPT as LOWPT_BINNING, describe as _describe_binning,
+    SLICEBINS, SLICEVAR, SLICEVARTITLES, describe as _describe_binning,
 )
 
 # Systematic uncertainties to consider
@@ -663,15 +662,12 @@ def _fill_key_chain(chain, key, tagger, taggerDef, var, varRange, histos, max_ev
                 f"w>0={c_weight_nonzero}, w==0={c_weight_zero}, "
                 f"jets outside slices: below={c_jet_below_range}, above={c_jet_above_range}")
 
-    # Sanity check: low pt jets present in the input but no slice to receive them.
-    # This could happen if low-pT arrays (jet threshold 15 GeV) are processed with
-    # the nominal binning that starts at 30 GeV.
+    # Sanity check: jets present in the input but no slice to receive them.
     if c_jet_below_range > 0:
         first_edge = SLICEBINS[SLICEVAR][0][0]
         logger.warning(
             f"[{key}] {c_jet_below_range} jets were BELOW the lowest pT slice edge "
-            f"({first_edge} GeV) and were discarded. If these are low-pT arrays, "
-            f"rerun with LOWPT=true so the (15,20) and (20,30) GeV slices exist "
+            f"({first_edge} GeV) and were discarded "
             f"(current binning: {SLICEBINS[SLICEVAR]})."
         )
 
@@ -951,11 +947,11 @@ def build_parser(description="Process tagging analysis options.", need_lumi=True
 
     The systematics options (``--pdf-mode``, ``--hdamp-source``,
     ``--jes-scheme``, ``--sliceVar``) must match the ones the Combine datacards
-    (step 07) are built with: they decide which histograms are written.
+    (step 08) are built with: they decide which histograms are written.
     """
     parser = argparse.ArgumentParser(description=description)
     parser.add_argument('-t', '--taggers', help='json with list of taggers', 
-                       default="scripts/taggers_Summer22.json", type=str)
+                       default="metadata/taggers_Summer24.json", type=str)
     parser.add_argument('-i', '--inDir', help='input directory with files',
                         required=need_evtyield, type=str)
     parser.add_argument('-v', '--var', help='templated variable', default='kindisc', type=str)
@@ -1045,7 +1041,7 @@ def configure_from_opts(opt):
 
 
 def run_pipeline(opt, banner='Template creation'):
-    """Create and verify ``<outDir>/fit_templates_<TAGGER>.root`` (step 06).
+    """Create and verify ``<outDir>/fit_templates_<TAGGER>.root`` (step 07).
 
     With ``--recycleTemplates`` an existing template file is only verified.
     """
@@ -1165,4 +1161,4 @@ def cli_main(description, banner):
 
 
 if __name__ == "__main__":
-    sys.exit("This module is a library. Use make_templates.py (step 06).")
+    sys.exit("This module is a library. Use make_templates.py (step 07).")

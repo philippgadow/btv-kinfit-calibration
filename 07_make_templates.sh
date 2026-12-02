@@ -8,14 +8,13 @@
 #
 # It counts event yields, optionally computes the minor-background
 # normalisation, and fills the pass/fail histograms (serially or via HTCondor).
-# No fit is run here — afterwards choose ONE step-08 backend:
+# No fit is run here; afterwards run the Combine fit:
 #
-#   bash 08_run_fit_roofit.sh     (custom RooFit fitter)
-#   bash 08_run_fit_combine.sh    (CMS Combine)
+#   bash 08_run_fit_combine.sh
 #
 # The systematics options below (JES_SCHEME, PDF_MODE, INCLUDE_MINOR) decide
 # which histograms are written, so the step-08 script must be configured to
-# match.
+# match. KINDISC_MODEL=nn uses the NN-scored arrays (see 000_common.sh).
 
 # Everything that needs LCG, ROOT, and the CVMFS Python runs in a subshell
 (
@@ -32,28 +31,10 @@
   PY=/cvmfs/sft.cern.ch/lcg/views/LCG_104/x86_64-el9-gcc13-opt/bin/python3
 
 
-  # Choose campaign, year, and lumi
-  # CAMPAIGN=Summer22; YEAR=2022; LUMI=530;  # Test lumi
-  # CAMPAIGN=Summer22; YEAR=2022; LUMI=7980;  # Full 2022 preEE
-  # CAMPAIGN=Summer22EE; YEAR=2022; LUMI=26670;
-  # CAMPAIGN=Summer23; YEAR=2023; LUMI=17794;
-  # CAMPAIGN=Summer23BPix; YEAR=2023; LUMI=9451;
   CAMPAIGN=Summer24; YEAR=2024; LUMI=109634;
-  # CAMPAIGN=Prompt25; YEAR=2025; LUMI=110026;
-  # --- Run 2 UL ---
-  # CAMPAIGN=2016preVFP-UL; YEAR=2016; LUMI=19520;
-  # CAMPAIGN=2016postVFP-UL; YEAR=2016; LUMI=16810;
-  # CAMPAIGN=2017-UL; YEAR=2017; LUMI=41480;
-  # CAMPAIGN=2018-UL; YEAR=2018; LUMI=59830;
 
-  # ── Tagger — uncomment ONE line ─────────────────────────────────────────────
-  # b-tagging SF  (Run 2 UL — DeepJet)
-  # TAGGER_KEY="btagDeepFlavB";     TAGGER_SHORT="DeepFlavB";     TAGGER_BASE="DeepFlav";  CORR_NAME="DeepFlav_kinfit";          TAGGER_JSON="metadata/taggers_${CAMPAIGN}.json";       TAGGER_MODE=btag; NWP=5; TAGGER_WPS=(L M T XT XXT)
-  # b-tagging SF  (Run 3 — UParT)
-  TAGGER_KEY="btagUParTAK4B";     TAGGER_SHORT="UParTAK4B";     TAGGER_BASE="UParTAK4";  CORR_NAME="UParTAK4_kinfit";          TAGGER_JSON="metadata/taggers_${CAMPAIGN}.json";       TAGGER_MODE=btag; NWP=5; TAGGER_WPS=(L M T XT XXT)
-  # c-tagging b-efficiency  (Run 3 — UParT CvL+CvB)
-  # TAGGER_KEY="btagUParTAK4CvL_CvB"; TAGGER_SHORT="UParTAK4CvL_CvB"; TAGGER_BASE="UParTAK4";  CORR_NAME="UParTAK4_ctag_beff_kinfit"; TAGGER_JSON="metadata/charm_taggers_${CAMPAIGN}.json"; TAGGER_MODE=ctag; NWP=4; TAGGER_WPS=(L M T XT)
-  # ─────────────────────────────────────────────────────────────────────────────
+  # Tagger: UParTAK4 b-tagging
+  TAGGER_KEY="btagUParTAK4B"; TAGGER_JSON="metadata/taggers_${CAMPAIGN}.json"
 
   # ---------- Toggle: use HTCondor for template creation ----------
   # Set to true to parallelise template creation via HTCondor (DESY bird),
@@ -70,15 +51,6 @@
   #   combined -> single PDFaS envelope (PDFaSup/dn)
   PDF_MODE="split"
 
-  # ---------- Toggle: BDT backend ----------
-  #   tmva    -> input arrays in ${BASEDIR_ARRAYS_BDT}/${CAMPAIGN}_${YEAR}
-  #   xgboost -> input arrays in ${BASEDIR_ARRAYS_BDT}/${CAMPAIGN}_${YEAR}_xgboost
-  #   nn      -> input arrays in ${BASEDIR_ARRAYS_BDT}/${CAMPAIGN}_${YEAR}_nn
-  # Default: KINDISC_MODEL from 000_common.sh (xgboost unless KINDISC_MODEL=nn).
-  # Select the NN with KINDISC_MODEL=nn, not BDT_BACKEND=nn: KINDISC_MODEL also
-  # tags the outputs here and in steps 07b/08, so the chains cannot mix.
-  BDT_BACKEND="${BDT_BACKEND:-}"
-
   # ---------- Toggle: include minor (non-ttbar) MC backgrounds ----------
   # When true, minor backgrounds (single top, VV, semileptonic ttbar, ...) are
   # added as a fixed template in the fit, normalised relative to ttbar via
@@ -86,36 +58,14 @@
   # ttbar-only fit.
   INCLUDE_MINOR=${INCLUDE_MINOR:-true}
 
-  # TODO: change path in 000_common.sh
-  # This will define BASEDIR_ARRAYS_BDT
+  # This will define BASEDIR_ARRAYS_BDT, KINDISC_MODEL and KINDISC_TAG
   source 000_common.sh
-  BDT_BACKEND="${BDT_BACKEND:-${KINDISC_MODEL}}"
-  if { [[ "$BDT_BACKEND" == "nn" ]] && [[ "$KINDISC_MODEL" != "nn" ]]; } || \
-     { [[ "$BDT_BACKEND" != "nn" ]] && [[ "$KINDISC_MODEL" == "nn" ]]; }; then
-    echo "ERROR: BDT_BACKEND='${BDT_BACKEND}' but KINDISC_MODEL='${KINDISC_MODEL}'." >&2
-    echo "       Select the NN with KINDISC_MODEL=nn only (it also tags the outputs)." >&2
-    exit 1
-  fi
 
-  # ---------- BDT input path selection ----------
-  case "$BDT_BACKEND" in
-    tmva)
-      BASEDIR_FIT="${BASEDIR_ARRAYS_BDT}/${CAMPAIGN}_${YEAR}${LOWPT_TAG}"
-      ;;
-    xgboost)
-      BASEDIR_FIT="${BASEDIR_ARRAYS_BDT}/${CAMPAIGN}_${YEAR}_xgboost${LOWPT_TAG}"
-      ;;
-    nn)
-      BASEDIR_FIT="${BASEDIR_ARRAYS_BDT}/${CAMPAIGN}_${YEAR}_nn${LOWPT_TAG}"
-      ;;
-    *)
-      echo "ERROR: Unsupported BDT_BACKEND='${BDT_BACKEND}'. Use 'tmva', 'xgboost' or 'nn'." >&2
-      exit 1
-      ;;
-  esac
-  echo ">>> Using BDT backend: ${BDT_BACKEND}"
+  # Scored arrays from step 06: "..._xgboost" (BDT) or "..._nn" (KINDISC_MODEL=nn)
+  BASEDIR_FIT="${BASEDIR_ARRAYS_BDT}/${CAMPAIGN}_${YEAR}_${KINDISC_MODEL}"
+  echo ">>> kindisc model: ${KINDISC_MODEL}  (scored arrays: ${BASEDIR_FIT})"
 
-  OUTPUTDIR="output/fit_results/${CAMPAIGN}_${YEAR}${KINDISC_TAG}${LOWPT_TAG}"
+  OUTPUTDIR="output/fit_results/${CAMPAIGN}_${YEAR}${KINDISC_TAG}"
   # Scale-factor outputs are written by step 08, not here.
   mkdir -p "$BASEDIR_FIT" "$OUTPUTDIR"
 
@@ -141,11 +91,7 @@
   MINOR_REQUESTED="$INCLUDE_MINOR"
   export INCLUDE_MINOR=0
   if [[ "$MINOR_REQUESTED" == "true" || "$MINOR_REQUESTED" == "1" ]]; then
-    if [[ "$CAMPAIGN" == *"-UL" ]]; then
-      TT_SAMPLE="TTTo2L2Nu_TuneCP5_13TeV-powheg-pythia8"
-    else
-      TT_SAMPLE="TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8"
-    fi
+    TT_SAMPLE="TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8"
     MINOR_ARRAYS="${BASEDIR_ARRAYS}/arrays_sf_ttdilep_kin_minor_MC_${CAMPAIGN}_${YEAR}_sf_ttdilep_kin/nominal"
     TTBAR_ARRAYS="${BASEDIR_ARRAYS}/arrays_sf_ttdilep_kin_MC_${CAMPAIGN}_${YEAR}_sf_ttdilep_kin/nominal/${TT_SAMPLE}"
     MINOR_NORM_YAML="${OUTPUTDIR}/minor_norm_${CAMPAIGN}_${YEAR}.yaml"
@@ -173,7 +119,7 @@
   if $USE_HTCONDOR; then
     # ── HTCondor path: create templates in parallel, then merge ──
     echo ">>> Using HTCondor for template creation …"
-    export CAMPAIGN YEAR LUMI TAGGER_MODE BASEDIR_FIT JES_SCHEME PDF_MODE INCLUDE_MINOR MINOR_NORM_YAML
+    export CAMPAIGN YEAR LUMI BASEDIR_FIT JES_SCHEME PDF_MODE INCLUDE_MINOR MINOR_NORM_YAML
     bash 07a_submit_templates_condor.sh || { echo "ERROR: HTCondor template creation failed"; exit 1; }
   fi
 
@@ -205,44 +151,13 @@
       # add --max_events 10000 to run over a subset of events for development or tutorial
   fi
 
-  # ---------- Data-driven fake-lepton templates (low-pT only) ----------
-  # Built from the same-sign control region produced by step 03 (LOWPT=true) and
-  # scored by step 06. Only the low-pT slices get templates, so this is a no-op
-  # for a nominal run. Failure is non-fatal: the fit simply runs without them.
-  FAKE_TEMPLATE=""
-  if [[ "${LOWPT}" == "true" && "${BUILD_FAKES:-1}" -eq 1 ]]; then
-    echo ""
-    echo "============================================"
-    echo " Building data-driven fake-lepton templates"
-    echo "============================================"
-    # Pass the campaign/tagger settings through explicitly: 07b re-derives its
-    # own defaults otherwise, which could silently disagree with this run.
-    if CAMPAIGN="$CAMPAIGN" YEAR="$YEAR" LUMI="$LUMI" \
-       TAGGER_KEY="$TAGGER_KEY" TAGGER_JSON="$TAGGER_JSON" LOWPT=true \
-       bash 07b_build_fake_templates.sh; then
-      FAKE_TEMPLATE="output/fit_results/${CAMPAIGN}_${YEAR}${KINDISC_TAG}_lowpt/fake_templates_${TAGGER_KEY}.root"
-    else
-      echo ">>> [WARN] fake-template build failed; step 08 will run without them"
-    fi
-  fi
-
   echo ""
   echo "============================================"
   echo " Templates ready:"
   echo "   ${TEMPLATE_FILE}"
-  if [[ -n "$FAKE_TEMPLATE" ]]; then
-    echo "   ${FAKE_TEMPLATE}   (fake-lepton, low-pT slices)"
-  fi
   echo ""
-  echo " Next: run ONE of the step-08 fits"
-  echo "   bash 08_run_fit_roofit.sh    (RooFit)"
-  echo "   bash 08_run_fit_combine.sh   (CMS Combine)"
+  echo " Next: KINDISC_MODEL=${KINDISC_MODEL} bash 08_run_fit_combine.sh"
   echo " Keep PDF_MODE / JES_SCHEME / INCLUDE_MINOR consistent with this run."
-  if [[ -n "$FAKE_TEMPLATE" ]]; then
-    echo ""
-    echo " To include the fake-lepton background:"
-    echo "   FAKE_FILE=${FAKE_TEMPLATE} LOWPT=true KINDISC_MODEL=${KINDISC_MODEL} bash 08_run_fit_combine.sh"
-  fi
   echo "============================================"
 )
 

@@ -2,24 +2,14 @@
 #
 # Apply pre-trained XGBoost BDT models to all ROOT files (data, MC nominal,
 # MC systematics, alternative MC), producing output files with a 'kindisc'
-# branch — the XGBoost equivalent of 06_apply_bdt_tmva.sh.
+# branch.
 #
 # With KINDISC_MODEL=nn (see 000_common.sh, or use 06_apply_nn_onnx.sh) the
 # per-jet NN from kinfit_nn_training (ONNX) fills 'kindisc' instead, in the
 # same format, into "<campaign>_<year>_nn" instead of "..._xgboost".
 
 # ── Config ──────────────────────────────────────────────────────────────────
-# CAMPAIGN=Summer22; YEAR=2022; CAMPAIGN_MC=Summer22; YEAR_MC=2022
-# CAMPAIGN=Summer22EE; YEAR=2022; CAMPAIGN_MC=Summer22EE; YEAR_MC=2022
-# CAMPAIGN=Summer23; YEAR=2023; CAMPAIGN_MC=Summer23; YEAR_MC=2023
-# CAMPAIGN=Summer23BPix; YEAR=2023; CAMPAIGN_MC=Summer23BPix; YEAR_MC=2023
-CAMPAIGN=Summer24; YEAR=2024; CAMPAIGN_MC=Summer24; YEAR_MC=2024
-# CAMPAIGN=Prompt25; YEAR=2025; CAMPAIGN_MC=Prompt25; YEAR_MC=2025
-# --- Run 2 UL ---
-# CAMPAIGN=2016preVFP-UL; YEAR=2016; CAMPAIGN_MC=2016preVFP-UL; YEAR_MC=2016
-# CAMPAIGN=2016postVFP-UL; YEAR=2016; CAMPAIGN_MC=2016postVFP-UL; YEAR_MC=2016
-# CAMPAIGN=2017-UL; YEAR=2017; CAMPAIGN_MC=2017-UL; YEAR_MC=2017
-# CAMPAIGN=2018-UL; YEAR=2018; CAMPAIGN_MC=2018-UL; YEAR_MC=2018
+CAMPAIGN=Summer24; YEAR=2024
 
 # Maximum number of concurrent local jobs (only used when USE_HTCONDOR=false)
 NJOBS=${NJOBS:-4}
@@ -32,27 +22,22 @@ source 000_common.sh
 # ── HTCondor path ────────────────────────────────────────────────────────────
 if $USE_HTCONDOR; then
   echo ">>> Using HTCondor for BDT application …"
-  export CAMPAIGN YEAR CAMPAIGN_MC YEAR_MC
+  export CAMPAIGN YEAR
   bash 06a_submit_bdt_condor.sh
   exit $?
 fi
 
 echo ">>> Running BDT application locally (NJOBS=${NJOBS}) …"
 
-# MC sample name differs between Run 2 (13 TeV) and Run 3 (13.6 TeV)
-if [[ "$CAMPAIGN_MC" == *"-UL" ]]; then
-  TT_SAMPLE="TTTo2L2Nu_TuneCP5_13TeV-powheg-pythia8"
-else
-  TT_SAMPLE="TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8"
-fi
+TT_SAMPLE="TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8"
 
 # ── Paths ───────────────────────────────────────────────────────────────────
 # APPLY_SCRIPT, APPLY_ARGS, MODEL_BASE and BASEDIR_FIT depend on KINDISC_MODEL
 source scripts/nn_onnx/select_kindisc_model.sh
 BASEDIR_ARRAYS_DATA="${BASEDIR_ARRAYS}/arrays_sf_ttdilep_kin_data_${CAMPAIGN}_${YEAR}_sf_ttdilep_kin"
-BASEDIR_ARRAYS_MC="${BASEDIR_ARRAYS}/arrays_sf_ttdilep_kin_MC_${CAMPAIGN_MC}_${YEAR_MC}_sf_ttdilep_kin"
-BASEDIR_ARRAYS_SYST="${BASEDIR_ARRAYS}/arrays_sf_ttdilep_kin_syst_MC_${CAMPAIGN_MC}_${YEAR_MC}_sf_ttdilep_kin"
-BASEDIR_ARRAYS_MINOR="${BASEDIR_ARRAYS}/arrays_sf_ttdilep_kin_minor_MC_${CAMPAIGN_MC}_${YEAR_MC}_sf_ttdilep_kin"
+BASEDIR_ARRAYS_MC="${BASEDIR_ARRAYS}/arrays_sf_ttdilep_kin_MC_${CAMPAIGN}_${YEAR}_sf_ttdilep_kin"
+BASEDIR_ARRAYS_SYST="${BASEDIR_ARRAYS}/arrays_sf_ttdilep_kin_syst_MC_${CAMPAIGN}_${YEAR}_sf_ttdilep_kin"
+BASEDIR_ARRAYS_MINOR="${BASEDIR_ARRAYS}/arrays_sf_ttdilep_kin_minor_MC_${CAMPAIGN}_${YEAR}_sf_ttdilep_kin"
 
 mkdir -p "$BASEDIR_FIT"
 
@@ -94,31 +79,7 @@ throttle() {
 }
 
 # ── Data periods ────────────────────────────────────────────────────────────
-if [[ "$CAMPAIGN" == "Summer22" ]]; then
-  PERIODS=("MuonEGRun2022C" "MuonEGRun2022D")
-elif [[ "$CAMPAIGN" == "Summer22EE" ]]; then
-  PERIODS=("MuonEGRun2022E" "MuonEGRun2022F" "MuonEGRun2022G")
-elif [[ "$CAMPAIGN" == "Summer23" ]]; then
-  PERIODS=("MuonEGRun2023C")
-elif [[ "$CAMPAIGN" == "Summer23BPix" ]]; then
-  PERIODS=("MuonEGRun2023D")
-elif [[ "$CAMPAIGN" == "Summer24" ]]; then
-  PERIODS=("MuonEGRun2024C" "MuonEGRun2024D" "MuonEGRun2024E" "MuonEGRun2024F" "MuonEGRun2024G" "MuonEGRun2024H" "MuonEGRun2024I")
-elif [[ "$CAMPAIGN" == "Prompt25" ]]; then
-  PERIODS=("MuonEGRun2025C" "MuonEGRun2025D" "MuonEGRun2025E" "MuonEGRun2025F" "MuonEGRun2025G")
-# --- Run 2 UL ---
-elif [[ "$CAMPAIGN" == "2016preVFP-UL" ]]; then
-  PERIODS=("MuonEGRun2016B" "MuonEGRun2016C" "MuonEGRun2016D" "MuonEGRun2016E" "MuonEGRun2016F")
-elif [[ "$CAMPAIGN" == "2016postVFP-UL" ]]; then
-  PERIODS=("MuonEGRun2016F" "MuonEGRun2016G" "MuonEGRun2016H")
-elif [[ "$CAMPAIGN" == "2017-UL" ]]; then
-  PERIODS=("MuonEGRun2017B" "MuonEGRun2017C" "MuonEGRun2017D" "MuonEGRun2017E" "MuonEGRun2017F")
-elif [[ "$CAMPAIGN" == "2018-UL" ]]; then
-  PERIODS=("MuonEGRun2018A" "MuonEGRun2018B" "MuonEGRun2018C" "MuonEGRun2018D")
-else
-  echo "ERROR: Unknown campaign ${CAMPAIGN}"
-  exit 1
-fi
+PERIODS=("MuonEGRun2024C" "MuonEGRun2024D" "MuonEGRun2024E" "MuonEGRun2024F" "MuonEGRun2024G" "MuonEGRun2024H" "MuonEGRun2024I")
 
 # ======================== Data periods ========================
 for PERIOD in "${PERIODS[@]}"; do
@@ -152,16 +113,16 @@ done
 # Regrouped JES sources
 SYSTEMATICS_REGROUPED=(
   "JESRegrouped_AbsoluteDown"             "JESRegrouped_AbsoluteUp"
-  "JESRegrouped_Absolute_${YEAR_MC}Down"  "JESRegrouped_Absolute_${YEAR_MC}Up"
+  "JESRegrouped_Absolute_${YEAR}Down"  "JESRegrouped_Absolute_${YEAR}Up"
   "JESRegrouped_BBEC1Down"                "JESRegrouped_BBEC1Up"
-  "JESRegrouped_BBEC1_${YEAR_MC}Down"     "JESRegrouped_BBEC1_${YEAR_MC}Up"
+  "JESRegrouped_BBEC1_${YEAR}Down"     "JESRegrouped_BBEC1_${YEAR}Up"
   "JESRegrouped_EC2Down"                  "JESRegrouped_EC2Up"
-  "JESRegrouped_EC2_${YEAR_MC}Down"       "JESRegrouped_EC2_${YEAR_MC}Up"
+  "JESRegrouped_EC2_${YEAR}Down"       "JESRegrouped_EC2_${YEAR}Up"
   "JESRegrouped_FlavorQCDDown"            "JESRegrouped_FlavorQCDUp"
   "JESRegrouped_HFDown"                   "JESRegrouped_HFUp"
-  "JESRegrouped_HF_${YEAR_MC}Down"        "JESRegrouped_HF_${YEAR_MC}Up"
+  "JESRegrouped_HF_${YEAR}Down"        "JESRegrouped_HF_${YEAR}Up"
   "JESRegrouped_RelativeBalDown"          "JESRegrouped_RelativeBalUp"
-  "JESRegrouped_RelativeSample_${YEAR_MC}Down" "JESRegrouped_RelativeSample_${YEAR_MC}Up"
+  "JESRegrouped_RelativeSample_${YEAR}Down" "JESRegrouped_RelativeSample_${YEAR}Up"
 )
 
 # UES (unclustered energy scale)

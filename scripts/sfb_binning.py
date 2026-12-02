@@ -5,26 +5,16 @@ The binning has to be identical in every stage of the pipeline — template
 creation (``scripts/templates``), the HTCondor template workers, and all three Combine
 scripts (``fit_combine``). 
 
-Two binnings are provided:
-
-* nominal   : 30 -> 600 GeV
-* low-pT    : adds (15, 20) and (20, 30) below the nominal range (non-standard, only for dedicated low-pT SF measurement used by a soft mult-jet analysis)
-
-Selection is via the ``LOWPT`` environment variable, mirroring how
-``INCLUDE_MINOR`` is handled elsewhere, so the shell driver stays the single
-place a user flips the switch:
-
-    LOWPT=true bash 07_make_templates.sh
+Binning: 7 slices from 30 to 600 GeV.
 
 Import as::
 
-    from sfb_binning import SLICEBINS, SLICEVAR, LOWPT, slice_count
+    from sfb_binning import SLICEBINS, SLICEVAR, slice_count
 
 ``SLICEBINS`` is the dict form keyed by slice variable (what ``scripts/templates``
 uses); ``SLICEBINS_LIST`` is the plain list for the chosen slice variable (what
 ``fit_combine`` uses).
 """
-import os
 import sys
 
 SLICEVAR = "jetpt"
@@ -43,23 +33,7 @@ _SLICEBINS_NOMINAL = [
     (300, 600),
 ]
 
-# Low-pT binning: two extra measured bins below 30 GeV. Requires arrays produced
-# by step 03 with SELECTION_MODIFIER="lowpt", which lowers the jet threshold in
-# the workflow from 30 to 15 GeV. With this binning the 20-30 GeV bin is
-# measured, so the --fill-20-30-from-30 extrapolation must NOT be applied.
-_SLICEBINS_LOWPT = [
-    (15, 20),
-    (20, 30),
-] + _SLICEBINS_NOMINAL
-
-
-def _env_true(name):
-    return os.environ.get(name, "").strip().lower() in ("1", "true", "yes", "on")
-
-
-LOWPT = _env_true("LOWPT")
-
-SLICEBINS = {SLICEVAR: _SLICEBINS_LOWPT if LOWPT else _SLICEBINS_NOMINAL}
+SLICEBINS = {SLICEVAR: _SLICEBINS_NOMINAL}
 SLICEBINS_LIST = SLICEBINS[SLICEVAR]
 
 
@@ -70,10 +44,9 @@ def slice_count():
 
 def describe():
     """One-line summary, for logging at the start of each stage."""
-    mode = "low-pT" if LOWPT else "nominal"
     lo = SLICEBINS_LIST[0][0]
     hi = SLICEBINS_LIST[-1][1]
-    return (f"pT binning: {mode}, {slice_count()} slices, "
+    return (f"pT binning: {slice_count()} slices, "
             f"{lo}-{hi} GeV {SLICEBINS_LIST}")
 
 

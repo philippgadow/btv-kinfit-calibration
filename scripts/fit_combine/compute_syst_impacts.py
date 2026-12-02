@@ -10,8 +10,8 @@ syst_shifts in combine_results.json and flow into the final POG JSON) are wrong.
 
 Usage:
   python3 scripts/fit_combine/compute_syst_impacts.py \\
-      --dcdir  output/combine_datacards/Prompt25_2025 \\
-      --fitdir output/combine_fits/Prompt25_2025 \\
+      --dcdir  output/combine_datacards/Summer24_2024 \\
+      --fitdir output/combine_fits/Summer24_2024 \\
       --nwp 5
 """
 

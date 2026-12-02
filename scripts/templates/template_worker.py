@@ -69,8 +69,7 @@ SLICEVAR = "jetpt"
 # pT slice binning — imported from the shared module so the workers cannot drift
 # from the parent process. The worker is launched by absolute path on the shared
 # filesystem, so resolving the path relative to this file works on the batch
-# node too. LOWPT is passed through the job environment by
-# 07a_submit_templates_condor.sh.
+# node too.
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 from sfb_binning import SLICEBINS  # noqa: E402
 

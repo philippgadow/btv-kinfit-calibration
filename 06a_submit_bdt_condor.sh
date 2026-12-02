@@ -22,31 +22,32 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 USER_ID="${USER:?USER is not set}"
 USER_HOME="/afs/desy.de/user/${USER_ID:0:1}/${USER_ID}"
 
-CAMPAIGN=${CAMPAIGN:-Summer24}
-YEAR=${YEAR:-2024}
-CAMPAIGN_MC=${CAMPAIGN_MC:-Summer24}
-YEAR_MC=${YEAR_MC:-2024}
+CAMPAIGN=Summer24
+YEAR=2024
 
 source "${SCRIPT_DIR}/000_common.sh"
 
-if [[ "$CAMPAIGN_MC" == *"-UL" ]]; then
-  TT_SAMPLE="TTTo2L2Nu_TuneCP5_13TeV-powheg-pythia8"
-else
-  TT_SAMPLE="TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8"
-fi
+TT_SAMPLE="TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8"
 
-BASEDIR_ARRAYS_DATA="${BASEDIR_ARRAYS}/arrays_sf_ttdilep_kin_data_${CAMPAIGN_MC}_${YEAR}_sf_ttdilep_kin"
-BASEDIR_ARRAYS_MC="${BASEDIR_ARRAYS}/arrays_sf_ttdilep_kin_MC_${CAMPAIGN_MC}_${YEAR}_sf_ttdilep_kin"
-BASEDIR_ARRAYS_SYST="${BASEDIR_ARRAYS}/arrays_sf_ttdilep_kin_syst_MC_${CAMPAIGN_MC}_${YEAR}_sf_ttdilep_kin"
-BASEDIR_ARRAYS_MINOR="${BASEDIR_ARRAYS}/arrays_sf_ttdilep_kin_minor_MC_${CAMPAIGN_MC}_${YEAR}_sf_ttdilep_kin"
+BASEDIR_ARRAYS_DATA="${BASEDIR_ARRAYS}/arrays_sf_ttdilep_kin_data_${CAMPAIGN}_${YEAR}_sf_ttdilep_kin"
+BASEDIR_ARRAYS_MC="${BASEDIR_ARRAYS}/arrays_sf_ttdilep_kin_MC_${CAMPAIGN}_${YEAR}_sf_ttdilep_kin"
+BASEDIR_ARRAYS_SYST="${BASEDIR_ARRAYS}/arrays_sf_ttdilep_kin_syst_MC_${CAMPAIGN}_${YEAR}_sf_ttdilep_kin"
+BASEDIR_ARRAYS_MINOR="${BASEDIR_ARRAYS}/arrays_sf_ttdilep_kin_minor_MC_${CAMPAIGN}_${YEAR}_sf_ttdilep_kin"
 # APPLY_SCRIPT, APPLY_ARGS, MODEL_BASE and BASEDIR_FIT depend on KINDISC_MODEL
 source "${SCRIPT_DIR}/scripts/nn_onnx/select_kindisc_model.sh"
-# Per-file tmp outputs are reused when they exist, so every model and pT
-# variant needs its own condor dir: otherwise a run would merge files scored by
-# another model (or, for LOWPT, from the nominal arrays). Both tags are empty for
-# the nominal XGBoost chain, whose path is unchanged.
-CONDOR_DIR="${BASEDIR}/condor_bdt/${CAMPAIGN_MC}_${YEAR_MC}${KINDISC_TAG}${LOWPT_TAG}"
-CONDA_ACTIVATE="${CONDA_ACTIVATE:-${USER_HOME}/miniforge3/bin/activate}"
+# Per-file tmp outputs are reused when they exist, so every model needs its own
+# condor dir: otherwise a run would merge files scored by another model.
+# KINDISC_TAG is empty for the XGBoost chain.
+CONDOR_DIR="${BASEDIR}/condor_bdt/${CAMPAIGN}_${YEAR}${KINDISC_TAG}"
+# conda used inside the jobs: MINIFORGE if set, else ~/miniforge3, else the one on dust
+if [[ -z "${MINIFORGE:-}" ]]; then
+  if [[ -d "${USER_HOME}/miniforge3" ]]; then
+    MINIFORGE="${USER_HOME}/miniforge3"
+  else
+    MINIFORGE="/data/dust/user/${USER_ID}/miniforge3"
+  fi
+fi
+CONDA_ACTIVATE="${CONDA_ACTIVATE:-${MINIFORGE}/bin/activate}"
 CONDA_ENV="${CONDA_ENV:-btv_coffea}" # set the enviroment path and name
 FILES_PER_JOB=${FILES_PER_JOB:-10}   # ROOT files processed per condor job
 CONDOR_BATCH_JOBS=${CONDOR_BATCH_JOBS:-500}  # condor jobs per submit batch
@@ -54,29 +55,7 @@ CONDOR_BATCH_JOBS=${CONDOR_BATCH_JOBS:-500}  # condor jobs per submit batch
 mkdir -p "$BASEDIR_FIT" "$CONDOR_DIR"/{configs,logs}
 
 # ── Data periods ──────────────────────────────────────────────────────────
-if [[ "$CAMPAIGN" == "Summer22" ]]; then
-  PERIODS=("MuonEGRun2022C" "MuonEGRun2022D")
-elif [[ "$CAMPAIGN" == "Summer22EE" ]]; then
-  PERIODS=("MuonEGRun2022E" "MuonEGRun2022F" "MuonEGRun2022G")
-elif [[ "$CAMPAIGN" == "Summer23" ]]; then
-  PERIODS=("MuonEGRun2023C")
-elif [[ "$CAMPAIGN" == "Summer23BPix" ]]; then
-  PERIODS=("MuonEGRun2023D")
-elif [[ "$CAMPAIGN" == "Summer24" ]]; then
-  PERIODS=("MuonEGRun2024C" "MuonEGRun2024D" "MuonEGRun2024E" "MuonEGRun2024F" "MuonEGRun2024G" "MuonEGRun2024H" "MuonEGRun2024I")
-elif [[ "$CAMPAIGN" == "Prompt25" ]]; then
-  PERIODS=("MuonEGRun2025C" "MuonEGRun2025D" "MuonEGRun2025E" "MuonEGRun2025F" "MuonEGRun2025G")
-elif [[ "$CAMPAIGN" == "2016preVFP-UL" ]]; then
-  PERIODS=("MuonEGRun2016B" "MuonEGRun2016C" "MuonEGRun2016D" "MuonEGRun2016E" "MuonEGRun2016F")
-elif [[ "$CAMPAIGN" == "2016postVFP-UL" ]]; then
-  PERIODS=("MuonEGRun2016F" "MuonEGRun2016G" "MuonEGRun2016H")
-elif [[ "$CAMPAIGN" == "2017-UL" ]]; then
-  PERIODS=("MuonEGRun2017B" "MuonEGRun2017C" "MuonEGRun2017D" "MuonEGRun2017E" "MuonEGRun2017F")
-elif [[ "$CAMPAIGN" == "2018-UL" ]]; then
-  PERIODS=("MuonEGRun2018A" "MuonEGRun2018B" "MuonEGRun2018C" "MuonEGRun2018D")
-else
-  echo "ERROR: Unknown campaign ${CAMPAIGN}"; exit 1
-fi
+PERIODS=("MuonEGRun2024C" "MuonEGRun2024D" "MuonEGRun2024E" "MuonEGRun2024F" "MuonEGRun2024G" "MuonEGRun2024H" "MuonEGRun2024I")
 
 # ── MC systematics ────────────────────────────────────────────────────────
 SYSTEMATICS=("JERTotalDown" "JERTotalUp")
@@ -89,16 +68,16 @@ done
 # Regrouped JES sources
 SYSTEMATICS_REGROUPED=(
   "JESRegrouped_AbsoluteDown"             "JESRegrouped_AbsoluteUp"
-  "JESRegrouped_Absolute_${YEAR_MC}Down"  "JESRegrouped_Absolute_${YEAR_MC}Up"
+  "JESRegrouped_Absolute_${YEAR}Down"  "JESRegrouped_Absolute_${YEAR}Up"
   "JESRegrouped_BBEC1Down"                "JESRegrouped_BBEC1Up"
-  "JESRegrouped_BBEC1_${YEAR_MC}Down"     "JESRegrouped_BBEC1_${YEAR_MC}Up"
+  "JESRegrouped_BBEC1_${YEAR}Down"     "JESRegrouped_BBEC1_${YEAR}Up"
   "JESRegrouped_EC2Down"                  "JESRegrouped_EC2Up"
-  "JESRegrouped_EC2_${YEAR_MC}Down"       "JESRegrouped_EC2_${YEAR_MC}Up"
+  "JESRegrouped_EC2_${YEAR}Down"       "JESRegrouped_EC2_${YEAR}Up"
   "JESRegrouped_FlavorQCDDown"            "JESRegrouped_FlavorQCDUp"
   "JESRegrouped_HFDown"                   "JESRegrouped_HFUp"
-  "JESRegrouped_HF_${YEAR_MC}Down"        "JESRegrouped_HF_${YEAR_MC}Up"
+  "JESRegrouped_HF_${YEAR}Down"        "JESRegrouped_HF_${YEAR}Up"
   "JESRegrouped_RelativeBalDown"          "JESRegrouped_RelativeBalUp"
-  "JESRegrouped_RelativeSample_${YEAR_MC}Down" "JESRegrouped_RelativeSample_${YEAR_MC}Up"
+  "JESRegrouped_RelativeSample_${YEAR}Down" "JESRegrouped_RelativeSample_${YEAR}Up"
 )
 
 for SYS in "${SYSTEMATICS_REGROUPED[@]}"; do
@@ -619,53 +598,3 @@ echo " ✓ BDT application complete"
 echo "══════════════════════════════════════════════════════════════"
 echo "  Output: ${BASEDIR_FIT}/"
 echo "  Files : $(ls -1 "${BASEDIR_FIT}"/*.root 2>/dev/null | wc -l) ROOT files"
-
-# ── Step 7: BDT-score the same-sign control region (low-pT only) ─────────
-# The fake-lepton templates need kindisc on the same-sign arrays, so score them
-# here with the SAME models used for the measurement region. Directory mode
-# loads the models once per sample instead of once per file. Skipped silently
-# when the same-sign arrays do not exist (i.e. step 03 ran without LOWPT).
-SS_BASE="${BASEDIR}/arrays_lowpt_samesign"
-if [[ "${LOWPT}" == "true" && -d "$SS_BASE" ]]; then
-  echo ""
-  echo "══════════════════════════════════════════════════════════════"
-  echo " Step 7 – BDT for the same-sign control region"
-  echo "══════════════════════════════════════════════════════════════"
-  SS_OUT_DATA="${BASEDIR}/ss_bdt${KINDISC_TAG}/data"
-  SS_OUT_MC="${BASEDIR}/ss_bdt${KINDISC_TAG}/mc"
-  mkdir -p "$SS_OUT_DATA" "$SS_OUT_MC"
-  set +u; source "${CONDA_ACTIVATE}"; conda activate "${CONDA_ENV}"; set -u
-  export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 XGBOOST_NTHREAD=1
-  for sdir in "$SS_BASE"/*/nominal/*/; do
-    [[ -d "$sdir" ]] || continue
-    sample=$(basename "$sdir")
-    parent=$(basename "$(dirname "$(dirname "$sdir")")")
-    # Route on the JSON the tree came from, not on a suffix. The runner names the
-    # array tree after --output, so the data tree is "arrays_hists_ss_data" (or
-    # "arrays_hists_ss" for older hand-made runs) while MC trees end in _MC.
-    # A suffix test like *_ss silently misfiles "arrays_hists_ss_data" as MC,
-    # which would subtract the same-sign data from itself.
-    case "$parent" in
-      *_minor_MC|*_MC) dest="$SS_OUT_MC" ;;
-      *_ss_data|*_ss)  dest="$SS_OUT_DATA" ;;
-      *) echo "    [WARN] cannot classify tree '$parent'; skipping"; continue ;;
-    esac
-    out="${dest}/${sample}_BDT.root"
-    if [[ -f "$out" ]]; then echo "  [SKIP] ${sample}"; continue; fi
-    echo "  scoring ${sample}"
-    # Write to a temporary name and move into place only on success. A killed or
-    # failed job otherwise leaves a TRUNCATED output that looks complete: the
-    # next run skips it, and the short event count silently propagates into the
-    # prompt subtraction of the fake estimate.
-    tmp="${out}.partial"
-    rm -f "$tmp"
-    if python3 "${APPLY_SCRIPT}" "$sdir" "$tmp" ${APPLY_ARGS} >/dev/null 2>&1; then
-      mv -f "$tmp" "$out"
-      echo "    -> $(basename "$out")"
-    else
-      rm -f "$tmp"
-      echo "    [WARN] failed: ${sample}"
-    fi
-  done
-  echo "  same-sign BDT outputs: data=$(ls -1 "$SS_OUT_DATA"/*.root 2>/dev/null | wc -l) mc=$(ls -1 "$SS_OUT_MC"/*.root 2>/dev/null | wc -l)"
-fi

@@ -22,8 +22,7 @@ import sys
 
 
 # pT slice binning — shared with the template step so the slice indices in the
-# histogram names (b_pass1_slice0, ...) always mean the same thing. Set
-# LOWPT=true for the extra (15,20) and (20,30) GeV bins.
+# histogram names (b_pass1_slice0, ...) always mean the same thing.
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
 from sfb_binning import SLICEBINS_LIST as SLICEBINS  # noqa: E402
 
@@ -548,8 +547,7 @@ def check_template_binning(template_file):
             f'  template file : {stamped_str}\n'
             f'  configured    : {expected}\n'
             f'The slice indices in the histogram names would be misinterpreted. '
-            f'Set LOWPT to match the template file, or rebuild the templates '
-            f'(step 07) with the binning you want.'
+            f'Rebuild the templates (step 07) with the current binning.'
         )
     print(f'  Binning check OK: {stamped_str}')
 
