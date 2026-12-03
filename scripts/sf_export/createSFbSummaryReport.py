@@ -501,7 +501,7 @@ def main():
     parser = optparse.OptionParser(usage)
     parser.add_option('-i', '--input',              dest='input',              help='input pickle files (csv list)',   default=None,  type='string')
     parser.add_option('-o', '--output',             dest='output',             help='output directory',                default=None,  type='string')
-    parser.add_option('-l', '--lumi',               dest='lumi',               help='integrated luminosity',          default=None,   type='float')##2022CD=8.1, 2022FGH=
+    parser.add_option('-l', '--lumi',               dest='lumi',               help='integrated luminosity (pb^-1)',  default=None,   type='float')
     (opt, args) = parser.parse_args()
 
     #prepare output
@@ -516,7 +516,6 @@ def main():
     summaryTable,summaryGr,fitPlotsPerWP,plotsToInclude={},{},{},{}
     print ("allInputs: ", allInputs)
     for line in allInputs:
-        print ("debug 1: ", line)
         title,inF=line.split(':')
         print ('Input file: ', inF)
         print ('title: ', title)

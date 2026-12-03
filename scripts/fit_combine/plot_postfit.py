@@ -4,18 +4,11 @@ Pre-fit and post-fit data/MC comparisons for the Combine b-tagging SF fit.
 
 Reads the fitDiagnostics.*.root files written by run_combine_fit.py when
 RUN_DIAGNOSTICS=true, and draws for each (WP, pT-slice) the kindisc distribution
-in the pass and fail categories: data points over the stacked b / non-b / minor /
-fakes templates, with a data/MC ratio panel underneath.
+in the pass and fail categories: data points over the stacked b / non-b / minor
+templates, with a data/MC ratio panel underneath.
 
-This is the direct visual check on the fit. The measurement is driven entirely by
-how data redistributes b-jets between pass and fail relative to MC, so a
-mismodelling that the numbers only hint at -- an excess at low kindisc, say --
-shows up here immediately.
-
-The templates are binned as 3 njet blocks (njets = 2, 3, 4) x 10 kindisc bins.
-The x axis is therefore drawn as bin index with the njet block boundaries marked,
-rather than as a single kindisc axis, which would silently glue the three blocks
-into one meaningless distribution.
+The templates are binned as 3 njet blocks (njets = 2, 3, >=4) x 10 kindisc bins,
+so the x axis is the bin index with the njet block boundaries marked.
 
 Usage:
   python3 plot_postfit.py -i <fitdir> -o <outdir> [--prefit] [--wp 2] [--slice 0]
@@ -42,7 +35,6 @@ PROCS = [
     ('b',     'b jets',        '#e42536'),
     ('nonb',  'non-b (c+light)', '#5790fc'),
     ('minor', 'minor bkg',     '#f89c20'),
-    ('fakes', 'fakes (SS)',    '#964a8b'),
 ]
 WP_LABEL = {1: 'Loose', 2: 'Medium', 3: 'Tight', 4: 'XTight', 5: 'XXTight'}
 
@@ -51,9 +43,7 @@ def _get(chan, name):
     """Return bin contents of one entry, or None if absent from this bin.
 
     Combine writes the templates as TH1 but the observed data as a
-    TGraphAsymmErrors, whose .values() needs an explicit axis. Without the
-    fallback the data silently comes back empty and the plot shows a stack with
-    no points and a blank ratio panel.
+    TGraphAsymmErrors, whose .values() returns an (x, y) pair.
     """
     try:
         obj = chan[name]
@@ -63,10 +53,7 @@ def _get(chan, name):
         v = np.asarray(obj.values(), dtype=float)
     except Exception:
         return None
-    # A TH1 gives a 1-D array of bin contents. A TGraphAsymmErrors gives a 2-D
-    # (x, y) pair -- taking it as-is silently yields a 2-element object that
-    # matplotlib draws as nothing, which is how the data points and the whole
-    # ratio panel came out blank. Keep the y row in that case.
+    # TGraphAsymmErrors: keep the y row
     if v.ndim == 2 and v.shape[0] == 2:
         return v[1]
     return v

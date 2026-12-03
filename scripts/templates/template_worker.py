@@ -152,13 +152,9 @@ def _weight_name_for_syst(systVar):
 # ── histogram creation ────────────────────────────────────────────────────
 
 
-def _is_ctag(taggerDef):
-    return isinstance(taggerDef, dict) and taggerDef.get("mode") == "ctag"
-
-
 def create_histograms(key, taggerDef, var, varRange, relevant_systs=None):
     """Create the empty histograms that this key will fill."""
-    nOPs = (len(taggerDef["wps"]) + 1) if _is_ctag(taggerDef) else len(taggerDef) - 2
+    nOPs = len(taggerDef) - 2  # [description, branch, wp_1..wp_N, 1.01] -> N + 1
     histos = {}
     if relevant_systs is None:
         relevant_systs = SYSTS_PER_KEY[key]
@@ -240,13 +236,8 @@ def _build_lookup_tables(histos, key, taggerDef, relevant_systs=None):
     slice_bins = SLICEBINS[SLICEVAR]
     n_slices = len(slice_bins)
     n_systs = len(systs)
-    # Operating-point thresholds:
-    #   btag: list of floats from taggerDef[2:-1]
-    #   ctag: list of (CvL, CvB) tuples from taggerDef["wps"].values()
-    if _is_ctag(taggerDef):
-        thresholds = [(wp["CvL"], wp["CvB"]) for wp in taggerDef["wps"].values()]
-    else:
-        thresholds = [float(taggerDef[i]) for i in range(2, len(taggerDef) - 1)]
+    # Operating-point thresholds: taggerDef[2:-1]
+    thresholds = [float(taggerDef[i]) for i in range(2, len(taggerDef) - 1)]
     n_ops = len(thresholds)  # one pass/fail pair per threshold; pass0 handled separately
 
     weight_branches = [_weight_name_for_syst(sv) for sv in systs]
@@ -308,19 +299,13 @@ def fill_histograms(
 
     is_data = key == "data"
     is_minor = key == "minor"
-    is_ctag = _is_ctag(taggerDef)
     n_slices = len(slice_bins)
     n_systs = len(systs)
     n_ops = len(thresholds)
     vMin, vMax = varRange
     vSpan = vMax - vMin
 
-    # Branch names resolved once before the event loop
-    if is_ctag:
-        _cvl_branch = taggerDef["CvL_branch"]
-        _cvb_branch = taggerDef["CvB_branch"]
-    else:
-        _tagger_branch = tagger
+    _tagger_branch = tagger
 
     # Local references for speed
     _getentry = chain.GetEntry
@@ -348,16 +333,12 @@ def fill_histograms(
 
         jetmult = _getattr(chain, "jetmult")
         jetpt = _getattr(chain, "jetpt")
-        if is_ctag:
-            cvl_array = _getattr(chain, _cvl_branch)
-            cvb_array = _getattr(chain, _cvb_branch)
-        else:
-            tagger_array = _getattr(chain, _tagger_branch)
+        tagger_array = _getattr(chain, _tagger_branch)
         var_array = _getattr(chain, var)
 
         n_mult = _len_seq(jetmult)
         n_pt = _len_seq(jetpt)
-        n_tag = _len_seq(cvl_array if is_ctag else tagger_array)
+        n_tag = _len_seq(tagger_array)
         n_var = _len_seq(var_array)
 
         if _min(n_mult, n_pt, n_tag, n_var) == 0:
@@ -420,16 +401,9 @@ def fill_histograms(
 
             # ---- precompute pass/fail per operating point (same for all systs) ----
             pf_flags = []
-            if is_ctag:
-                cvlVal = _float(_get_seq(cvl_array, j))
-                cvbVal = _float(_get_seq(cvb_array, j))
-                for opi in range(n_ops):
-                    cvl_th, cvb_th = thresholds[opi]
-                    pf_flags.append(1 if (cvlVal >= cvl_th and cvbVal >= cvb_th) else 0)
-            else:
-                taggerVal0 = _float(_get_seq(tagger_array, j))
-                for opi in range(n_ops):
-                    pf_flags.append(1 if taggerVal0 >= thresholds[opi] else 0)
+            taggerVal0 = _float(_get_seq(tagger_array, j))
+            for opi in range(n_ops):
+                pf_flags.append(1 if taggerVal0 >= thresholds[opi] else 0)
 
             # ---- fill histograms for each systematic ----
             for si in range(n_systs):

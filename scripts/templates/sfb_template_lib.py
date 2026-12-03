@@ -58,30 +58,18 @@ def _get_seq(v, i):
         return v.at(i)
 
 
-# --- ctag helpers ---
-
-def _is_ctag(taggerDef):
-    return isinstance(taggerDef, dict) and taggerDef.get("mode") == "ctag"
+# --- working points ---
+# taggerDef (metadata/taggers_Summer24.json) is
+#   [description, branch, wp_1, ..., wp_N, 1.01]
+# i.e. the WP thresholds sit between two labels and a 1.01 sentinel.
 
 def _n_ops(taggerDef):
-    """Returns n such that range(1, n) covers all WP indices.
-    Matches btag convention: len(taggerDef)-2 where the sentinel 1.01 means
-    n = n_actual_WPs + 1. For ctag: len(wps) + 1 for the same reason."""
-    return (len(taggerDef["wps"]) + 1) if _is_ctag(taggerDef) else len(taggerDef) - 2
+    """Returns n such that range(1, n) covers all WP indices (n = N_WP + 1)."""
+    return len(taggerDef) - 2
 
 def _wp_thresholds(taggerDef):
-    """Yield (iop_idx, threshold) pairs starting at iop_idx=1.
-    btag: threshold is a float.
-    ctag: threshold is a dict {"CvL": float, "CvB": float}.
-    """
-    if _is_ctag(taggerDef):
-        yield from enumerate(taggerDef["wps"].values(), start=1)
-    else:
-        yield from enumerate(taggerDef[2:-1], start=1)
-
-def _probe_branch(taggerDef, tagger):
-    """Return a branch name suitable for _probe_chain."""
-    return taggerDef["CvL_branch"] if _is_ctag(taggerDef) else tagger
+    """Yield (iop_idx, threshold) pairs starting at iop_idx=1."""
+    yield from enumerate(taggerDef[2:-1], start=1)
 
 
 # --- sanity check if data makes sense ---
@@ -498,11 +486,6 @@ def _fill_key_chain(chain, key, tagger, taggerDef, var, varRange, histos, max_ev
     nentries = chain.GetEntries()
     logger.info(f'Processing {key} with {nentries} entries' + (f' (cap {max_events})' if max_events else ''))
 
-    # Determine tagger mode once before the event loop
-    is_ctag_mode = _is_ctag(taggerDef)
-    if is_ctag_mode:
-        _cvl_branch = taggerDef["CvL_branch"]
-        _cvb_branch = taggerDef["CvB_branch"]
     # Precompute WP threshold list so we avoid re-iterating the dict in the hot loop
     _wp_list = list(_wp_thresholds(taggerDef))
 
@@ -541,13 +524,8 @@ def _fill_key_chain(chain, key, tagger, taggerDef, var, varRange, histos, max_ev
             jetmult   = getattr(chain, 'jetmult')
             jetpt     = getattr(chain, 'jetpt')
             var_array = getattr(chain, var)
-            if is_ctag_mode:
-                cvl_array = getattr(chain, _cvl_branch)
-                cvb_array = getattr(chain, _cvb_branch)
-                n_tag = _len_seq(cvl_array)
-            else:
-                tagger_array = getattr(chain, tagger)
-                n_tag = _len_seq(tagger_array)
+            tagger_array = getattr(chain, tagger)
+            n_tag = _len_seq(tagger_array)
 
             n_mult = _len_seq(jetmult)
             n_pt   = _len_seq(jetpt)
@@ -587,12 +565,8 @@ def _fill_key_chain(chain, key, tagger, taggerDef, var, varRange, histos, max_ev
                     sliceVarVal = float(_get_seq(jetpt, j))
                     varVal0     = float(_get_seq(var_array, j))
 
-                    # Tagger value(s) — read once per jet, used for all WPs
-                    if is_ctag_mode:
-                        cvlVal = float(_get_seq(cvl_array, j))
-                        cvbVal = float(_get_seq(cvb_array, j))
-                    else:
-                        taggerVal0 = float(_get_seq(tagger_array, j))
+                    # Tagger value — read once per jet, used for all WPs
+                    taggerVal0 = float(_get_seq(tagger_array, j))
 
                     passed_any_slice = False
                     for islice, (lo, hi) in enumerate(SLICEBINS[SLICEVAR]):
@@ -629,10 +603,7 @@ def _fill_key_chain(chain, key, tagger, taggerDef, var, varRange, histos, max_ev
                             c_fills_pass0 += 1
 
                         for iop_idx, wp_def in _wp_list:
-                            if is_ctag_mode:
-                                passed = cvlVal >= wp_def["CvL"] and cvbVal >= wp_def["CvB"]
-                            else:
-                                passed = taggerVal0 >= float(wp_def)
+                            passed = taggerVal0 >= float(wp_def)
                             status = 'pass' if passed else 'fail'
                             hkey = f'{flav}_{status}{iop_idx}_slice{islice}{systVar}'
                             if hkey in histos:
@@ -820,7 +791,7 @@ def prepareTemplates(tagger, taggerDef, var, varRange, channelList, inDir, outDi
             for fp in files_by_key['data']:
                 logger.info(f"Processing data file: {os.path.basename(fp)}")
                 chain_data.Add(fp)
-            _probe_chain(chain_data, _probe_branch(taggerDef, tagger), var, nmax=3)
+            _probe_chain(chain_data, tagger, var, nmax=3)
             _fill_key_chain(chain_data, 'data', tagger, taggerDef, var, varRange, histos, max_events=max_events)
             chain_data.Reset()
             chain_data = None

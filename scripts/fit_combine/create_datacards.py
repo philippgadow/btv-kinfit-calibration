@@ -147,30 +147,16 @@ def get_minor(f, status, wp, islice, lumi=1.0):
 def normalise_shape(h_var, h_nom, label=''):
     """Scale varied template to match nominal integral (shape-only normalisation).
 
-    A corrupt input tree can yield a variation whose integral is NaN or of order
-    1e307. The old `var_int > 0` guard silently skipped scaling in exactly that
-    case, so the absurd bin contents were passed through to the shapes file and
-    only surfaced much later as a Combine "Bogus norm" abort. Such a template is
-    never salvageable by rescaling, so refuse it here — the caller drops the
-    variation and reports it, instead of writing poison into the datacard.
+    A variation with a non-finite integral (corrupt input) is dropped and
+    reported (returns None) instead of being written into the datacard.
     """
     if h_var is None or h_nom is None:
         return h_var
     nom_int = h_nom.Integral()
     var_int = h_var.Integral()
 
-    # Sanity-check the variation before touching it.
-    #
-    # Only NON-FINITE integrals are rejected. An earlier version also dropped
-    # variations whose integral exceeded 1e3 * nominal, which was wrong: the
-    # nominal templates have already been scaled by global_sf (~1e-4) by the time
-    # this runs, while the variations are still raw, so the ratio is ~1/global_sf
-    # for every healthy systematic. That silently removed 15 of 18 systematics
-    # from every datacard -- the surviving three were simply the ones whose ratio
-    # happened to fall below the threshold. Since this function rescales the
-    # variation to the nominal integral anyway, a large ratio carries no
-    # information about corruption; NaN/inf is the only real failure mode here,
-    # and empty or negative bins are handled by ensure_positive().
+    # Only non-finite integrals are rejected. A large var/nom ratio is normal here:
+    # the nominal was already scaled to data (global_sf), the variation was not.
     if not math.isfinite(var_int):
         print(f'    WARNING: dropping variation {label or "<unnamed>"} '
               f'with non-finite integral ({var_int})')
@@ -184,11 +170,8 @@ def normalise_shape(h_var, h_nom, label=''):
 def ensure_positive(h):
     """Replace non-finite, zero or negative bins with a tiny value.
 
-    The NaN case is the subtle one: `x <= 0` is False for NaN, so a plain
-    comparison lets NaN bins through untouched. Combine then computes a NaN
-    kappa and dies with the opaque "Bogus norm nan for channel ... systematic
-    ... Down", three steps removed from the corrupt input that caused it.
-    Non-finite bins are therefore treated exactly like empty ones here.
+    NaN bins must be caught explicitly (`NaN <= 0` is False); otherwise Combine
+    fails later with "Bogus norm nan".
     """
     if h is None:
         return h
@@ -201,8 +184,7 @@ def ensure_positive(h):
 
 
 def create_datacard(template_file, tagger, wp, islice, lumi, outdir, jes_scheme='reduced',
-                    float_nonb=False, include_minor=False, warn_no_minor=False,
-                    fake_file=None, fake_unc=0.5):
+                    float_nonb=False, include_minor=False, warn_no_minor=False):
     """
     Create a Combine datacard + shapes file for one (WP, pT-slice).
 
@@ -225,7 +207,6 @@ def create_datacard(template_file, tagger, wp, islice, lumi, outdir, jes_scheme=
     whether that is reported, so the warning is printed once per run).
     """
     f = ROOT.TFile.Open(template_file, 'READ')
-    _ffake = ROOT.TFile.Open(fake_file, 'READ') if fake_file else None
     if not f or f.IsZombie():
         raise RuntimeError(f'Cannot open {template_file}')
 
@@ -243,24 +224,14 @@ def create_datacard(template_file, tagger, wp, islice, lumi, outdir, jes_scheme=
         templates[f'{status}_nonb'] = merge_c_other(f, status, wp, islice, '', 1.0)
         templates[f'{status}_data_obs'] = get_hist(f, d_name)
         templates[f'{status}_minor'] = get_minor(f, status, wp, islice, 1.0) if include_minor else None
-        # Data-driven fake-lepton template. Present only for the low-pT slices
-        # (see build_fake_templates.py); get_hist returns None elsewhere, so the
-        # process simply does not appear in those datacards.
-        templates[f'{status}_fakes'] = (
-            get_hist(_ffake, f'fakes_{status}{wp}_slice{islice}', 1.0)
-            if _ffake is not None else None)
 
         if templates[f'{status}_b'] is None:
             raise RuntimeError(f'Missing histogram {b_name}')
         if templates[f'{status}_data_obs'] is None:
             raise RuntimeError(f'Missing histogram {d_name}')
 
-    # Minor is only usable if present in *both* categories — the fit needs the
-    # pass/fail pair. Missing templates (e.g. a template file created before minor
-    # backgrounds were supported) degrade gracefully to a ttbar-only fit.
-    has_fakes = bool(templates['pass_fakes'] is not None
-                     and templates['fail_fakes'] is not None)
-
+    # Minor is only usable if present in *both* categories; otherwise the fit
+    # falls back to ttbar only.
     has_minor = bool(include_minor
                      and templates['pass_minor'] is not None
                      and templates['fail_minor'] is not None)
@@ -333,23 +304,12 @@ def create_datacard(template_file, tagger, wp, islice, lumi, outdir, jes_scheme=
 
     # Processes entering the datacard, in column order. 'minor' is a fixed
     # background: it gets no shape systematics and no rateParam.
-    n_fakes_pass = templates['pass_fakes'].Integral() if templates['pass_fakes'] else 0
-    n_fakes_fail = templates['fail_fakes'].Integral() if templates['fail_fakes'] else 0
-
-    # 'fakes' is FIXED like 'minor': its normalisation comes from the same-sign
-    # control region, not from the fit. A freely-normalised fake component is
-    # degenerate with SF_b (both rebalance pass vs fail) and the fit would trade
-    # one against the other with no preferred value.
-    procs = (['b', 'nonb'] + (['minor'] if has_minor else [])
-             + (['fakes'] if has_fakes else []))
+    procs = ['b', 'nonb'] + (['minor'] if has_minor else [])
     n_proc = {'b': {'pass': n_b_pass, 'fail': n_b_fail},
               'nonb': {'pass': n_nonb_pass, 'fail': n_nonb_fail},
-              'minor': {'pass': n_minor_pass, 'fail': n_minor_fail},
-              'fakes': {'pass': n_fakes_pass, 'fail': n_fakes_fail}}
+              'minor': {'pass': n_minor_pass, 'fail': n_minor_fail}}
 
     f.Close()
-    if _ffake is not None:
-        _ffake.Close()
 
     # Ensure positive nominal templates
     for key in templates:
@@ -375,12 +335,8 @@ def create_datacard(template_file, tagger, wp, islice, lumi, outdir, jes_scheme=
                 hout = h.Clone(proc)
                 hout.Write()
 
-        # Systematic variations — 'minor' is deliberately excluded: a process with
-        # no shape entry for a nuisance is left unaffected by Combine, which is the
-        # desired fixed-background behaviour.
-        # 'minor' and 'fakes' are deliberately excluded: both are fixed
-        # backgrounds, and a process with no shape entry for a nuisance is left
-        # unaffected by Combine, which is the desired behaviour.
+        # Systematic variations for b and nonb only: 'minor' is a fixed
+        # background, so Combine leaves it unaffected by every nuisance.
         for syst_name, _, _ in active_syst_pairs:
             for proc in ['b', 'nonb']:
                 for var_label in ['Up', 'Down']:
@@ -422,10 +378,8 @@ def create_datacard(template_file, tagger, wp, islice, lumi, outdir, jes_scheme=
         # process, index, rate and every shape-systematic line always agree in
         # width — Combine rejects the datacard if they do not.
         columns = [(status, proc) for status in ['pass', 'fail'] for proc in procs]
-        # Process index: 0 = signal, >0 = background (minor and fakes are
-        # backgrounds). Combine requires every process in `procs` to have an
-        # index; a missing entry here raises KeyError when the row is written.
-        proc_index = {'b': 0, 'nonb': 1, 'minor': 2, 'fakes': 3}
+        # Process index: 0 = signal, >0 = background
+        proc_index = {'b': 0, 'nonb': 1, 'minor': 2}
 
         rows = [
             ('bin',     [status for status, _ in columns]),
@@ -468,17 +422,6 @@ def create_datacard(template_file, tagger, wp, islice, lumi, outdir, jes_scheme=
         for syst_name, entries in syst_rows:
             dc.write(f'{syst_name:20s} shape  {_cells(entries)}\n')
 
-        # Normalisation uncertainty on the data-driven fake estimate. Its size is
-        # dominated by the OS/SS transfer factor R, which is assumed to be 1
-        # (fake leptons carry no charge correlation) but is not measured. This is
-        # a pure NORMALISATION uncertainty, not a shape one: varying R rescales
-        # the template without changing its kindisc distribution, so lnN is the
-        # correct form and a shape nuisance would be redundant.
-        if has_fakes and fake_unc > 0:
-            kappa = f'{1.0 + fake_unc:.3f}'
-            entries = [kappa if proc == 'fakes' else '-' for _, proc in columns]
-            dc.write(f'{"fake_norm":20s} lnN    {_cells(entries)}\n')
-
         dc.write('-' * 60 + '\n')
 
         # Optional: let the non-b (c+light) normalisation float freely with a
@@ -520,13 +463,9 @@ def create_datacard(template_file, tagger, wp, islice, lumi, outdir, jes_scheme=
 def check_template_binning(template_file):
     """Verify the template file was built with the binning we are configured for.
 
-    Histogram names carry only the slice INDEX, so reading a template file with a
-    different binning silently mislabels every pT range (e.g. the nominal 30-50
-    GeV slice0 read as 15-20 GeV in low-pT mode). The template step stamps the
-    edges into the file; compare them here and refuse to continue on a mismatch.
-
-    Files produced before the stamp existed carry no 'slicebins' key — warn and
-    continue, so old templates remain usable.
+    Histogram names carry only the slice index, so the template step stamps the
+    pT edges into the file ('slicebins'); refuse to continue on a mismatch.
+    Files without the stamp only give a warning.
     """
     f = ROOT.TFile.Open(template_file, 'READ')
     if not f or f.IsZombie():
@@ -583,15 +522,6 @@ def main():
                         help='Let the non-b (c+light) normalisation float freely via a single '
                              'shared SF_nonb rateParam across the pass and fail categories. '
                              'Default: off (non-b normalisation fixed to MC).')
-    parser.add_argument('--fake-file', dest='fake_file', default=None,
-                        help='ROOT file of data-driven fake templates from the same-sign '
-                             'control region (see build_fake_templates.py). Only the low-pT '
-                             'slices carry templates; other slices are unaffected.')
-    parser.add_argument('--fake-unc', dest='fake_unc', type=float, default=0.5,
-                        help='Fractional normalisation uncertainty on the fake template '
-                             '(default 0.5, i.e. +-50%%). Dominated by the OS/SS transfer '
-                             'factor R, which is assumed to be 1 but is not measured. '
-                             'Set 0 to disable the nuisance.')
     parser.add_argument('--include-minor', dest='include_minor', action='store_true',
                         help='Add the minor (non-ttbar) MC backgrounds as a third, fixed '
                              'process in the fit. Requires minor_* histograms in the input '
@@ -629,8 +559,6 @@ def main():
             create_datacard(args.input, args.tagger, wp, islice, args.lumi, args.outdir,
                             jes_scheme=args.jes_scheme, float_nonb=args.float_nonb,
                             include_minor=args.include_minor,
-                            fake_file=args.fake_file,
-                            fake_unc=args.fake_unc,
                             # Report a missing-minor fallback only once per run.
                             warn_no_minor=first)
             first = False
