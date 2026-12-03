@@ -1,18 +1,18 @@
 #!/bin/bash
 # Activate the btv_coffea conda environment and install the packages.
-# Source it:  source 00_activate_env.sh
+# Source it in every new shell:  source 00_activate_env.sh
 #
-# MINIFORGE: your miniforge installation (default: /data/dust/user/$USER/miniforge3)
+# MINIFORGE: your miniforge installation (default: ~/miniforge3 if it exists,
+# else /data/dust/user/$USER/miniforge3; the HTCondor jobs of step 05 use the same rule).
+# No grid proxy is needed: the Summer24 sample lists use local /pnfs paths.
 
-# Grid proxy: only needed when the sample JSONs point to root:// (xrootd) URLs.
-# The Summer24 JSONs use local /pnfs paths, so no CMS proxy is required.
-# if [[ $(hostname) == *"desy"* ]]; then
-#     source /cvmfs/grid.desy.de/etc/profile.d/grid-ui-env.sh
-# fi
-# export X509_USER_PROXY=$HOME/x509up_u`id -u`
-# voms-proxy-init --voms cms --valid 192:00
-
-MINIFORGE=${MINIFORGE:-/data/dust/user/${USER}/miniforge3}
+if [[ -z "${MINIFORGE:-}" ]]; then
+    if [[ -d "${HOME}/miniforge3" ]]; then
+        MINIFORGE="${HOME}/miniforge3"
+    else
+        MINIFORGE="/data/dust/user/${USER}/miniforge3"
+    fi
+fi
 source "${MINIFORGE}/bin/activate"
 conda activate btv_coffea
 

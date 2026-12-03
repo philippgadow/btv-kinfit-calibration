@@ -2,18 +2,14 @@
 # ─────────────────────────────────────────────────────────────────────────
 # 06a_submit_templates_condor.sh
 #
-# Parallelises the slow template-creation step via HTCondor at DESY bird.
-# Replaces the single-machine multiprocessing.Pool in 06_make_templates.sh.
+# HTCondor back-end of step 06, called by 06_make_templates.sh (USE_HTCONDOR=true).
+# Each job runs scripts/templates/template_worker.py on one JSON config.
 #
-# Workflow:
-#   1. Classify BDT ROOT files by key (data, mc, mcjesup, …)
-#   2. Split large keys into ~2 M-event chunks
-#   3. Write per-job JSON configs + condor submit file
-#   4. Submit to HTCondor, wait for completion
-#   5. Merge per-job ROOT files with hadd → final template file
-#
-# Usage:
-#   bash 06a_submit_templates_condor.sh
+#   1. Classify the scored files by key (data, mc, mcjesup, …), split large keys
+#      into ~2 M-event chunks and write one JSON config per job
+#   2. Write the job wrapper and submit file
+#   3. Submit and wait
+#   4. Merge the per-job ROOT files with hadd → final template file
 # ─────────────────────────────────────────────────────────────────────────
 
 # ── LCG environment ──────────────────────────────────────────────────────
@@ -24,9 +20,8 @@ source /cvmfs/sft.cern.ch/lcg/views/LCG_104/x86_64-el9-gcc13-opt/setup.sh
 set -u
 PY=/cvmfs/sft.cern.ch/lcg/views/LCG_104/x86_64-el9-gcc13-opt/bin/python3
 
-# ── campaign settings ─────────────────────────────────────────────────────
-# When called from 06_make_templates.sh, JES_SCHEME / PDF_MODE (and BASEDIR_FIT,
-# INCLUDE_MINOR, MINOR_NORM_YAML) are inherited via the environment.
+# ── settings (JES_SCHEME, PDF_MODE, BASEDIR_FIT, INCLUDE_MINOR and
+#    MINOR_NORM_YAML are inherited from 06_make_templates.sh) ─────────────
 CAMPAIGN=Summer24; YEAR=2024; LUMI=109634;
 JES_SCHEME=${JES_SCHEME:-reduced}
 PDF_MODE=${PDF_MODE:-split}
@@ -38,19 +33,12 @@ TAGGER_KEY="btagUParTAK4B"
 TAGGER_JSON="metadata/taggers_${CAMPAIGN}.json"
 
 source 000_common.sh
-# Inherit BASEDIR_FIT from 06_make_templates.sh if exported, otherwise default to
-# the scored arrays of KINDISC_MODEL (xgboost or nn, see 000_common.sh)
 BASEDIR_FIT="${BASEDIR_FIT:-${BASEDIR_ARRAYS_BDT}/${CAMPAIGN}_${YEAR}_${KINDISC_MODEL}}"
-# OUTPUTDIR / CONDOR_DIR can be overridden via the environment (e.g. for
-# side-by-side validation runs); otherwise default to the per-campaign paths.
 OUTPUTDIR="${OUTPUTDIR:-output/fit_results/${CAMPAIGN}_${YEAR}${KINDISC_TAG}}"
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 WORKER_SCRIPT="${SCRIPT_DIR}/scripts/templates/template_worker.py"
-# NOTE: KINDISC_TAG is essential here, not cosmetic. $CONDOR_DIR/output holds
-# the per-job template fragments that step 5 merges with `hadd templates_*.root`.
-# Without the tag, an NN run would drop its fragments next to leftover BDT ones
-# and hadd would merge both into a single, silently wrong template.
+# KINDISC_TAG keeps BDT and NN job outputs apart (they are merged by glob)
 CONDOR_DIR="${CONDOR_DIR:-${SCRIPT_DIR}/condor_templates/${CAMPAIGN}_${YEAR}${KINDISC_TAG}}"
 
 mkdir -p "$OUTPUTDIR" "$CONDOR_DIR"/{configs,logs,output}
@@ -111,10 +99,7 @@ def classify(fn):
         if "JESDown" in fn or "JESTotalDown" in fn: return "mcjesdn", None
         if "JERUp" in fn or "JERTotalUp" in fn:   return "mcjerup", None
         if "JERDown" in fn or "JERTotalDown" in fn: return "mcjerdn", None
-        # Lepton energy scale / resolution. These MUST be tested before the
-        # fall-through below: without them the files look like nominal ttbar and
-        # are silently added to the 'mc' key, inflating the nominal template
-        # instead of producing a variation.
+        # Lepton variations: must be tested before the fall-through to 'mc'
         if "ElectronScaleUp" in fn:   return "mceleScaleup", None
         if "ElectronScaleDown" in fn: return "mceleScaledn", None
         if "ElectronSmearUp" in fn:   return "mceleSmearup", None
@@ -301,7 +286,7 @@ if [[ "$NJOBS" -eq 0 ]]; then
     exit 1
 fi
 
-# ── step 2 – write the condor wrapper + submit file ──────────────────────
+# ── step 2 – condor wrapper + submit file ────────────────────────────────
 echo ""
 echo "══════════════════════════════════════════════════════════════"
 echo " Step 2 – Write HTCondor submit files"
@@ -346,15 +331,14 @@ SEOF
 echo "  Wrapper : $CONDOR_DIR/wrapper.sh"
 echo "  Submit  : $CONDOR_DIR/submit.sub"
 
-# ── step 3 – submit ──────────────────────────────────────────────────────
+# ── step 3 – submit and wait ─────────────────────────────────────────────
 echo ""
 echo "══════════════════════════════════════════════════════════════"
-echo " Step 3 – Submit to HTCondor"
+echo " Step 3 – Submit to HTCondor and wait"
 echo "══════════════════════════════════════════════════════════════"
 
-# Clean old logs
+# Remove logs and outputs of a previous run
 rm -f "$CONDOR_DIR"/logs/*.out "$CONDOR_DIR"/logs/*.err "$CONDOR_DIR"/logs/condor.log 2>/dev/null || true
-# Clean old outputs
 rm -f "$CONDOR_DIR"/output/templates_*.root 2>/dev/null || true
 touch "$CONDOR_DIR/logs/condor.log"
 
@@ -365,13 +349,6 @@ echo "$SUBMIT_OUTPUT"
 CLUSTER_ID=$(echo "$SUBMIT_OUTPUT" | grep -oP 'cluster \K[0-9]+')
 echo "  Cluster ID: $CLUSTER_ID"
 echo "  Waiting for $NJOBS jobs to finish …"
-
-# ── step 4 – wait ────────────────────────────────────────────────────────
-echo ""
-echo "══════════════════════════════════════════════════════════════"
-echo " Step 4 – Wait for jobs"
-echo "══════════════════════════════════════════════════════════════"
-
 condor_wait "$CONDOR_DIR/logs/condor.log"
 echo "  All jobs finished."
 
@@ -390,10 +367,10 @@ if [[ "$N_OUTPUT" -lt "$NJOBS" ]]; then
   done
 fi
 
-# ── step 5 – merge with hadd ─────────────────────────────────────────────
+# ── step 4 – merge with hadd ─────────────────────────────────────────────
 echo ""
 echo "══════════════════════════════════════════════════════════════"
-echo " Step 5 – Merge templates with hadd"
+echo " Step 4 – Merge templates with hadd"
 echo "══════════════════════════════════════════════════════════════"
 
 TEMPLATE_FILE="$OUTPUTDIR/fit_templates_${TAGGER_KEY}.root"

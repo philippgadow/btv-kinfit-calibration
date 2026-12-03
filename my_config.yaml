@@ -1,26 +1,10 @@
-# =============================================================================
-# Configuration for getTotalEventWeigths.py  (step 06, 06_make_templates.sh)
-#
-# Maps the ttbar process to the array directories whose TotalEventWeight trees
-# are summed. The resulting eventyields_<CAMPAIGN>_<YEAR>.yaml normalises the
-# alternative-sample systematics (tune, mass, hdamp) during template creation.
-#
-# ${BASEDIR_ARRAYS} is expanded from the environment (set by 000_common.sh,
-# i.e. /data/dust/user/$USER/btv/phys_btag/sfb-ttkinfit/arrays at DESY), so the
-# paths follow whoever runs the step.
-#
-# A path that does not exist is only reported as a WARNING and silently
-# contributes 0.0, which quietly mis-normalises those systematics rather than
-# failing. Verify with:
-#
-#   grep -c ' 0\.0$' output/fit_results/Summer24_2024/eventyields_*.yaml
-#
-# (a non-zero count means some directory did not resolve).
-# =============================================================================
+# Directories whose event-weight sums normalise the ttbar systematic samples
+# (read by scripts/templates/getTotalEventWeigths.py in step 06).
+# ${BASEDIR_ARRAYS} is set by 000_common.sh. A directory that does not exist
+# counts as 0 (with a WARNING), so check the step-06 log for warnings.
 
 TTto2L2Nu:
 
-    # ---- Summer24 / 2024 production ----
     nominal: ${BASEDIR_ARRAYS}/arrays_sf_ttdilep_kin_MC_Summer24_2024_sf_ttdilep_kin/nominal/TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8
     systematics:
         # JER
@@ -45,8 +29,7 @@ TTto2L2Nu:
         "TTto2L2Nu_Par-Hdamp-418_TuneCP5_13p6TeV_powheg-pythia8": "${BASEDIR_ARRAYS}/arrays_sf_ttdilep_kin_syst_MC_Summer24_2024_sf_ttdilep_kin/nominal/TTto2L2Nu_Par-Hdamp-418_TuneCP5_13p6TeV_powheg-pythia8"
         "TTto2L2Nu_Par-MT-171p5_TuneCP5_13p6TeV_powheg-pythia8":  "${BASEDIR_ARRAYS}/arrays_sf_ttdilep_kin_syst_MC_Summer24_2024_sf_ttdilep_kin/nominal/TTto2L2Nu_Par-MT-171p5_TuneCP5_13p6TeV_powheg-pythia8"
         "TTto2L2Nu_Par-MT-175p5_TuneCP5_13p6TeV_powheg-pythia8":  "${BASEDIR_ARRAYS}/arrays_sf_ttdilep_kin_syst_MC_Summer24_2024_sf_ttdilep_kin/nominal/TTto2L2Nu_Par-MT-175p5_TuneCP5_13p6TeV_powheg-pythia8"
-        # Regrouped JES (used when JES_SCHEME=reduced; JESTotal* would be used
-        # for JES_SCHEME=total, but Summer24 has no JESTotal arrays on disk)
+        # Regrouped JES sources (JES_SCHEME=reduced)
         JESRegrouped_AbsoluteUp:              ${BASEDIR_ARRAYS}/arrays_sf_ttdilep_kin_MC_Summer24_2024_sf_ttdilep_kin/JESRegrouped_AbsoluteUp/TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8
         JESRegrouped_AbsoluteDown:            ${BASEDIR_ARRAYS}/arrays_sf_ttdilep_kin_MC_Summer24_2024_sf_ttdilep_kin/JESRegrouped_AbsoluteDown/TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8
         JESRegrouped_Absolute_2024Up:         ${BASEDIR_ARRAYS}/arrays_sf_ttdilep_kin_MC_Summer24_2024_sf_ttdilep_kin/JESRegrouped_Absolute_2024Up/TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8

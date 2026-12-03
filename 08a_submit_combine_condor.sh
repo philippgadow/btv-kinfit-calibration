@@ -2,23 +2,23 @@
 # ─────────────────────────────────────────────────────────────────────────
 # 08a_submit_combine_condor.sh
 #
-# Parallelises the CMS Combine fit step via HTCondor — one job per
-# (WP, pT-slice) bin (35 bins total for NWP=5, 7 slices).
+# HTCondor back-end of step 08, called by 08_run_fit_combine.sh, which also
+# passes all settings through the environment. One job per (WP, pT slice):
+# 5 WPs × 7 slices = 35 jobs.
 #
-# Steps:
-#   1. Create Combine datacards from the template ROOT file (LCG ROOT, fast)
-#   2. Submit one condor job per bin (each runs text2workspace + combine fits)
-#   3. Wait for all jobs to finish
-#   4. Collect per-bin results → combine_results.json
-#   5. Harvest results → pickle
-#   6. Generate SF report + JSON + plots
+#   1. Create the datacards (skipped if all exist)
+#   2. Check the CMSSW + Combine area
+#   3. Write one job per bin without a result yet
+#   4. Submit and wait
+#   5. Collect the per-bin results → combine_results.json
+#   6. Harvest, SF report, POG JSON and SF plots
 # ─────────────────────────────────────────────────────────────────────────
 
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
-# ── Config (inherited from 08_run_fit_combine.sh or set defaults) ─────────
+# ── Config (from 08_run_fit_combine.sh; defaults as there) ───────────────
 CAMPAIGN=Summer24
 YEAR=2024
 LUMI=${LUMI:-109634}
@@ -32,8 +32,8 @@ TAGGER_WPS_STR=${TAGGER_WPS_STR:-}
 HDAMP_SOURCE=${HDAMP_SOURCE:-weight}
 PDF_MODE=${PDF_MODE:-split}
 JES_SCHEME=${JES_SCHEME:-reduced}
-RUN_DIAGNOSTICS=${RUN_DIAGNOSTICS:-false}
-FLOAT_NONB=${FLOAT_NONB:-false}
+RUN_DIAGNOSTICS=${RUN_DIAGNOSTICS:-true}
+FLOAT_NONB=${FLOAT_NONB:-true}
 NONB_FLAG=""
 VARIANT=""
 if [[ "$FLOAT_NONB" == "true" ]]; then
@@ -49,9 +49,7 @@ if [[ "$INCLUDE_MINOR" == "true" || "$INCLUDE_MINOR" == "1" ]]; then
   VARIANT="${VARIANT}_minor"
 fi
 
-# Kinematic discriminant: XGBoost BDT or NN (KINDISC_MODEL, see 000_common.sh;
-# re-derived here with the same logic because this script does not source it).
-# KINDISC_TAG selects the templates of that chain and tags every output below.
+# XGBoost BDT or NN templates (same logic as 000_common.sh)
 KINDISC_MODEL=${KINDISC_MODEL:-xgboost}
 export KINDISC_MODEL
 case "${KINDISC_MODEL}" in
@@ -61,8 +59,7 @@ case "${KINDISC_MODEL}" in
 esac
 
 TEMPLATE_FILE="${SCRIPT_DIR}/output/fit_results/${CAMPAIGN}_${YEAR}${KINDISC_TAG}/fit_templates_${TAGGER_KEY}.root"
-# The remaining outputs are Combine-specific and carry the fit VARIANT so that
-# e.g. fixed vs floating non-b runs never overwrite each other.
+# VARIANT (_floatnonb, _minor) keeps the outputs of different fit options apart
 DCDIR="${SCRIPT_DIR}/output/combine_datacards/${CAMPAIGN}_${YEAR}${KINDISC_TAG}/${TAGGER_KEY}${VARIANT}"
 FITDIR="${SCRIPT_DIR}/output/combine_fits/${CAMPAIGN}_${YEAR}${KINDISC_TAG}/${TAGGER_KEY}${VARIANT}"
 SFDIR="${SCRIPT_DIR}/output/scale_factors/${CAMPAIGN}_${YEAR}${KINDISC_TAG}/${TAGGER_SHORT}_combine${VARIANT}"
@@ -80,10 +77,7 @@ echo "════════════════════════�
 echo " Step 1 – Create Combine datacards"
 echo "══════════════════════════════════════════════════════════════"
 
-# Check if all datacards already exist
-# Ask the shared binning module for the number of pT slices rather than
-# hard-coding it -- a stale count would either re-create datacards needlessly or
-# skip while some are still missing.
+# Number of pT slices from the shared binning (scripts/sfb_binning.py)
 N_SLICES=$("$LCG_PY" "${SCRIPT_DIR}/scripts/sfb_binning.py" --count 2>/dev/null \
            || echo 7)
 N_EXPECTED=$(( NWP * N_SLICES ))
@@ -139,7 +133,6 @@ N_JOBS=0
 N_SKIP=0
 
 for wp in $(seq 1 $NWP); do
-  # N_SLICES from the shared binning (scripts/sfb_binning.py), not hard-coded.
   for islice in $(seq 0 $(( N_SLICES - 1 )) ); do
     tag="wp${wp}_slice${islice}"
     result_file="$FITDIR/${tag}/result_${tag}.json"
@@ -237,7 +230,7 @@ echo "════════════════════════�
 echo " Step 6 – Collect per-bin results"
 echo "══════════════════════════════════════════════════════════════"
 
-# Check that CMSSW env is active (needed for ROOT import in run_combine_fit.py)
+# --collect needs the CMSSW environment
 if ! command -v combine &>/dev/null; then
   unset PYTHONHOME PYTHONPATH LD_LIBRARY_PATH ROOTSYS 2>/dev/null || true
   source /cvmfs/cms.cern.ch/cmsset_default.sh
@@ -259,13 +252,8 @@ echo "════════════════════════�
 echo " Step 7 – Harvest results + generate SF report"
 echo "══════════════════════════════════════════════════════════════"
 
-# Harvest (pure Python, no ROOT needed)
-# One-sided systematic for bins where the fit rails against the 1/eff_b ceiling.
-# At Loose WP below 30 GeV the b-jets are ~91% tagged, leaving too few in the
-# fail category for SF_b to be constrained; the fit stops at the boundary and
-# reports a vanishing uncertainty. RAILED_SYST assigns a large one-sided
-# uncertainty there instead, in the "up" direction because the ceiling can only
-# bias the value DOWNWARD. Format: WP:SLICE:FRACTION, comma-separated.
+# Optional one-sided systematic for bins where the fit sits at the 1/eff_b
+# boundary. Format WP:SLICE:FRACTION[,...]; see .claude/notes/fit_model.md
 RAILED_SYST=${RAILED_SYST:-}
 RAILED_SYST_FLAG=""
 if [[ -n "${RAILED_SYST}" ]]; then
@@ -281,10 +269,7 @@ python3 scripts/fit_combine/harvest_results.py \
   $RAILED_SYST_FLAG \
   --interpolate
 
-# Report + JSON + plots (needs LCG ROOT)
-# Unset CMSSW env vars that were injected by setup_combine to avoid
-# library conflicts (e.g. CMSSW's libz vs LCG's libpng16).
-# PATH must also be reset so ROOT doesn't spawn CMSSW's gnuplot binary.
+# Report + JSON + plots need LCG ROOT: clear the CMSSW environment first
 (
   unset PYTHONHOME PYTHONPATH LD_LIBRARY_PATH ROOTSYS
   unset CMSSW_BASE CMSSW_VERSION SCRAM_ARCH CMS_PATH CMSSW_RELEASE_BASE
@@ -316,8 +301,6 @@ python3 scripts/fit_combine/harvest_results.py \
 
   if [[ -n "${TAGGER_WPS_STR}" ]]; then
     read -r -a WP_LABELS <<< "${TAGGER_WPS_STR}"
-  elif [[ "$NWP" -eq 4 ]]; then
-    WP_LABELS=(L M T XT)
   else
     WP_LABELS=(L M T XT XXT)
   fi

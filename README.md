@@ -57,8 +57,8 @@ called automatically and do not need to be run by hand.
 | 08 | `08_run_fit_combine.sh` (+`08a`) | Combine fit, SF tables, POG JSON, plots | `output/scale_factors/Summer24_2024/` |
 
 `arrays/`, `arrays_bdt/` and `bdt/` are relative to `BASEDIR`, which is set in
-`000_common.sh`: `/data/dust/user/$USER/btv/phys_btag/sfb-ttkinfit` at DESY. `output/`
-is inside this directory. Every step script sources `000_common.sh`.
+`000_common.sh`: `/data/dust/user/$USER/btv/phys_btag/sfb-ttkinfit`. `output/`
+is inside this directory.
 
 ```bash
 source 00_activate_env.sh
@@ -97,18 +97,23 @@ the variations (`--isSyst=all`).
 The sample JSONs point directly to files on `/pnfs/desy.de/cms/tier2/...`, so no grid
 proxy is needed to read them at DESY.
 
-The arrays are written to `/data/dust/user/$USER/btv/phys_btag/sfb-ttkinfit/arrays/`. Exporting
-`SFB_ARRAY_BASE=/data/dust/user/$USER` and `SFB_REQUIRE_SHARED_OUTPUT=1` is recommended, so that a batch
-job without the dust mount fails instead of writing into `BTVNanoCommissioning/arrays_*`.
+The arrays are written to `/data/dust/user/$USER/btv/phys_btag/sfb-ttkinfit/arrays/`.
 Besides the BDT features, the arrays contain the NN inputs: `jetphi`, `jetmass`, the two leptons
 `lep_{pt,eta,phi,mass,pdgId,charge}` (leading first) and `met_pt`/`met_phi`.
 
 ### 03. Control plots
 
 Data/MC comparisons of the input variables from the coffea histograms of step 02
-(`TEST=1`: from step 01). Set `INCLUDE_MINOR=true` in the script to add the minor
-backgrounds. The integrated luminosity can be checked with
-`BTVNanoCommissioning/scripts/dump_processed.py` (see the comment in the script).
+(`TEST=1`: from step 01). `INCLUDE_MINOR=true` adds the minor backgrounds.
+
+The integrated luminosity of the processed data can be checked with
+`BTVNanoCommissioning/scripts/dump_processed.py` (command in the script header). If it
+crashes, run brilcalc by hand on the JSON it wrote:
+
+```bash
+source /cvmfs/cms-bril.cern.ch/cms-lumi-pog/brilws-docker/brilws-env
+brilcalc lumi --normtag /cvmfs/cms-bril.cern.ch/cms-lumi-pog/Normtags/normtag_BRIL.json -c web -i sfb_lumi.json
+```
 
 ### 04. BDT training
 
@@ -129,12 +134,16 @@ model-agnostic `05a_submit_kindisc_condor.sh`; `USE_HTCONDOR=false NJOBS=4` runs
 #### NN instead of the BDT (`05_apply_nn_onnx.sh`)
 
 `kindisc` can instead come from the per-jet NN of
-[`kinfit_nn_training`](../kinfit_nn_training), exported to ONNX **with the input
+[`kinfit_nn_training`](https://github.com/philippgadow/btv-kinfit-nntraining/tree/master), exported to ONNX **with the input
 standardisation included**:
 
 ```bash
-python ../kinfit_nn_training/export_onnx.py runs/<split0>/best.pt model_split0.onnx
-python ../kinfit_nn_training/export_onnx.py runs/<split1>/best.pt model_split1.onnx
+git clone git@github.com:philippgadow/btv-kinfit-nntraining.git
+cd kinfit_nn_training
+python export_onnx.py runs/<split0>/best.pt model_split0.onnx
+python export_onnx.py runs/<split1>/best.pt model_split1.onnx
+
+mv model*.onnx ../
 
 bash 05_apply_nn_onnx.sh
 KINDISC_MODEL=nn bash 06_make_templates.sh
@@ -229,7 +238,7 @@ python3 scripts/compare_sf.py --new <nn json> --ref <bdt json> \
 metadata/                Summer24 sample lists, test files, tagger working points
 my_config.yaml           directories for the event-weight sums (step 06)
 scripts/bdt_xgboost/     BDT training, evaluation, application
-scripts/nn_onnx/         NN (ONNX) application and model selection
+scripts/nn_onnx/         NN (ONNX) application
 scripts/templates/       template creation (serial and HTCondor worker), data/MC plots
 scripts/fit_combine/     datacards, Combine fit, result harvesting, post-fit plots
 scripts/sf_export/       SF summary, POG JSON, SF plots

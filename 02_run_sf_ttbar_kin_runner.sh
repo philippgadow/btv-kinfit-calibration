@@ -1,8 +1,12 @@
 #!/bin/bash
-# Run the sf_ttdilep_kin workflow (BTVNanoCommissioning) on HTCondor and write
-# the per-event arrays to ${BASEDIR_ARRAYS} (see 000_common.sh).
-# Campaign: Summer24 data and MC (2024). The sample lists are the pre-made
-# JSONs in metadata/Summer24/.
+# Step 02: run the sf_ttdilep_kin workflow (BTVNanoCommissioning) on HTCondor
+# and write the per-event arrays to ${BASEDIR_ARRAYS} (see 000_common.sh).
+# Sample lists: metadata/Summer24/*.json (Summer24 MC, 2024 data).
+#
+# Switch the four sample groups on/off with RUN_DATA, RUN_MC, RUN_MINOR_MC and
+# RUN_SYST_MC below. BDT/NN training needs only the nominal ttbar MC; the full
+# fit needs data, MC with --isSyst=all, the alternative ttbar samples (SYST_MC)
+# and, for INCLUDE_MINOR=true in steps 06-08, the minor backgrounds.
 CAMPAIGN=Summer24
 YEAR=2024
 
@@ -10,6 +14,12 @@ WORKFLOW=sf_ttdilep_kin
 GRID_PROXY=$HOME/x509up_u`id -u`
 
 source 000_common.sh
+
+# The workflow writes the arrays to ${SFB_ARRAY_BASE}/btv/phys_btag/sfb-ttkinfit/arrays
+# (= BASEDIR_ARRAYS by default). SFB_REQUIRE_SHARED_OUTPUT=1 makes a batch job
+# without the dust mount fail instead of writing the arrays somewhere else.
+export SFB_ARRAY_BASE="${SFB_ARRAY_BASE:-/data/dust/user/${USER}}"
+export SFB_REQUIRE_SHARED_OUTPUT="${SFB_REQUIRE_SHARED_OUTPUT:-1}"
 
 # ---------------- Runtime stability profile ----------------
 # Set to "fast" for higher throughput, "stable" for fewer worker crashes.
@@ -42,11 +52,8 @@ cp metadata/${CAMPAIGN}/* BTVNanoCommissioning/metadata/${CAMPAIGN}/
 
 cd BTVNanoCommissioning
 
-# The arrays also carry the raw inputs of the per-jet NN (kinfit_nn_training):
-# jetphi/jetmass (next to jetpt/jeteta), lep_{pt,eta,phi,mass,pdgId,charge}
-# (2 leptons, leading pT first) and met_pt/met_phi. One production serves both
-# the BDT (05_apply_bdt_xgboost.sh) and the NN (05_apply_nn_onnx.sh).
-# When producing the inputs for the BDT training and the final fit, we need to run the main MC and data samples, plus the alternative systematic MC samples (ttbar variations). The minor MC backgrounds (single top, diboson, semileptonic ttbar) are optional, but can be included in the data/MC comparison plots and in the fit if desired. Only the nominal main ttbar sample is used for the BDT training. Therefore, the default configuration is to run data, the main MC (just ttbar) and the alternative systematic MC samples. The minor MC backgrounds are optional and can be run by setting RUN_MINOR_MC=1 below.
+# The arrays carry the inputs of both the BDT and the per-jet NN, so one
+# production serves both versions of step 05.
 
 # DATA
 RUN_DATA=1
@@ -58,9 +65,8 @@ if [ $RUN_DATA -eq 1 ]; then
     --chunk=${CHUNK_DATA} --retries=${RETRIES} --fsize=${FSIZE} --index=0,0  --skip-structure-validation
 fi
 
-# MAIN MC + JES/JER variations + ttbar systematics
-# JEC setting: JEC_total (just the total JEC uncertainty), JEC_up, JEC_down, JER_up, JER_down
-# JEC setting: JEC_reduced (JEC split in reduced JEC uncertainty scheme), several sources of JEC, JER_up, JER_down
+# MAIN MC (ttbar dilepton). --isSyst=False: nominal only (enough for training);
+# --isSyst=all: also the JES/JER/UES/lepton variations needed by the fit.
 RUN_MC=1
 if [ $RUN_MC -eq 1 ]; then
     python runner.py --wf $WORKFLOW \
@@ -71,7 +77,7 @@ if [ $RUN_MC -eq 1 ]; then
         --chunk=${CHUNK_MC} --retries=${RETRIES} --fsize=${FSIZE} --index=0,0 --skip-structure-validation --skipbadfiles
 fi
 
-# MINOR MC
+# MINOR MC (single top, diboson, semileptonic ttbar)
 RUN_MINOR_MC=0
 if [ $RUN_MINOR_MC -eq 1 ]; then
     python runner.py --wf $WORKFLOW \
@@ -80,7 +86,7 @@ if [ $RUN_MINOR_MC -eq 1 ]; then
         --chunk=${CHUNK_MC} --retries=${RETRIES} --fsize=${FSIZE} --index=0,0 --skip-structure-validation --skipbadfiles
 fi
 
-# SYST MC (alternative samples)
+# SYST MC (alternative ttbar samples: tune, top mass, hdamp)
 RUN_SYST_MC=0
 if [ $RUN_SYST_MC -eq 1 ]; then 
     python runner.py --wf $WORKFLOW \

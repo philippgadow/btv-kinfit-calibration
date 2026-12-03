@@ -1,18 +1,15 @@
 #!/usr/bin/env bash
 #
-# 08_run_fit_combine.sh — b-tagging SF measurement with CMS Combine
+# Step 08: fit the templates of step 06 with CMS Combine and write the SFs.
 #
-# Fits the templates of step 06 with CMS Combine (HiggsAnalysis/CombinedLimit).
+#   1. Combine datacards, one per WP × pT slice (scripts/fit_combine/create_datacards.py)
+#   2. Combine fits (scripts/fit_combine/run_combine_fit.py)
+#   3. Collect the results (scripts/fit_combine/harvest_results.py)
+#   4. SF report, POG JSON and SF plots (scripts/sf_export/)
 #
-# Prerequisites:
-#   - Templates must already exist (run 06_make_templates.sh first)
-#   - CMSSW + Combine must be available (set up below)
-#
-# Steps:
-#   1. Create Combine datacards from the template ROOT file
-#   2. Run Combine fits for all WP × pT bins
-#   3. Harvest results into the same pickle format used by createSFbSummaryReport
-#   4. Generate the SF summary report + JSON + plots
+# With USE_HTCONDOR=true (default) the work is done by 08a_submit_combine_condor.sh,
+# one job per WP × pT slice. CMSSW + Combine are set up in cmssw_combine/ on the
+# first run. Fit model details: .claude/notes/fit_model.md
 #
 
 # ============================================================
@@ -24,10 +21,7 @@ CAMPAIGN=Summer24; YEAR=2024; LUMI=109634
 # Tagger: UParTAK4 b-tagging
 TAGGER_KEY="btagUParTAK4B";     TAGGER_SHORT="UParTAK4B";     TAGGER_BASE="UParTAK4";  CORR_NAME="UParTAK4_kinfit";          TAGGER_JSON="metadata/taggers_${CAMPAIGN}.json";       NWP=5; TAGGER_WPS=(L M T XT XXT)
 
-# Run FitDiagnostics for pre/post-fit plots. This writes fitDiagnostics.*.root
-# per (WP, slice) carrying shapes_prefit / shapes_fit_s, which
-# scripts/fit_combine/plot_postfit.py turns into stacked data/MC comparisons.
-# Costs one extra fit per bin; set false to skip.
+# Run FitDiagnostics (one extra fit per bin) for pre/post-fit plots
 RUN_DIAGNOSTICS=${RUN_DIAGNOSTICS:-true}
 
 # Use HTCondor for parallelisation (one job per WP×slice bin)
@@ -38,8 +32,8 @@ HDAMP_SOURCE=${HDAMP_SOURCE:-weight}
 PDF_MODE=${PDF_MODE:-split}
 JES_SCHEME=${JES_SCHEME:-reduced}
 
-# Let the non-b (c+light) normalisation float in the fit (SF_nonb rateParam).
-# Off by default (non-b fixed to MC); set FLOAT_NONB=true to test its impact.
+# Let the non-b (c+light) normalisation float in the fit (SF_nonb rateParam);
+# false: non-b fixed to MC
 FLOAT_NONB=${FLOAT_NONB:-true}
 NONB_FLAG=""
 VARIANT=""
@@ -48,7 +42,7 @@ if [[ "$FLOAT_NONB" == "true" ]]; then
   VARIANT="_floatnonb"   # keep floating-non-b outputs in a separate tree
 fi
 
-# Include the minor (non-ttbar) MC backgrounds as a fixed third process.
+# Minor (non-ttbar) backgrounds as a fixed third process (must match step 06)
 INCLUDE_MINOR=${INCLUDE_MINOR:-true}
 MINOR_FLAG=""
 if [[ "$INCLUDE_MINOR" == "true" || "$INCLUDE_MINOR" == "1" ]]; then
@@ -56,9 +50,7 @@ if [[ "$INCLUDE_MINOR" == "true" || "$INCLUDE_MINOR" == "1" ]]; then
   VARIANT="${VARIANT}_minor"
 fi
 
-# Kinematic discriminant: XGBoost BDT or NN (KINDISC_MODEL, see 000_common.sh;
-# re-derived here with the same logic because this script does not source it).
-# KINDISC_TAG selects the templates of that chain and tags every output below.
+# XGBoost BDT or NN templates (same logic as 000_common.sh, not sourced here)
 KINDISC_MODEL=${KINDISC_MODEL:-xgboost}
 export KINDISC_MODEL
 case "${KINDISC_MODEL}" in
@@ -72,17 +64,14 @@ esac
 # ============================================================
 SCRIPTDIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 TEMPLATE_FILE="output/fit_results/${CAMPAIGN}_${YEAR}${KINDISC_TAG}/fit_templates_${TAGGER_KEY}.root"
-# The remaining outputs are Combine-specific and carry the fit VARIANT so that
-# e.g. fixed vs floating non-b runs never overwrite each other.
+# VARIANT (_floatnonb, _minor) keeps the outputs of different fit options apart
 DCDIR="output/combine_datacards/${CAMPAIGN}_${YEAR}${KINDISC_TAG}/${TAGGER_KEY}${VARIANT}"
 FITDIR="output/combine_fits/${CAMPAIGN}_${YEAR}${KINDISC_TAG}/${TAGGER_KEY}${VARIANT}"
 SFDIR="output/scale_factors/${CAMPAIGN}_${YEAR}${KINDISC_TAG}/${TAGGER_SHORT}_combine${VARIANT}"
 
 # ============================================================
-# Environment: CMSSW + Combine
+# Environment: CMSSW + Combine (built on the first run)
 # ============================================================
-# Option A: Use existing CMSSW area with Combine installed
-# Option B: Set up a fresh CMSSW area (first-time only)
 
 CMSSW_AREA="${SCRIPTDIR}/cmssw_combine/CMSSW_14_1_0_pre4"
 
@@ -104,7 +93,7 @@ setup_combine() {
     # Clone Combine
     git clone https://github.com/cms-analysis/HiggsAnalysis-CombinedLimit.git \
       HiggsAnalysis/CombinedLimit -b v10.0.2
-    # Clone CombineHarvester (optional, for PostFitShapes)
+    # CombineHarvester (not used by the scripts, but handy for checks)
     git clone https://github.com/cms-analysis/CombineHarvester.git \
       CombineHarvester -b v3.0.0
 
@@ -145,9 +134,7 @@ fi
 if $USE_HTCONDOR; then
   echo ">>> Using HTCondor for combine fits …"
   TAGGER_WPS_STR="${TAGGER_WPS[*]}"
-  # INCLUDE_MINOR must be in this list: 08a re-derives its own paths and flags
-  # from the environment, so omitting it makes the condor flow silently fall
-  # back to a ttbar-only fit.
+  # 08a takes every setting from the environment
   export CAMPAIGN YEAR LUMI TAGGER_KEY TAGGER_SHORT CORR_NAME NWP \
       TAGGER_BASE TAGGER_JSON TAGGER_WPS_STR INCLUDE_MINOR RAILED_SYST RAILED_SYST_DIR \
       HDAMP_SOURCE PDF_MODE JES_SCHEME RUN_DIAGNOSTICS FLOAT_NONB
@@ -201,8 +188,7 @@ python3 scripts/fit_combine/run_combine_fit.py \
   --jes-scheme "$JES_SCHEME" \
   $DIAG_FLAG
 
-# Recompute syst impacts via pure-Python exclusive-impact method
-# (avoids profiling inflation when Combine NPs absorb Gaussian-penalty shifts)
+# Recompute the systematic impacts with the exclusive-impact method
 echo ""
 echo ">>> Step 2b: Recomputing systematic impacts (exclusive-impact method) ..."
 python3 scripts/fit_combine/compute_syst_impacts.py \

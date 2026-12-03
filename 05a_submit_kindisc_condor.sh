@@ -16,10 +16,13 @@
 #                 reused when they exist, so every model needs its own dir.
 #
 # Workflow:
-#   1. Enumerate all individual UUID ROOT files across all samples
-#   2. Write one condor job per FILES_PER_JOB files (input → per-sample tmp dir)
-#   3. Submit to HTCondor and wait
-#   4. hadd per-sample tmp outputs → single merged file with 'kindisc'
+#   1. List the per-chunk ROOT files of every sample, one job per FILES_PER_JOB
+#   2. Write the job wrapper
+#   3. Submit to HTCondor (in batches of CONDOR_BATCH_JOBS) and wait
+#   4. hadd the per-file outputs of each sample into <sample>_BDT.root
+#   5. Check the merged event counts against the nominal ttbar sample
+# Re-running the script only redoes what is missing.
+# Background on the checks: .claude/notes/robustness_checks.md
 # ─────────────────────────────────────────────────────────────────────────
 
 set -euo pipefail
@@ -59,7 +62,7 @@ if [[ -z "${MINIFORGE:-}" ]]; then
   fi
 fi
 CONDA_ACTIVATE="${CONDA_ACTIVATE:-${MINIFORGE}/bin/activate}"
-CONDA_ENV="${CONDA_ENV:-btv_coffea}" # set the enviroment path and name
+CONDA_ENV="${CONDA_ENV:-btv_coffea}"
 FILES_PER_JOB=${FILES_PER_JOB:-10}   # ROOT files processed per condor job
 CONDOR_BATCH_JOBS=${CONDOR_BATCH_JOBS:-500}  # condor jobs per submit batch
 
@@ -103,9 +106,7 @@ for SYS in "UESDown" "UESUp"; do
   [[ -d "${BASEDIR_ARRAYS_MC}/${SYS}/${TT_SAMPLE}" ]] && SYSTEMATICS+=("$SYS")
 done
 
-# Lepton energy scale / resolution. Produced by step 02 alongside the JES and JER
-# variations; each is added only if its array directory exists, so a campaign
-# without them degrades gracefully instead of failing.
+# Lepton energy scale / resolution (only if present)
 for SYS in "ElectronScaleUp" "ElectronScaleDown" "ElectronSmearUp" "ElectronSmearDown" \
            "MuonScaleUp" "MuonScaleDown" "MuonResolUp" "MuonResolDown"; do
   if [[ -d "${BASEDIR_ARRAYS_MC}/${SYS}/${TT_SAMPLE}" ]]; then
@@ -128,7 +129,7 @@ SYSTEMATICS_ALT=(
   "TTto2L2Nu_Par-MT-175p5_TuneCP5_13p6TeV_powheg-pythia8"
 )
 
-# ── Step 1: enumerate per-file jobs ──────────────────────────────────────
+# ── Step 1: per-file jobs ────────────────────────────────────────────────
 echo ""
 echo "══════════════════════════════════════════════════════════════"
 echo " Step 1 – Enumerate per-file jobs"
@@ -195,12 +196,7 @@ if os.path.isdir(minor_nominal):
         lbl = sample + "_BDT"
         samples.append((lbl, sdir, os.path.join(basedir_fit, lbl + ".root")))
 
-# Clear stale per-job configs before regenerating. job_id restarts at 0 on every
-# run, so a resubmission rewrites job_00000..job_000NN with NEW content while the
-# configs from the previous, larger run linger. Those leftovers are what the
-# stale batch files used to point at, and keeping them around means the configs
-# on disk no longer describe any single coherent submission. Everything here is
-# regenerated from the current queue, so removing them first is safe.
+# Remove the job configs of a previous run (they are regenerated below)
 _stale_cfgs = glob.glob(os.path.join(config_dir, "job_*.txt"))
 for _c in _stale_cfgs:
     os.remove(_c)
@@ -270,16 +266,8 @@ if [[ "$NJOBS" -gt 0 ]]; then
   BATCH_DIR="$CONDOR_DIR/batches"
   mkdir -p "$BATCH_DIR"
 
-  # Clear stale batch and submit files from previous submissions BEFORE
-  # regenerating. Both are derived entirely from the current QUEUE_FILE, so
-  # anything left over describes work from an earlier run.
-  #
-  # This matters: the generator below writes only as many queue_NNN.txt files as
-  # the current job count needs, but the glob further down picks up everything
-  # matching queue_*.txt. Without this cleanup, a resubmission of (say) 31
-  # remaining jobs writes one new queue_000.txt and then ALSO submits the
-  # leftover queue_001..NNN from the previous full run — thousands of jobs that
-  # re-score already-finished files, wasting CPU and re-filling the disk.
+  # Remove batch/submit files of a previous run, otherwise the glob below
+  # would submit them again.
   rm -f "$BATCH_DIR"/queue_*.txt 2>/dev/null || true
   rm -f "$CONDOR_DIR"/queue_*.sub 2>/dev/null || true
 
@@ -306,19 +294,17 @@ PYEOF
     BATCH_FILES=()
   fi
 
-# ── Step 2: wrapper + submit file ────────────────────────────────────────
+# ── Step 2: job wrapper ──────────────────────────────────────────────────
 echo ""
 echo "══════════════════════════════════════════════════════════════"
-echo " Step 2 – Write HTCondor submit files"
+echo " Step 2 – Write the HTCondor job wrapper"
 echo "══════════════════════════════════════════════════════════════"
 
 cat > "$CONDOR_DIR/wrapper_kindisc.sh" <<WEOF
 #!/bin/bash
 USER_ID="\${USER:?USER is not set}"
 export HOME="/afs/desy.de/user/\${USER_ID:0:1}/\${USER_ID}"
-# Pin BLAS/OpenMP/XGBoost to the single requested slot CPU.  Without this,
-# XGBoost sees the full core count of the execute node (e.g. 48 on batch10xx)
-# and its per-thread buffers can blow the 4 GB request -> HOLD code 26.
+# One thread only: otherwise XGBoost uses all cores of the node and exceeds 4 GB
 export OMP_NUM_THREADS=1
 export OPENBLAS_NUM_THREADS=1
 export MKL_NUM_THREADS=1
@@ -338,29 +324,12 @@ echo "[\$(date)] exit \$EXIT_CODE"
 exit \$EXIT_CODE
 WEOF
 chmod +x "$CONDOR_DIR/wrapper_kindisc.sh"
+echo "  Wrapper: $CONDOR_DIR/wrapper_kindisc.sh  ($NJOBS jobs total, ${CONDOR_BATCH_JOBS} per batch)"
 
-cat > "$CONDOR_DIR/submit.sub" <<SEOF
-universe       = vanilla
-executable     = ${CONDOR_DIR}/wrapper_kindisc.sh
-arguments      = \$(config_path)
-
-output         = ${CONDOR_DIR}/logs/\$(Cluster).\$(Process).out
-error          = ${CONDOR_DIR}/logs/\$(Cluster).\$(Process).err
-log            = ${CONDOR_DIR}/logs/condor.log
-
-+RequestRuntime = 1800
-RequestMemory   = 4000
-RequestCpus     = 1
-
-queue config_path from ${QUEUE_FILE}
-SEOF
-
-echo "  Submit: $CONDOR_DIR/submit.sub  ($NJOBS jobs total, ${CONDOR_BATCH_JOBS} per batch)"
-
-# ── Step 3: submit ────────────────────────────────────────────────────────
+# ── Step 3: submit and wait ──────────────────────────────────────────────
 echo ""
 echo "══════════════════════════════════════════════════════════════"
-echo " Step 3 – Submit to HTCondor"
+echo " Step 3 – Submit to HTCondor and wait"
 echo "══════════════════════════════════════════════════════════════"
 rm -f "$CONDOR_DIR"/logs/*.out "$CONDOR_DIR"/logs/*.err "$CONDOR_DIR"/logs/condor.log "$CONDOR_DIR"/logs/queue_*.log 2>/dev/null || true
 
@@ -407,11 +376,6 @@ SEOF
   done
 fi
 
-# ── Step 4: wait ──────────────────────────────────────────────────────────
-echo ""
-echo "══════════════════════════════════════════════════════════════"
-echo " Step 4 – Wait for jobs"
-echo "══════════════════════════════════════════════════════════════"
 echo "  All jobs finished."
 
 NFAIL=0
@@ -425,10 +389,10 @@ done
 
 fi  # end NJOBS > 0
 
-# ── Step 5: hadd per-sample outputs ──────────────────────────────────────
+# ── Step 4: hadd per-sample outputs ──────────────────────────────────────
 echo ""
 echo "══════════════════════════════════════════════════════════════"
-echo " Step 5 – Merge per-file outputs with hadd"
+echo " Step 4 – Merge per-file outputs with hadd"
 echo "══════════════════════════════════════════════════════════════"
 
 unset PYTHONHOME PYTHONPATH
@@ -443,28 +407,12 @@ import json, os, subprocess, sys
 with open(sys.argv[1]) as fh:
     merge_info = json.load(fh)
 
-# Minimum plausible size of a per-file BDT output. Real outputs are ~2-4 MB.
-# Three distinct corruption modes were observed after a disk-full incident:
-#   1. 0-byte files          — job died mid-write
-#   2. ~1.8 kB files         — valid ROOT container but NO keys at all
-#   3. full-size, all-zero   — allocated but content never reached disk
-# Modes 1-2 are caught by size (smallest good file ~53 kB vs largest bad
-# ~1.8 kB); mode 3 needs the magic-byte check in is_valid_root() below.
-# Left unchecked, all three make hadd either abort — killing the merge for the
-# whole sample — or silently drop events from the merged output.
+# Real per-file outputs are ~2-4 MB; damaged ones are tiny or all zeros.
 MIN_TMP_BYTES = 10_000
 
 
 def is_valid_root(path):
-    """Cheap integrity check for a per-file BDT output.
-
-    Size alone is not enough: a job killed after the file was allocated but
-    before the content reached disk leaves a FULL-SIZE file (~2.8 MB) whose
-    bytes are all zero. hadd aborts on it with 'exiting due to error', which
-    previously killed the whole merge. Every real ROOT file starts with the
-    ASCII magic 'root', so checking the first four bytes catches this for
-    essentially no cost (no ROOT/uproot import, one 4-byte read).
-    """
+    """Cheap integrity check: minimum size and the ROOT magic bytes 'root'."""
     try:
         if os.path.getsize(path) < MIN_TMP_BYTES:
             return False
@@ -484,10 +432,7 @@ for label, info in merge_info.items():
 
     present = [f for f in info["per_file_outputs"] if os.path.isfile(f)]
 
-    # Reject truncated/empty inputs BEFORE merging. Without this, hadd either
-    # aborts (leaving a ~1 kB stub that later looks like a finished output and
-    # gets skipped) or silently produces a short file — a JES variation was
-    # observed 2.4% low in events with no error reported anywhere.
+    # Never merge a sample with missing or damaged inputs: the result would be short.
     good = [f for f in present if is_valid_root(f)]
     damaged = len(present) - len(good)
     missing = len(info["per_file_outputs"]) - len(present)
@@ -509,8 +454,7 @@ for label, info in merge_info.items():
     ret = subprocess.run(["hadd", "-f", final] + good, capture_output=True, text=True)
     if ret.returncode != 0:
         print(f"    ERROR: {ret.stderr[-300:]}")
-        # Never leave a partial merge behind: it would be mistaken for a
-        # finished output by the [SKIP] check above on the next run.
+        # Remove a partial merge, otherwise the next run would [SKIP] it
         if os.path.isfile(final):
             os.remove(final)
             print(f"    removed partial output {os.path.basename(final)}")
@@ -524,13 +468,12 @@ if failed:
     print("  Re-run this step to regenerate the missing per-file outputs.")
 PYEOF
 
-# ── Step 6: validate merged outputs against the nominal sample ───────────
-# A merge can succeed and still be short if some inputs were silently empty.
-# Compare each ttbar variation's event count against the nominal one: they run
-# over identical input files, so they should agree to well under a percent.
+# ── Step 5: validate merged outputs against the nominal sample ───────────
+# Every ttbar variation runs over the same input files as the nominal sample,
+# so their event counts must be close.
 echo ""
 echo "══════════════════════════════════════════════════════════════"
-echo " Step 6 – Validate merged event counts"
+echo " Step 5 – Validate merged event counts"
 echo "══════════════════════════════════════════════════════════════"
 
 python3 - "$BASEDIR_FIT" "$TT_SAMPLE" <<'PYEOF'
@@ -551,13 +494,8 @@ if not os.path.isfile(ref_path):
 def entries(path):
     """Event count of a merged file, or None if it is unusable.
 
-    num_entries alone is NOT sufficient: a broken hadd can leave a file whose
-    tree header reports a plausible count while the per-branch basket offsets
-    disagree with it. Such a file opens fine, passes an event-count comparison,
-    and only fails much later — the observed case produced JER templates full
-    of 1e307 values and NaN, which killed text2workspace with "Bogus norm nan".
-    Touching entry_offsets on every branch forces that inconsistency to surface
-    here, where it is cheap to fix, instead of three steps downstream.
+    Reading entry_offsets of every branch also catches a broken hadd whose
+    header reports a plausible num_entries.
     """
     try:
         with uproot.open(path) as fh:
@@ -587,11 +525,7 @@ for path in sorted(glob.glob(os.path.join(basedir_fit, f"{tt_sample}_*_BDT.root"
         bad.append(name)
         continue
     dev = 100.0 * (n - ref) / ref
-    # Genuine JES/JER variations shift the selection, so a real spread is
-    # expected: AbsoluteDown and RelativeSample_2024Up legitimately sit at
-    # -1.3% because their SOURCE arrays contain that many fewer events. A 1%
-    # cut flags those as broken; 5% still catches a whole lost chunk (~0.04%
-    # each, but real losses came in the hundreds) without crying wolf.
+    # JES/JER variations change the selection by up to ~1.5 %; -5 % means lost files.
     if dev < -5.0:
         print(f"    SHORT {dev:+6.2f}%  {n:>12,}  {name}")
         bad.append(name)
