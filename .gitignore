@@ -81,3 +81,7 @@ Thumbs.db
 .vscode/
 .idea/
 \#*
+
+# === Local run directories ===
+condor_*/
+combine_logger.out

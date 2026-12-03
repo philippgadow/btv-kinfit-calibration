@@ -10,10 +10,10 @@ Selection:
 
 Usage:
   # Default (5-fold CV, best default performance):
-  python train_kin_bdt.py <input> --campaign Summer22
+  python train_kin_bdt.py <input> --campaign Summer24
 
   # Optuna tuning (slowest, best possible performance):
-  python train_kin_bdt.py <input> --campaign Summer22 --tune --tune_trials 100
+  python train_kin_bdt.py <input> --campaign Summer24 --tune --tune_trials 100
 """
 
 import os
@@ -476,7 +476,7 @@ def main():
     parser.add_argument(
         "--campaign",
         required=True,
-        help="Campaign name (e.g. Summer22, Summer23BPix, Prompt25)",
+        help="Campaign name (Summer24)",
     )
     parser.add_argument(
         "-o",

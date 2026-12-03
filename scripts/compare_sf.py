@@ -8,19 +8,12 @@ Produces one plot per working point with:
 
 Example
 -------
-    # RooFit vs Combine
+    # XGBoost BDT vs NN (KINDISC_MODEL=nn), Combine fit with floating non-b and minor backgrounds
     conda run -n btv_coffea python3 scripts/compare_sf.py \
-        --new  output/scale_factors/Prompt25_2025/UParTAK4B_combine/UParTAK4_kinfit_combine_v0.json \
-        --ref  output/scale_factors/Prompt25_2025/UParTAK4B_roofit/UParTAK4_kinfit_v0.json \
-        --outdir output/sf_comparison/roofit_vs_combine \
-        --new-label "Combine" --ref-label "RooFit"
-
-    # 2025 full vs partial corrections
-    conda run -n btv_coffea python3 scripts/compare_sf.py \
-        --new  output/scale_factors/Prompt25_2025/UParTAK4B_roofit/UParTAK4_kinfit_v0.json \
-        --ref  output_reference/scale_factors/Prompt25_2025/UParTAK4B_roofit/UParTAK4_kinfit_v0.json \
-        --outdir output/sf_comparison/Prompt25_2025 \
-        --new-label "Full corrections" --ref-label "Partial corrections"
+        --new  output/scale_factors/Summer24_2024_nn/UParTAK4B_combine_floatnonb_minor/UParTAK4_kinfit_combine_v0.json \
+        --ref  output/scale_factors/Summer24_2024/UParTAK4B_combine_floatnonb_minor/UParTAK4_kinfit_combine_v0.json \
+        --outdir output/sf_comparison/nn_vs_bdt \
+        --new-label "NN" --ref-label "XGBoost BDT"
 """
 from __future__ import annotations
 

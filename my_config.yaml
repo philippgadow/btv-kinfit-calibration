@@ -1,100 +1,54 @@
-# =============================================================================
-# Configuration for getTotalEventWeigths.py  (step 07, 07_make_templates.sh)
-#
-# Maps the ttbar process to the array directories whose TotalEventWeight trees
-# are summed. The resulting eventyields_<CAMPAIGN>_<YEAR>.yaml normalises the
-# alternative-sample systematics (tune, mass, hdamp) during template creation.
-#
-# IMPORTANT — keep this in sync with the CAMPAIGN selected in
-# 07_make_templates.sh. A path that does not exist is only reported as a
-# WARNING and silently contributes 0.0, which quietly mis-normalises those
-# systematics rather than failing. After editing, verify with:
-#
-#   grep -c ' 0\.0$' output/fit_results/<CAMPAIGN>_<YEAR>/eventyields_*.yaml
-#
-# (a non-zero count means some directory did not resolve).
-#
-# Adapt paths to your site and campaign. Exactly ONE campaign block must be
-# active; the others stay commented out.
-# =============================================================================
+# Directories whose event-weight sums normalise the ttbar systematic samples
+# (read by scripts/templates/getTotalEventWeigths.py in step 06).
+# ${BASEDIR_ARRAYS} is set by 000_common.sh. A directory that does not exist
+# counts as 0 (with a WARNING), so check the step-06 log for warnings.
 
 TTto2L2Nu:
 
-    # -------------------------------------------------------------------------
-    # Example: DESY NAF (Philipp Gadow)
-    # -------------------------------------------------------------------------
-
-    # ---- Summer24 / 2024 production (DESY NAF) — ACTIVE ----
-    nominal: /data/dust/user/pgadow/btv/phys_btag/sfb-ttkinfit/arrays/arrays_sf_ttdilep_kin_MC_Summer24_2024_sf_ttdilep_kin/nominal/TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8
+    nominal: ${BASEDIR_ARRAYS}/arrays_sf_ttdilep_kin_MC_Summer24_2024_sf_ttdilep_kin/nominal/TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8
     systematics:
         # JER
-        JERTotalUp:   /data/dust/user/pgadow/btv/phys_btag/sfb-ttkinfit/arrays/arrays_sf_ttdilep_kin_MC_Summer24_2024_sf_ttdilep_kin/JERTotalUp/TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8
-        JERTotalDown: /data/dust/user/pgadow/btv/phys_btag/sfb-ttkinfit/arrays/arrays_sf_ttdilep_kin_MC_Summer24_2024_sf_ttdilep_kin/JERTotalDown/TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8
+        JERTotalUp:   ${BASEDIR_ARRAYS}/arrays_sf_ttdilep_kin_MC_Summer24_2024_sf_ttdilep_kin/JERTotalUp/TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8
+        JERTotalDown: ${BASEDIR_ARRAYS}/arrays_sf_ttdilep_kin_MC_Summer24_2024_sf_ttdilep_kin/JERTotalDown/TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8
         # UES
-        UESUp:   /data/dust/user/pgadow/btv/phys_btag/sfb-ttkinfit/arrays/arrays_sf_ttdilep_kin_MC_Summer24_2024_sf_ttdilep_kin/UESUp/TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8
-        UESDown: /data/dust/user/pgadow/btv/phys_btag/sfb-ttkinfit/arrays/arrays_sf_ttdilep_kin_MC_Summer24_2024_sf_ttdilep_kin/UESDown/TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8
+        UESUp:   ${BASEDIR_ARRAYS}/arrays_sf_ttdilep_kin_MC_Summer24_2024_sf_ttdilep_kin/UESUp/TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8
+        UESDown: ${BASEDIR_ARRAYS}/arrays_sf_ttdilep_kin_MC_Summer24_2024_sf_ttdilep_kin/UESDown/TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8
         # Lepton scale / resolution
-        ElectronScaleUp:   /data/dust/user/pgadow/btv/phys_btag/sfb-ttkinfit/arrays/arrays_sf_ttdilep_kin_MC_Summer24_2024_sf_ttdilep_kin/ElectronScaleUp/TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8
-        ElectronScaleDown: /data/dust/user/pgadow/btv/phys_btag/sfb-ttkinfit/arrays/arrays_sf_ttdilep_kin_MC_Summer24_2024_sf_ttdilep_kin/ElectronScaleDown/TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8
-        ElectronSmearUp:   /data/dust/user/pgadow/btv/phys_btag/sfb-ttkinfit/arrays/arrays_sf_ttdilep_kin_MC_Summer24_2024_sf_ttdilep_kin/ElectronSmearUp/TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8
-        ElectronSmearDown: /data/dust/user/pgadow/btv/phys_btag/sfb-ttkinfit/arrays/arrays_sf_ttdilep_kin_MC_Summer24_2024_sf_ttdilep_kin/ElectronSmearDown/TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8
-        MuonScaleUp:   /data/dust/user/pgadow/btv/phys_btag/sfb-ttkinfit/arrays/arrays_sf_ttdilep_kin_MC_Summer24_2024_sf_ttdilep_kin/MuonScaleUp/TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8
-        MuonScaleDown: /data/dust/user/pgadow/btv/phys_btag/sfb-ttkinfit/arrays/arrays_sf_ttdilep_kin_MC_Summer24_2024_sf_ttdilep_kin/MuonScaleDown/TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8
-        MuonResolUp:   /data/dust/user/pgadow/btv/phys_btag/sfb-ttkinfit/arrays/arrays_sf_ttdilep_kin_MC_Summer24_2024_sf_ttdilep_kin/MuonResolUp/TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8
-        MuonResolDown: /data/dust/user/pgadow/btv/phys_btag/sfb-ttkinfit/arrays/arrays_sf_ttdilep_kin_MC_Summer24_2024_sf_ttdilep_kin/MuonResolDown/TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8
+        ElectronScaleUp:   ${BASEDIR_ARRAYS}/arrays_sf_ttdilep_kin_MC_Summer24_2024_sf_ttdilep_kin/ElectronScaleUp/TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8
+        ElectronScaleDown: ${BASEDIR_ARRAYS}/arrays_sf_ttdilep_kin_MC_Summer24_2024_sf_ttdilep_kin/ElectronScaleDown/TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8
+        ElectronSmearUp:   ${BASEDIR_ARRAYS}/arrays_sf_ttdilep_kin_MC_Summer24_2024_sf_ttdilep_kin/ElectronSmearUp/TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8
+        ElectronSmearDown: ${BASEDIR_ARRAYS}/arrays_sf_ttdilep_kin_MC_Summer24_2024_sf_ttdilep_kin/ElectronSmearDown/TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8
+        MuonScaleUp:   ${BASEDIR_ARRAYS}/arrays_sf_ttdilep_kin_MC_Summer24_2024_sf_ttdilep_kin/MuonScaleUp/TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8
+        MuonScaleDown: ${BASEDIR_ARRAYS}/arrays_sf_ttdilep_kin_MC_Summer24_2024_sf_ttdilep_kin/MuonScaleDown/TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8
+        MuonResolUp:   ${BASEDIR_ARRAYS}/arrays_sf_ttdilep_kin_MC_Summer24_2024_sf_ttdilep_kin/MuonResolUp/TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8
+        MuonResolDown: ${BASEDIR_ARRAYS}/arrays_sf_ttdilep_kin_MC_Summer24_2024_sf_ttdilep_kin/MuonResolDown/TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8
         # Alternative MC samples (tune, hdamp, top mass)
-        "TTto2L2Nu_TuneCP5Up_13p6TeV_powheg-pythia8":             "/data/dust/user/pgadow/btv/phys_btag/sfb-ttkinfit/arrays/arrays_sf_ttdilep_kin_syst_MC_Summer24_2024_sf_ttdilep_kin/nominal/TTto2L2Nu_TuneCP5Up_13p6TeV_powheg-pythia8"
-        "TTto2L2Nu_TuneCP5Down_13p6TeV_powheg-pythia8":           "/data/dust/user/pgadow/btv/phys_btag/sfb-ttkinfit/arrays/arrays_sf_ttdilep_kin_syst_MC_Summer24_2024_sf_ttdilep_kin/nominal/TTto2L2Nu_TuneCP5Down_13p6TeV_powheg-pythia8"
-        "TTto2L2Nu_Par-Hdamp-158_TuneCP5_13p6TeV_powheg-pythia8": "/data/dust/user/pgadow/btv/phys_btag/sfb-ttkinfit/arrays/arrays_sf_ttdilep_kin_syst_MC_Summer24_2024_sf_ttdilep_kin/nominal/TTto2L2Nu_Par-Hdamp-158_TuneCP5_13p6TeV_powheg-pythia8"
-        "TTto2L2Nu_Par-Hdamp-418_TuneCP5_13p6TeV_powheg-pythia8": "/data/dust/user/pgadow/btv/phys_btag/sfb-ttkinfit/arrays/arrays_sf_ttdilep_kin_syst_MC_Summer24_2024_sf_ttdilep_kin/nominal/TTto2L2Nu_Par-Hdamp-418_TuneCP5_13p6TeV_powheg-pythia8"
-        "TTto2L2Nu_Par-MT-171p5_TuneCP5_13p6TeV_powheg-pythia8":  "/data/dust/user/pgadow/btv/phys_btag/sfb-ttkinfit/arrays/arrays_sf_ttdilep_kin_syst_MC_Summer24_2024_sf_ttdilep_kin/nominal/TTto2L2Nu_Par-MT-171p5_TuneCP5_13p6TeV_powheg-pythia8"
-        "TTto2L2Nu_Par-MT-175p5_TuneCP5_13p6TeV_powheg-pythia8":  "/data/dust/user/pgadow/btv/phys_btag/sfb-ttkinfit/arrays/arrays_sf_ttdilep_kin_syst_MC_Summer24_2024_sf_ttdilep_kin/nominal/TTto2L2Nu_Par-MT-175p5_TuneCP5_13p6TeV_powheg-pythia8"
-        # Regrouped JES (used when JES_SCHEME=reduced; JESTotal* would be used
-        # for JES_SCHEME=total, but Summer24 has no JESTotal arrays on disk)
-        JESRegrouped_AbsoluteUp:              /data/dust/user/pgadow/btv/phys_btag/sfb-ttkinfit/arrays/arrays_sf_ttdilep_kin_MC_Summer24_2024_sf_ttdilep_kin/JESRegrouped_AbsoluteUp/TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8
-        JESRegrouped_AbsoluteDown:            /data/dust/user/pgadow/btv/phys_btag/sfb-ttkinfit/arrays/arrays_sf_ttdilep_kin_MC_Summer24_2024_sf_ttdilep_kin/JESRegrouped_AbsoluteDown/TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8
-        JESRegrouped_Absolute_2024Up:         /data/dust/user/pgadow/btv/phys_btag/sfb-ttkinfit/arrays/arrays_sf_ttdilep_kin_MC_Summer24_2024_sf_ttdilep_kin/JESRegrouped_Absolute_2024Up/TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8
-        JESRegrouped_Absolute_2024Down:       /data/dust/user/pgadow/btv/phys_btag/sfb-ttkinfit/arrays/arrays_sf_ttdilep_kin_MC_Summer24_2024_sf_ttdilep_kin/JESRegrouped_Absolute_2024Down/TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8
-        JESRegrouped_BBEC1Up:                 /data/dust/user/pgadow/btv/phys_btag/sfb-ttkinfit/arrays/arrays_sf_ttdilep_kin_MC_Summer24_2024_sf_ttdilep_kin/JESRegrouped_BBEC1Up/TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8
-        JESRegrouped_BBEC1Down:               /data/dust/user/pgadow/btv/phys_btag/sfb-ttkinfit/arrays/arrays_sf_ttdilep_kin_MC_Summer24_2024_sf_ttdilep_kin/JESRegrouped_BBEC1Down/TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8
-        JESRegrouped_BBEC1_2024Up:            /data/dust/user/pgadow/btv/phys_btag/sfb-ttkinfit/arrays/arrays_sf_ttdilep_kin_MC_Summer24_2024_sf_ttdilep_kin/JESRegrouped_BBEC1_2024Up/TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8
-        JESRegrouped_BBEC1_2024Down:          /data/dust/user/pgadow/btv/phys_btag/sfb-ttkinfit/arrays/arrays_sf_ttdilep_kin_MC_Summer24_2024_sf_ttdilep_kin/JESRegrouped_BBEC1_2024Down/TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8
-        JESRegrouped_EC2Up:                   /data/dust/user/pgadow/btv/phys_btag/sfb-ttkinfit/arrays/arrays_sf_ttdilep_kin_MC_Summer24_2024_sf_ttdilep_kin/JESRegrouped_EC2Up/TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8
-        JESRegrouped_EC2Down:                 /data/dust/user/pgadow/btv/phys_btag/sfb-ttkinfit/arrays/arrays_sf_ttdilep_kin_MC_Summer24_2024_sf_ttdilep_kin/JESRegrouped_EC2Down/TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8
-        JESRegrouped_EC2_2024Up:              /data/dust/user/pgadow/btv/phys_btag/sfb-ttkinfit/arrays/arrays_sf_ttdilep_kin_MC_Summer24_2024_sf_ttdilep_kin/JESRegrouped_EC2_2024Up/TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8
-        JESRegrouped_EC2_2024Down:            /data/dust/user/pgadow/btv/phys_btag/sfb-ttkinfit/arrays/arrays_sf_ttdilep_kin_MC_Summer24_2024_sf_ttdilep_kin/JESRegrouped_EC2_2024Down/TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8
-        JESRegrouped_FlavorQCDUp:             /data/dust/user/pgadow/btv/phys_btag/sfb-ttkinfit/arrays/arrays_sf_ttdilep_kin_MC_Summer24_2024_sf_ttdilep_kin/JESRegrouped_FlavorQCDUp/TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8
-        JESRegrouped_FlavorQCDDown:           /data/dust/user/pgadow/btv/phys_btag/sfb-ttkinfit/arrays/arrays_sf_ttdilep_kin_MC_Summer24_2024_sf_ttdilep_kin/JESRegrouped_FlavorQCDDown/TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8
-        JESRegrouped_HFUp:                    /data/dust/user/pgadow/btv/phys_btag/sfb-ttkinfit/arrays/arrays_sf_ttdilep_kin_MC_Summer24_2024_sf_ttdilep_kin/JESRegrouped_HFUp/TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8
-        JESRegrouped_HFDown:                  /data/dust/user/pgadow/btv/phys_btag/sfb-ttkinfit/arrays/arrays_sf_ttdilep_kin_MC_Summer24_2024_sf_ttdilep_kin/JESRegrouped_HFDown/TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8
-        JESRegrouped_HF_2024Up:               /data/dust/user/pgadow/btv/phys_btag/sfb-ttkinfit/arrays/arrays_sf_ttdilep_kin_MC_Summer24_2024_sf_ttdilep_kin/JESRegrouped_HF_2024Up/TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8
-        JESRegrouped_HF_2024Down:             /data/dust/user/pgadow/btv/phys_btag/sfb-ttkinfit/arrays/arrays_sf_ttdilep_kin_MC_Summer24_2024_sf_ttdilep_kin/JESRegrouped_HF_2024Down/TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8
-        JESRegrouped_RelativeBalUp:           /data/dust/user/pgadow/btv/phys_btag/sfb-ttkinfit/arrays/arrays_sf_ttdilep_kin_MC_Summer24_2024_sf_ttdilep_kin/JESRegrouped_RelativeBalUp/TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8
-        JESRegrouped_RelativeBalDown:         /data/dust/user/pgadow/btv/phys_btag/sfb-ttkinfit/arrays/arrays_sf_ttdilep_kin_MC_Summer24_2024_sf_ttdilep_kin/JESRegrouped_RelativeBalDown/TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8
-        JESRegrouped_RelativeSample_2024Up:   /data/dust/user/pgadow/btv/phys_btag/sfb-ttkinfit/arrays/arrays_sf_ttdilep_kin_MC_Summer24_2024_sf_ttdilep_kin/JESRegrouped_RelativeSample_2024Up/TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8
-        JESRegrouped_RelativeSample_2024Down: /data/dust/user/pgadow/btv/phys_btag/sfb-ttkinfit/arrays/arrays_sf_ttdilep_kin_MC_Summer24_2024_sf_ttdilep_kin/JESRegrouped_RelativeSample_2024Down/TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8
-
-    # ---- Prompt25 / 2025 production (DESY NAF) — inactive ----
-    # To switch campaigns, comment out the Summer24 block above and uncomment
-    # this one. Note the JES source names carry the year (…_2024 vs …_2025).
-    #
-    # nominal: /data/dust/user/pgadow/btv/phys_btag/sfb-ttkinfit/arrays/arrays_sf_ttdilep_kin_MC_Prompt25_2025_sf_ttdilep_kin/nominal/TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8
-    # systematics:
-    #     JERTotalUp:   /data/dust/user/pgadow/btv/phys_btag/sfb-ttkinfit/arrays/arrays_sf_ttdilep_kin_MC_Prompt25_2025_sf_ttdilep_kin/JERTotalUp/TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8
-    #     JERTotalDown: /data/dust/user/pgadow/btv/phys_btag/sfb-ttkinfit/arrays/arrays_sf_ttdilep_kin_MC_Prompt25_2025_sf_ttdilep_kin/JERTotalDown/TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8
-    #     UESUp:   /data/dust/user/pgadow/btv/phys_btag/sfb-ttkinfit/arrays/arrays_sf_ttdilep_kin_MC_Prompt25_2025_sf_ttdilep_kin/UESUp/TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8
-    #     UESDown: /data/dust/user/pgadow/btv/phys_btag/sfb-ttkinfit/arrays/arrays_sf_ttdilep_kin_MC_Prompt25_2025_sf_ttdilep_kin/UESDown/TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8
-    #     "TTto2L2Nu_TuneCP5Up_13p6TeV_powheg-pythia8":             "/data/dust/user/pgadow/btv/phys_btag/sfb-ttkinfit/arrays/arrays_sf_ttdilep_kin_syst_MC_Prompt25_2025_sf_ttdilep_kin/nominal/TTto2L2Nu_TuneCP5Up_13p6TeV_powheg-pythia8"
-    #     "TTto2L2Nu_TuneCP5Down_13p6TeV_powheg-pythia8":           "/data/dust/user/pgadow/btv/phys_btag/sfb-ttkinfit/arrays/arrays_sf_ttdilep_kin_syst_MC_Prompt25_2025_sf_ttdilep_kin/nominal/TTto2L2Nu_TuneCP5Down_13p6TeV_powheg-pythia8"
-    #     "TTto2L2Nu_Par-Hdamp-158_TuneCP5_13p6TeV_powheg-pythia8": "/data/dust/user/pgadow/btv/phys_btag/sfb-ttkinfit/arrays/arrays_sf_ttdilep_kin_syst_MC_Prompt25_2025_sf_ttdilep_kin/nominal/TTto2L2Nu_Par-Hdamp-158_TuneCP5_13p6TeV_powheg-pythia8"
-    #     "TTto2L2Nu_Par-Hdamp-418_TuneCP5_13p6TeV_powheg-pythia8": "/data/dust/user/pgadow/btv/phys_btag/sfb-ttkinfit/arrays/arrays_sf_ttdilep_kin_syst_MC_Prompt25_2025_sf_ttdilep_kin/nominal/TTto2L2Nu_Par-Hdamp-418_TuneCP5_13p6TeV_powheg-pythia8"
-    #     "TTto2L2Nu_Par-MT-171p5_TuneCP5_13p6TeV_powheg-pythia8":  "/data/dust/user/pgadow/btv/phys_btag/sfb-ttkinfit/arrays/arrays_sf_ttdilep_kin_syst_MC_Prompt25_2025_sf_ttdilep_kin/nominal/TTto2L2Nu_Par-MT-171p5_TuneCP5_13p6TeV_powheg-pythia8"
-    #     "TTto2L2Nu_Par-MT-175p5_TuneCP5_13p6TeV_powheg-pythia8":  "/data/dust/user/pgadow/btv/phys_btag/sfb-ttkinfit/arrays/arrays_sf_ttdilep_kin_syst_MC_Prompt25_2025_sf_ttdilep_kin/nominal/TTto2L2Nu_Par-MT-175p5_TuneCP5_13p6TeV_powheg-pythia8"
-    #     JESRegrouped_AbsoluteUp:              /data/dust/user/pgadow/btv/phys_btag/sfb-ttkinfit/arrays/arrays_sf_ttdilep_kin_MC_Prompt25_2025_sf_ttdilep_kin/JESRegrouped_AbsoluteUp/TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8
-    #     JESRegrouped_AbsoluteDown:            /data/dust/user/pgadow/btv/phys_btag/sfb-ttkinfit/arrays/arrays_sf_ttdilep_kin_MC_Prompt25_2025_sf_ttdilep_kin/JESRegrouped_AbsoluteDown/TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8
-    #     JESRegrouped_FlavorQCDUp:             /data/dust/user/pgadow/btv/phys_btag/sfb-ttkinfit/arrays/arrays_sf_ttdilep_kin_MC_Prompt25_2025_sf_ttdilep_kin/JESRegrouped_FlavorQCDUp/TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8
-    #     JESRegrouped_FlavorQCDDown:           /data/dust/user/pgadow/btv/phys_btag/sfb-ttkinfit/arrays/arrays_sf_ttdilep_kin_MC_Prompt25_2025_sf_ttdilep_kin/JESRegrouped_FlavorQCDDown/TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8
-    #     JESRegrouped_HFUp:                    /data/dust/user/pgadow/btv/phys_btag/sfb-ttkinfit/arrays/arrays_sf_ttdilep_kin_MC_Prompt25_2025_sf_ttdilep_kin/JESRegrouped_HFUp/TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8
-    #     JESRegrouped_HFDown:                  /data/dust/user/pgadow/btv/phys_btag/sfb-ttkinfit/arrays/arrays_sf_ttdilep_kin_MC_Prompt25_2025_sf_ttdilep_kin/JESRegrouped_HFDown/TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8
-    #     JESRegrouped_RelativeBalUp:           /data/dust/user/pgadow/btv/phys_btag/sfb-ttkinfit/arrays/arrays_sf_ttdilep_kin_MC_Prompt25_2025_sf_ttdilep_kin/JESRegrouped_RelativeBalUp/TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8
-    #     JESRegrouped_RelativeBalDown:         /data/dust/user/pgadow/btv/phys_btag/sfb-ttkinfit/arrays/arrays_sf_ttdilep_kin_MC_Prompt25_2025_sf_ttdilep_kin/JESRegrouped_RelativeBalDown/TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8
+        "TTto2L2Nu_TuneCP5Up_13p6TeV_powheg-pythia8":             "${BASEDIR_ARRAYS}/arrays_sf_ttdilep_kin_syst_MC_Summer24_2024_sf_ttdilep_kin/nominal/TTto2L2Nu_TuneCP5Up_13p6TeV_powheg-pythia8"
+        "TTto2L2Nu_TuneCP5Down_13p6TeV_powheg-pythia8":           "${BASEDIR_ARRAYS}/arrays_sf_ttdilep_kin_syst_MC_Summer24_2024_sf_ttdilep_kin/nominal/TTto2L2Nu_TuneCP5Down_13p6TeV_powheg-pythia8"
+        "TTto2L2Nu_Par-Hdamp-158_TuneCP5_13p6TeV_powheg-pythia8": "${BASEDIR_ARRAYS}/arrays_sf_ttdilep_kin_syst_MC_Summer24_2024_sf_ttdilep_kin/nominal/TTto2L2Nu_Par-Hdamp-158_TuneCP5_13p6TeV_powheg-pythia8"
+        "TTto2L2Nu_Par-Hdamp-418_TuneCP5_13p6TeV_powheg-pythia8": "${BASEDIR_ARRAYS}/arrays_sf_ttdilep_kin_syst_MC_Summer24_2024_sf_ttdilep_kin/nominal/TTto2L2Nu_Par-Hdamp-418_TuneCP5_13p6TeV_powheg-pythia8"
+        "TTto2L2Nu_Par-MT-171p5_TuneCP5_13p6TeV_powheg-pythia8":  "${BASEDIR_ARRAYS}/arrays_sf_ttdilep_kin_syst_MC_Summer24_2024_sf_ttdilep_kin/nominal/TTto2L2Nu_Par-MT-171p5_TuneCP5_13p6TeV_powheg-pythia8"
+        "TTto2L2Nu_Par-MT-175p5_TuneCP5_13p6TeV_powheg-pythia8":  "${BASEDIR_ARRAYS}/arrays_sf_ttdilep_kin_syst_MC_Summer24_2024_sf_ttdilep_kin/nominal/TTto2L2Nu_Par-MT-175p5_TuneCP5_13p6TeV_powheg-pythia8"
+        # Regrouped JES sources (JES_SCHEME=reduced)
+        JESRegrouped_AbsoluteUp:              ${BASEDIR_ARRAYS}/arrays_sf_ttdilep_kin_MC_Summer24_2024_sf_ttdilep_kin/JESRegrouped_AbsoluteUp/TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8
+        JESRegrouped_AbsoluteDown:            ${BASEDIR_ARRAYS}/arrays_sf_ttdilep_kin_MC_Summer24_2024_sf_ttdilep_kin/JESRegrouped_AbsoluteDown/TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8
+        JESRegrouped_Absolute_2024Up:         ${BASEDIR_ARRAYS}/arrays_sf_ttdilep_kin_MC_Summer24_2024_sf_ttdilep_kin/JESRegrouped_Absolute_2024Up/TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8
+        JESRegrouped_Absolute_2024Down:       ${BASEDIR_ARRAYS}/arrays_sf_ttdilep_kin_MC_Summer24_2024_sf_ttdilep_kin/JESRegrouped_Absolute_2024Down/TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8
+        JESRegrouped_BBEC1Up:                 ${BASEDIR_ARRAYS}/arrays_sf_ttdilep_kin_MC_Summer24_2024_sf_ttdilep_kin/JESRegrouped_BBEC1Up/TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8
+        JESRegrouped_BBEC1Down:               ${BASEDIR_ARRAYS}/arrays_sf_ttdilep_kin_MC_Summer24_2024_sf_ttdilep_kin/JESRegrouped_BBEC1Down/TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8
+        JESRegrouped_BBEC1_2024Up:            ${BASEDIR_ARRAYS}/arrays_sf_ttdilep_kin_MC_Summer24_2024_sf_ttdilep_kin/JESRegrouped_BBEC1_2024Up/TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8
+        JESRegrouped_BBEC1_2024Down:          ${BASEDIR_ARRAYS}/arrays_sf_ttdilep_kin_MC_Summer24_2024_sf_ttdilep_kin/JESRegrouped_BBEC1_2024Down/TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8
+        JESRegrouped_EC2Up:                   ${BASEDIR_ARRAYS}/arrays_sf_ttdilep_kin_MC_Summer24_2024_sf_ttdilep_kin/JESRegrouped_EC2Up/TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8
+        JESRegrouped_EC2Down:                 ${BASEDIR_ARRAYS}/arrays_sf_ttdilep_kin_MC_Summer24_2024_sf_ttdilep_kin/JESRegrouped_EC2Down/TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8
+        JESRegrouped_EC2_2024Up:              ${BASEDIR_ARRAYS}/arrays_sf_ttdilep_kin_MC_Summer24_2024_sf_ttdilep_kin/JESRegrouped_EC2_2024Up/TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8
+        JESRegrouped_EC2_2024Down:            ${BASEDIR_ARRAYS}/arrays_sf_ttdilep_kin_MC_Summer24_2024_sf_ttdilep_kin/JESRegrouped_EC2_2024Down/TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8
+        JESRegrouped_FlavorQCDUp:             ${BASEDIR_ARRAYS}/arrays_sf_ttdilep_kin_MC_Summer24_2024_sf_ttdilep_kin/JESRegrouped_FlavorQCDUp/TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8
+        JESRegrouped_FlavorQCDDown:           ${BASEDIR_ARRAYS}/arrays_sf_ttdilep_kin_MC_Summer24_2024_sf_ttdilep_kin/JESRegrouped_FlavorQCDDown/TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8
+        JESRegrouped_HFUp:                    ${BASEDIR_ARRAYS}/arrays_sf_ttdilep_kin_MC_Summer24_2024_sf_ttdilep_kin/JESRegrouped_HFUp/TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8
+        JESRegrouped_HFDown:                  ${BASEDIR_ARRAYS}/arrays_sf_ttdilep_kin_MC_Summer24_2024_sf_ttdilep_kin/JESRegrouped_HFDown/TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8
+        JESRegrouped_HF_2024Up:               ${BASEDIR_ARRAYS}/arrays_sf_ttdilep_kin_MC_Summer24_2024_sf_ttdilep_kin/JESRegrouped_HF_2024Up/TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8
+        JESRegrouped_HF_2024Down:             ${BASEDIR_ARRAYS}/arrays_sf_ttdilep_kin_MC_Summer24_2024_sf_ttdilep_kin/JESRegrouped_HF_2024Down/TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8
+        JESRegrouped_RelativeBalUp:           ${BASEDIR_ARRAYS}/arrays_sf_ttdilep_kin_MC_Summer24_2024_sf_ttdilep_kin/JESRegrouped_RelativeBalUp/TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8
+        JESRegrouped_RelativeBalDown:         ${BASEDIR_ARRAYS}/arrays_sf_ttdilep_kin_MC_Summer24_2024_sf_ttdilep_kin/JESRegrouped_RelativeBalDown/TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8
+        JESRegrouped_RelativeSample_2024Up:   ${BASEDIR_ARRAYS}/arrays_sf_ttdilep_kin_MC_Summer24_2024_sf_ttdilep_kin/JESRegrouped_RelativeSample_2024Up/TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8
+        JESRegrouped_RelativeSample_2024Down: ${BASEDIR_ARRAYS}/arrays_sf_ttdilep_kin_MC_Summer24_2024_sf_ttdilep_kin/JESRegrouped_RelativeSample_2024Down/TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8

@@ -1,8 +1,0 @@
-{
-    "MuonEGRun2017B": [
-        "root://cms-xrd-global.cern.ch//store/data/Run2017B/MuonEG/NANOAOD/UL2017_BTVNanoAODv15-v1/2820000/e0b15c7f-c767-45e3-b3da-e4aba992de96.root"
-    ],
-    "TTTo2L2Nu_TuneCP5_13TeV-powheg-pythia8": [
-        "root://cms-xrd-global.cern.ch//store/mc/RunIISummer20UL17NanoAODv15/TTTo2L2Nu_TuneCP5_13TeV-powheg-pythia8/NANOAODSIM/BTVNanoV15_150X_mc2017_realistic_v1-v3/2520000/9dfc55d9-266b-4b04-8d28-35cc7addef2f.root"
-    ]
-}

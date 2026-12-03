@@ -15,7 +15,7 @@ Produces:
   - JSON summary of all metrics
 
 Usage:
-  python evaluate_kin_bdt.py <input> --model_base output/bdt --campaign Summer22
+  python evaluate_kin_bdt.py <input> --model_base output/bdt --campaign Summer24
 """
 
 import os
@@ -532,7 +532,7 @@ def main():
     parser.add_argument(
         "--campaign",
         required=True,
-        help="Campaign name (e.g. Summer22, Prompt25)",
+        help="Campaign name (Summer24)",
     )
     parser.add_argument(
         "-o",

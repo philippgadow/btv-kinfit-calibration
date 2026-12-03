@@ -19,10 +19,10 @@ streamed into a single output ROOT file.
 
 Usage:
   # single file
-  python apply_kin_bdt.py INPUT.root OUTPUT.root --model_base /path/to/bdt --campaign Prompt25
+  python apply_kin_bdt.py INPUT.root OUTPUT.root --model_base /path/to/bdt --campaign Summer24
 
   # directory of individual files (bypasses hadd)
-  python apply_kin_bdt.py /path/to/dir/ OUTPUT.root --model_base /path/to/bdt --campaign Prompt25
+  python apply_kin_bdt.py /path/to/dir/ OUTPUT.root --model_base /path/to/bdt --campaign Summer24
 """
 
 import os
@@ -274,7 +274,7 @@ def apply_bdt(input_path, output_path, models, cross_apply=True,
     ----------
     remap : bool
         If True (default), remap XGBoost probabilities [0,1] → [-1,1] via
-        ``kindisc = 2*p - 1`` so the output range matches TMVA and the
+        ``kindisc = 2*p - 1`` so the output range matches the
         fitter's histogram binning (VARSTOFIT = ('kindisc', -1, 1)).
     score_fn : callable, optional
         ``score_fn(chunk) -> (kindisc[n_events, n_slots], n_scored)`` with
@@ -390,7 +390,7 @@ def apply_bdt(input_path, output_path, models, cross_apply=True,
                 kindisc, n_scored = score_fn(chunk)
                 total_scored += n_scored
 
-                # Remap [0,1] → [-1,1] to match TMVA convention
+                # Remap [0,1] → [-1,1] (template range of kindisc)
                 if remap:
                     valid = ~np.isnan(kindisc)
                     kindisc[valid] = 2.0 * kindisc[valid] - 1.0
@@ -436,11 +436,11 @@ def main():
     parser.add_argument("output", help="Output ROOT file")
     parser.add_argument(
         "--model_base", required=True,
-        help="Base directory containing trained models (e.g. output/bdt/Prompt25_xgboost)",
+        help="Base directory containing trained models (e.g. output/bdt/Summer24_xgboost)",
     )
     parser.add_argument(
         "--campaign", required=True,
-        help="Campaign name (e.g. Prompt25)",
+        help="Campaign name (Summer24)",
     )
     parser.add_argument(
         "--chunk-size", type=int, default=DEFAULT_CHUNK_SIZE,
@@ -454,7 +454,7 @@ def main():
         "--no-remap", dest="remap", action="store_false",
         help="Skip remapping XGBoost probabilities [0,1] → [-1,1]. "
              "By default, kindisc is remapped via 2*p-1 to match the "
-             "TMVA range expected by the fitter.",
+             "[-1,1] range expected by the templates.",
     )
     args = parser.parse_args()
 
